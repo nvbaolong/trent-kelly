@@ -562,8 +562,8 @@ export default function TrentChatbot() {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label={isOpen ? "Close AI Assistant" : "Open Trent Kelly AI Assistant"}
-        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-13 sm:h-14 px-4 sm:px-5 rounded-full bg-[#121212] hover:bg-black text-white border border-zinc-800 shadow-[0_14px_34px_-6px_rgba(0,0,0,0.35)] flex items-center gap-2.5 transition-all duration-200 active:scale-95 cursor-pointer group"
+        aria-label={isOpen ? "Close Quick Chat" : "Open Quick Chat"}
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 h-12 sm:h-14 px-4 sm:px-5 rounded-full bg-[#121212] hover:bg-black text-white border border-zinc-800 shadow-[0_14px_34px_-6px_rgba(0,0,0,0.35)] flex items-center gap-2.5 transition-all duration-200 active:scale-95 cursor-pointer group"
       >
         <span className="relative flex items-center justify-center text-[#f8dc6c]">
           {isOpen ? <CloseCircleLinear size={22} /> : <ChatRoundDotsBold size={22} />}
@@ -572,7 +572,7 @@ export default function TrentChatbot() {
           )}
         </span>
         <span className="text-xs sm:text-sm font-semibold tracking-tight pr-0.5">
-          {isOpen ? "Close" : "Ask Trent AI"}
+          {isOpen ? "Close" : "Quick Chat"}
         </span>
       </button>
     </>

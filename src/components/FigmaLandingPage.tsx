@@ -24,6 +24,7 @@ import {
   SettingsMinimalisticBold,
   CheckCircleBold,
   CloseCircleLinear,
+  HamburgerMenuLinear,
 } from "solar-icon-set";
 
 // Image assets
@@ -244,6 +245,7 @@ export default function FigmaLandingPage() {
   const [activeSolution, setActiveSolution] = useState(0);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -308,7 +310,7 @@ export default function FigmaLandingPage() {
          ========================================================================= */}
       <section
         id="home"
-        className="relative w-full h-screen min-h-[640px] flex flex-col justify-between overflow-hidden bg-black"
+        className="relative w-full min-h-[100svh] sm:h-screen sm:min-h-[640px] flex flex-col justify-between overflow-hidden bg-black"
       >
         {/* Fullscreen Background Video & Crisp Overlay */}
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none z-0">
@@ -321,29 +323,29 @@ export default function FigmaLandingPage() {
             className="absolute inset-0 w-full h-full object-cover opacity-95"
             src="/sequence-01.mp4"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-black/50" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/55" />
         </div>
 
-        {/* Transparent Clean Navbar (No Container Fill or Stroke) */}
-        <header className="relative z-30 pt-6 sm:pt-8 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
-          <div className="w-full flex items-center justify-between py-2">
+        {/* Transparent Clean Navbar (Responsive with Mobile Drawer) */}
+        <header className="relative z-30 pt-4 sm:pt-8 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
+          <div className="w-full flex items-center justify-between gap-2 py-2">
             
             {/* Brand Logo */}
-            <a href="#home" className="flex items-center gap-3 group">
-              <div className="size-9 rounded-full bg-[#f8dc6c] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform duration-200">
-                <img alt="Fleet symbol" className="size-5" src={imgPolygon3} />
+            <a href="#home" className="flex items-center gap-2.5 sm:gap-3 group min-w-0">
+              <div className="size-8 sm:size-9 rounded-full bg-[#f8dc6c] flex items-center justify-center shadow-md group-hover:scale-105 transition-transform duration-200 shrink-0">
+                <img alt="Fleet symbol" className="size-4 sm:size-5" src={imgPolygon3} />
               </div>
-              <div className="flex flex-col">
-                <span className="font-bold text-base sm:text-lg text-white uppercase tracking-tight leading-none">
+              <div className="flex flex-col min-w-0">
+                <span className="font-bold text-sm sm:text-lg text-white uppercase tracking-tight leading-none truncate">
                   Trent Kelly
                 </span>
-                <span className="text-[10px] font-mono tracking-widest text-[#f8dc6c] uppercase">
+                <span className="text-[9px] sm:text-[10px] font-mono tracking-widest text-[#f8dc6c] uppercase truncate">
                   Turf Agronomy
                 </span>
               </div>
             </a>
 
-            {/* David UI Nav Links */}
+            {/* Desktop Nav Links */}
             <nav className="hidden md:flex items-center gap-6 lg:gap-8">
               <a
                 href="#specialist"
@@ -377,51 +379,92 @@ export default function FigmaLandingPage() {
               </a>
             </nav>
 
-            {/* Action Button: Direct Contact / Book a Call (Figma Glassmorphism + Available Indicator) */}
-            <button
-              type="button"
-              onClick={() => setIsBookingModalOpen(true)}
-              className="inline-flex items-center gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white font-semibold text-xs sm:text-sm pl-2 pr-4 py-1.5 sm:py-2 rounded-xl transition-all duration-200 active:scale-95 shadow-sm group cursor-pointer"
-            >
-              {/* Larger Avatar with Green Available Indicator */}
-              <div className="relative size-8 sm:size-9 rounded-full shrink-0">
-                <img
-                  src={imgScreenshotTrent}
-                  alt="Trent Kelly"
-                  className="size-full rounded-full object-cover border border-white/20 group-hover:scale-105 transition-transform duration-200"
-                />
-                {/* Available Status Dot */}
-                <span className="absolute -bottom-0.5 -right-0.5 size-2.5 sm:size-3 rounded-full bg-[#b6e400] border-2 border-black/80 shadow-sm" />
-              </div>
-              <span className="tracking-tight text-white group-hover:text-[#ffdc50] transition-colors">
-                Book a call
-              </span>
-            </button>
+            {/* Right Controls: Book a call + Mobile Menu Button */}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsBookingModalOpen(true)}
+                className="inline-flex items-center gap-2 sm:gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white font-semibold text-xs sm:text-sm pl-1.5 pr-3 sm:pl-2 sm:pr-4 py-1.5 sm:py-2 rounded-xl transition-all duration-200 active:scale-95 shadow-sm group cursor-pointer"
+              >
+                <div className="relative size-7 sm:size-9 rounded-full shrink-0">
+                  <img
+                    src={imgScreenshotTrent}
+                    alt="Trent Kelly"
+                    className="size-full rounded-full object-cover border border-white/20 group-hover:scale-105 transition-transform duration-200"
+                  />
+                  <span className="absolute -bottom-0.5 -right-0.5 size-2.5 sm:size-3 rounded-full bg-[#b6e400] border-2 border-black/80 shadow-sm" />
+                </div>
+                <span className="tracking-tight text-white group-hover:text-[#ffdc50] transition-colors whitespace-nowrap">
+                  Book a call
+                </span>
+              </button>
+
+              {/* Mobile Hamburger Toggle */}
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+                aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+                className="md:hidden size-10 rounded-xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                {isMobileMenuOpen ? <CloseCircleLinear size={20} /> : <HamburgerMenuLinear size={20} />}
+              </button>
+            </div>
           </div>
+
+          {/* Mobile Dropdown Drawer */}
+          {isMobileMenuOpen && (
+            <nav className="md:hidden mt-3 p-4 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-white/15 flex flex-col gap-1 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200">
+              {[
+                { href: "#specialist", label: "The Specialist" },
+                { href: "#career", label: "Career Timeline" },
+                { href: "#solutions", label: "Tailored Solutions" },
+                { href: "#categories", label: "Equipment Fleet" },
+                { href: "#projects", label: "Surfaces Worldwide" },
+                { href: "#contact", label: "Contact" },
+              ].map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="px-3.5 py-2.5 rounded-xl text-sm font-semibold text-zinc-200 hover:text-[#ffdc50] hover:bg-white/5 transition-colors"
+                >
+                  {link.label}
+                </a>
+              ))}
+              <Link
+                href="/machinery"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className="mt-1 px-3.5 py-2.5 rounded-xl bg-[#f8dc6c] text-[#121212] text-sm font-bold flex items-center justify-between"
+              >
+                <span>Explore Machinery Showroom</span>
+                <ArrowRightLinear size={16} />
+              </Link>
+            </nav>
+          )}
         </header>
 
         {/* Center Hero Content (Shifted Down Towards Bottom) */}
-        <div className="relative z-20 px-6 sm:px-10 lg:px-14 xl:px-20 w-full mt-auto mb-6 sm:mb-8 lg:mb-12 flex flex-col items-start justify-end">
+        <div className="relative z-20 px-4 sm:px-10 lg:px-14 xl:px-20 w-full mt-auto mb-6 sm:mb-8 lg:mb-12 flex flex-col items-start justify-end pt-10">
           
           {/* Eyebrow Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[#ffdc50] text-xs font-semibold uppercase tracking-wider mb-5 shadow-sm">
-            <span className="size-2 rounded-full bg-[#f8dc6c] animate-pulse" />
-            <span>South Australia Cricket Turf Specialist &amp; Master Agronomist</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[#ffdc50] text-[10px] sm:text-xs font-semibold uppercase tracking-wider mb-4 sm:mb-5 shadow-sm max-w-full">
+            <span className="size-1.5 sm:size-2 rounded-full bg-[#f8dc6c] animate-pulse shrink-0" />
+            <span className="leading-snug">South Australia Cricket Turf Specialist &amp; Master Agronomist</span>
           </div>
 
           {/* Massive, Punchy Title */}
-          <h1 className="font-extrabold text-4xl sm:text-6xl md:text-7xl lg:text-[96px] text-white tracking-tight uppercase leading-[0.92]">
+          <h1 className="font-extrabold text-[34px] xs:text-4xl sm:text-6xl md:text-7xl lg:text-[96px] text-white tracking-tight uppercase leading-[0.95] sm:leading-[0.92]">
             The Science <br />
             <span className="text-[#ffdc50]">Beneath 22 Yards</span>
           </h1>
 
-          {/* Hero 2 CTA Buttons as requested by User */}
-          <div className="mt-7 sm:mt-8 flex flex-wrap items-center gap-3.5 sm:gap-4">
+          {/* Hero 2 CTA Buttons */}
+          <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 sm:gap-4 w-full sm:w-auto">
             {/* Button 1: Play Video (Opens full video modal with audio) */}
             <button
               type="button"
               onClick={() => setIsVideoModalOpen(true)}
-              className="inline-flex items-center gap-2.5 bg-[#f8dc6c] hover:bg-[#ffdc50] text-black font-semibold text-xs sm:text-sm md:text-base px-6 py-3.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 active:scale-95 group cursor-pointer"
+              className="inline-flex items-center justify-center gap-2.5 bg-[#f8dc6c] hover:bg-[#ffdc50] text-black font-semibold text-xs sm:text-sm md:text-base px-6 py-3.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 active:scale-95 group cursor-pointer"
             >
               <PlayBold size={18} className="text-black group-hover:scale-110 transition-transform" />
               <span>Play Video</span>
@@ -432,7 +475,7 @@ export default function FigmaLandingPage() {
               href="https://www.linkedin.com/in/trent-kelly-18b52044/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/20 font-semibold text-xs sm:text-sm md:text-base px-5 sm:px-6 py-3.5 rounded-xl transition-all duration-200 active:scale-95 shadow-lg group cursor-pointer"
+              className="inline-flex items-center justify-center gap-2.5 bg-white/10 hover:bg-white/20 backdrop-blur-md text-white border border-white/20 font-semibold text-xs sm:text-sm md:text-base px-5 sm:px-6 py-3.5 rounded-xl transition-all duration-200 active:scale-95 shadow-lg group cursor-pointer"
             >
               <span className="size-5 rounded bg-[#0a66c2] text-white flex items-center justify-center p-0.5 shrink-0 group-hover:scale-105 transition-transform">
                 <LinkedInIcon className="size-full text-white" />
@@ -443,7 +486,7 @@ export default function FigmaLandingPage() {
         </div>
 
         {/* Bottom Hero Trust Row */}
-        <div className="relative z-20 pb-6 sm:pb-8 px-6 sm:px-10 lg:px-14 xl:px-20 w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-white/10 pt-5">
+        <div className="relative z-20 pb-5 sm:pb-8 px-4 sm:px-10 lg:px-14 xl:px-20 w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-white/10 pt-4 sm:pt-5">
           {/* Customer Trust Proof */}
           <div className="flex items-center gap-3">
             <div className="backdrop-blur-md bg-black/40 flex items-center p-1 rounded-full border border-white/15">
@@ -511,7 +554,7 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           3. STATS SECTION (No Container Fill / Stroke - Pure Clean Minimalist)
          ========================================================================= */}
-      <section className="py-10 sm:py-14 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
+      <section className="py-10 sm:py-14 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12">
           
           {/* Stat 1 */}
@@ -561,8 +604,8 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           4. THE SPECIALIST ("Hi, I'm Trent" - Fluid Responsive Grid, Unified Borders)
          ========================================================================= */}
-      <section id="specialist" className="py-12 sm:py-16 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
-        <div className="bg-white rounded-2xl p-6 sm:p-8 lg:p-12 card-soft-shadow border border-zinc-200/60 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch overflow-hidden">
+      <section id="specialist" className="py-10 sm:py-16 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
+        <div className="bg-white rounded-2xl p-5 sm:p-8 lg:p-12 card-soft-shadow border border-zinc-200/60 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-12 items-stretch overflow-hidden">
           
           {/* Left Column: Trent's Portrait Image (Clean rounded fit, completely contained inside card) */}
           <div className="lg:col-span-5 flex flex-col">
@@ -676,7 +719,7 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           5. TAILORED PITCH SOLUTIONS (Consulting Services)
          ========================================================================= */}
-      <section id="solutions" className="py-12 sm:py-16 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
+      <section id="solutions" className="py-10 sm:py-16 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
         <div className="flex flex-col gap-8">
           
           {/* Section Header */}
@@ -705,10 +748,13 @@ export default function FigmaLandingPage() {
                   key={sol.num}
                   onMouseEnter={() => setActiveSolution(index)}
                   onClick={() => setActiveSolution(index)}
-                  className="relative rounded-2xl overflow-hidden card-soft-shadow group border border-zinc-200/40 cursor-pointer h-[420px] sm:h-[460px] lg:h-[500px]"
+                  className={`relative rounded-2xl overflow-hidden card-soft-shadow group border border-zinc-200/40 cursor-pointer transition-all duration-500 ${
+                    isActive
+                      ? "h-[340px] sm:h-[420px] lg:h-[500px]"
+                      : "h-[175px] sm:h-[220px] lg:h-[500px]"
+                  }`}
                   style={{
                     flex: isActive ? 2.4 : 1,
-                    transition: "flex 0.55s cubic-bezier(0.16, 1, 0.3, 1)",
                   }}
                 >
                   {/* Background Image */}
@@ -758,7 +804,7 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           6. EQUIPMENT CATEGORIES (Dedicated Section for Equipment, Soft Dividers)
          ========================================================================= */}
-      <section id="categories" className="py-12 sm:py-16 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
+      <section id="categories" className="py-10 sm:py-16 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-zinc-200/60">
           <div className="max-w-3xl">
@@ -789,14 +835,14 @@ export default function FigmaLandingPage() {
             <Link
               key={cat.num}
               href={cat.href}
-              className="py-6 sm:py-7 flex flex-col md:flex-row md:items-center justify-between gap-5 group hover:bg-white/60 px-4 sm:px-6 -mx-4 sm:-mx-6 rounded-2xl transition-all duration-200"
+              className="py-5 sm:py-7 flex flex-col md:flex-row md:items-center justify-between gap-3.5 sm:gap-5 group hover:bg-white/60 px-3 sm:px-6 -mx-3 sm:-mx-6 rounded-2xl transition-all duration-200"
             >
               {/* Left: Index & Title */}
-              <div className="flex items-start sm:items-center gap-5 sm:gap-8 min-w-[280px] lg:min-w-[340px]">
-                <span className="text-xs sm:text-sm font-mono text-[#71717a] group-hover:text-black transition-colors font-medium">
+              <div className="flex items-center gap-3.5 sm:gap-8 min-w-0 md:min-w-[280px] lg:min-w-[340px]">
+                <span className="text-xs sm:text-sm font-mono text-[#71717a] group-hover:text-black transition-colors font-medium shrink-0">
                   {cat.num}
                 </span>
-                <h3 className="text-xl sm:text-2xl font-bold text-[#121212] group-hover:text-black tracking-tight">
+                <h3 className="text-lg sm:text-2xl font-bold text-[#121212] group-hover:text-black tracking-tight">
                   {cat.name}
                 </h3>
               </div>
@@ -807,8 +853,8 @@ export default function FigmaLandingPage() {
               </p>
 
               {/* Right: Small Image Thumbnail + Action */}
-              <div className="flex items-center gap-4 self-end md:self-auto shrink-0">
-                <div className="size-14 sm:size-16 rounded-xl overflow-hidden bg-zinc-100 shrink-0">
+              <div className="flex items-center justify-between md:justify-end gap-4 w-full md:w-auto shrink-0 pt-1 md:pt-0">
+                <div className="size-12 sm:size-16 rounded-xl overflow-hidden bg-zinc-100 shrink-0">
                   <img
                     src={cat.image}
                     alt={cat.name}
@@ -828,7 +874,7 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           7. FEATURED PIECES (Tervyra Architecture: Inset Cards, Clean Nav, No Cutoffs)
          ========================================================================= */}
-      <section id="machinery" className="py-12 sm:py-16 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
+      <section id="machinery" className="py-10 sm:py-16 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
         {/* Section Header with Left/Right Arrows & Tervyra Sub-Label */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 pb-4 border-b border-zinc-200/60">
           <div>
@@ -873,7 +919,7 @@ export default function FigmaLandingPage() {
           {FEATURED_PIECES.map((item) => (
             <div
               key={item.id}
-              className="bg-white rounded-2xl p-3.5 sm:p-4 pb-5 border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between shrink-0 w-[280px] sm:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] snap-start group"
+              className="bg-white rounded-2xl p-3.5 sm:p-4 pb-5 border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between shrink-0 w-[82vw] sm:w-[calc(50%-12px)] lg:w-[calc(25%-18px)] snap-start group"
             >
               <div>
                 {/* Image Container with Floating Category Badge (Tervyra Style) */}
@@ -939,14 +985,25 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           8. SURFACES PREPARED WORLDWIDE (Fluid Responsive Grid, Unified Borders)
          ========================================================================= */}
-      <section id="projects" className="py-12 sm:py-20 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-start">
+      <section id="projects" className="py-12 sm:py-20 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
+        {/* Mobile-only Section Header so heading appears BEFORE cards on small screens */}
+        <div className="lg:hidden mb-6">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/60 text-xs font-semibold uppercase tracking-wider mb-2">
+            <span className="size-1.5 rounded-full bg-[#f8dc6c]" />
+            Proven Track Record
+          </span>
+          <h2 className="font-bold text-3xl sm:text-4xl text-black tracking-tight leading-tight mt-1">
+            Surfaces Prepared Worldwide.
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 lg:gap-12 items-start">
           
           {/* Left Column: 3 Project Cards + CTA Button */}
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-5 sm:gap-6">
             {/* Project 1 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Trent Kelly Cricket Ground"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -968,7 +1025,7 @@ export default function FigmaLandingPage() {
 
             {/* Project 2 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Willow Creek Stadium"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -990,7 +1047,7 @@ export default function FigmaLandingPage() {
 
             {/* Project 3 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Boundary Ridge Arena"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -1021,9 +1078,9 @@ export default function FigmaLandingPage() {
           </div>
 
           {/* Right Column: Heading + 3 Project Cards */}
-          <div className="flex flex-col gap-6">
-            {/* Section Header */}
-            <div className="pt-2 pb-2">
+          <div className="flex flex-col gap-5 sm:gap-6">
+            {/* Desktop Section Header */}
+            <div className="hidden lg:block pt-2 pb-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/60 text-xs font-semibold uppercase tracking-wider mb-2">
                 <span className="size-1.5 rounded-full bg-[#f8dc6c]" />
                 Proven Track Record
@@ -1035,7 +1092,7 @@ export default function FigmaLandingPage() {
 
             {/* Project 4 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Emerald Bay Cricket Club"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -1057,7 +1114,7 @@ export default function FigmaLandingPage() {
 
             {/* Project 5 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Victory Park Cricket Field"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -1079,7 +1136,7 @@ export default function FigmaLandingPage() {
 
             {/* Project 6 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
-              <div className="h-[320px] sm:h-[400px] relative overflow-hidden">
+              <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
                 <img
                   alt="Sunset View Cricket Grounds"
                   className="size-full object-cover hover:scale-105 transition duration-500"
@@ -1106,8 +1163,8 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           9. CONTACT & CONSULTATION (Unified Subtle Borders)
          ========================================================================= */}
-      <section id="contact" className="py-12 sm:py-20 px-6 sm:px-10 lg:px-14 xl:px-20 w-full">
-        <div className="bg-white rounded-2xl p-6 sm:p-10 lg:p-14 border border-zinc-200/60 card-soft-shadow">
+      <section id="contact" className="py-10 sm:py-20 px-4 sm:px-10 lg:px-14 xl:px-20 w-full">
+        <div className="bg-white rounded-2xl p-5 sm:p-10 lg:p-14 border border-zinc-200/60 card-soft-shadow">
           
           <div className="flex flex-col gap-2 mb-10">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/60 text-xs font-semibold uppercase tracking-wider w-fit">
@@ -1259,7 +1316,7 @@ export default function FigmaLandingPage() {
       {/* =========================================================================
           10. FOOTER (Subtle Dark Border)
          ========================================================================= */}
-      <footer className="w-full px-6 sm:px-10 lg:px-14 xl:px-20 mb-12">
+      <footer className="w-full px-4 sm:px-10 lg:px-14 xl:px-20 mb-20 sm:mb-12">
         <div className="bg-zinc-950 text-white rounded-2xl p-8 sm:p-12 flex flex-col justify-between gap-8 border border-zinc-800/80">
           
           <div className="flex flex-col sm:flex-row items-center justify-between gap-6 border-b border-zinc-800/80 pb-8">

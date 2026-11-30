@@ -165,27 +165,27 @@ export default function CareerTimeline() {
     >
       <div
         ref={stickyRef}
-        className="sticky top-0 h-screen w-full overflow-hidden flex flex-col justify-center gap-6 sm:gap-8 py-8"
+        className="sticky top-0 h-[100svh] w-full overflow-hidden flex flex-col justify-center gap-3.5 sm:gap-6 py-4 sm:py-8"
       >
         {/* Header */}
-        <div className="px-6 sm:px-10 lg:px-14 xl:px-20">
-          <div className="flex flex-col gap-2 max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/60 text-xs font-semibold uppercase tracking-wider w-fit">
+        <div className="px-4 sm:px-10 lg:px-14 xl:px-20">
+          <div className="flex flex-col gap-1.5 sm:gap-2 max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-200/60 text-[10px] sm:text-xs font-semibold uppercase tracking-wider w-fit">
               <span className="size-1.5 rounded-full bg-[#f8dc6c]" />
               The Journey
             </span>
-            <h2 className="font-bold text-3xl sm:text-4xl lg:text-5xl text-black tracking-tight mt-1">
+            <h2 className="font-bold text-2xl sm:text-4xl lg:text-5xl text-black tracking-tight mt-0.5 sm:mt-1 leading-tight">
               From the crease to the curator&apos;s shed.
             </h2>
-            <p className="text-sm sm:text-base text-[#52525b]">
+            <p className="text-xs sm:text-base text-[#52525b] line-clamp-2 sm:line-clamp-none">
               Over 25 years on Australian turf — as a greenkeeper, first-class fast bowler, curator and consultant.
             </p>
           </div>
         </div>
 
         {/* Timeline Track */}
-        <div className="px-6 sm:px-10 lg:px-14 xl:px-20">
-          <div className="relative pt-1 pb-7">
+        <div className="px-4 sm:px-10 lg:px-14 xl:px-20">
+          <div className="relative pt-1 pb-6 sm:pb-7">
             <div className="absolute left-0 right-0 top-[9px] h-px bg-zinc-300/70" />
             <div
               ref={progressRef}
@@ -233,17 +233,17 @@ export default function CareerTimeline() {
         <div className="w-full">
           <div
             ref={rowRef}
-            className="flex w-max gap-5 sm:gap-6 px-6 sm:px-10 lg:px-14 xl:px-20 will-change-transform"
+            className="flex w-max gap-4 sm:gap-6 px-4 sm:px-10 lg:px-14 xl:px-20 will-change-transform"
           >
             {MILESTONES.map((m, i) => (
               <div
                 key={m.year + m.role}
-                className={`shrink-0 w-[84vw] sm:w-[600px] lg:w-[760px] bg-white rounded-2xl border border-zinc-200/60 p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 transition-opacity duration-300 ${
+                className={`shrink-0 w-[88vw] sm:w-[600px] lg:w-[760px] bg-white rounded-2xl border border-zinc-200/60 p-3 sm:p-4 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6 transition-opacity duration-300 ${
                   i === active ? "opacity-100" : "opacity-70"
                 }`}
               >
                 {/* Image */}
-                <div className="relative rounded-xl overflow-hidden bg-zinc-100 h-[170px] sm:h-[240px] md:h-full md:min-h-[300px]">
+                <div className="relative rounded-xl overflow-hidden bg-zinc-100 h-[135px] sm:h-[240px] md:h-full md:min-h-[300px]">
                   <img
                     src={m.image}
                     alt={`${m.role} — ${m.company}`}
@@ -253,26 +253,26 @@ export default function CareerTimeline() {
                 </div>
 
                 {/* Content */}
-                <div className="flex flex-col justify-between gap-5 py-1 sm:py-2 pr-1 sm:pr-2">
+                <div className="flex flex-col justify-between gap-3 sm:gap-5 py-0.5 sm:py-2 pr-0.5 sm:pr-2">
                   <div>
-                    <span className="block font-bold text-2xl sm:text-3xl tracking-tight text-[#121212] leading-none">
+                    <span className="block font-bold text-xl sm:text-3xl tracking-tight text-[#121212] leading-none">
                       {m.year}
                     </span>
-                    <p className="mt-3 text-sm sm:text-base italic text-[#3f3f46] leading-relaxed">
+                    <p className="mt-2 sm:mt-3 text-xs sm:text-base italic text-[#3f3f46] leading-relaxed">
                       {m.description}
                     </p>
                   </div>
 
-                  <dl className="divide-y divide-zinc-200/70 border-t border-zinc-200/70 text-xs sm:text-sm">
-                    <div className="flex items-center justify-between gap-4 py-2.5 sm:py-3">
+                  <dl className="divide-y divide-zinc-200/70 border-t border-zinc-200/70 text-[11px] sm:text-sm">
+                    <div className="flex items-center justify-between gap-3 py-1.5 sm:py-3">
                       <dt className="text-zinc-500">Role</dt>
                       <dd className="font-semibold text-[#121212] text-right">{m.role}</dd>
                     </div>
-                    <div className="flex items-center justify-between gap-4 py-2.5 sm:py-3">
+                    <div className="flex items-center justify-between gap-3 py-1.5 sm:py-3">
                       <dt className="text-zinc-500">Organisation</dt>
                       <dd className="font-semibold text-[#121212] text-right">{m.company}</dd>
                     </div>
-                    <div className="flex items-center justify-between gap-4 py-2.5 sm:py-3">
+                    <div className="flex items-center justify-between gap-3 py-1.5 sm:py-3">
                       <dt className="text-zinc-500">Location</dt>
                       <dd className="font-semibold text-[#121212] text-right">{m.location}</dd>
                     </div>
