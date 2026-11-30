@@ -79,6 +79,7 @@ function MachineryContent() {
   const searchParams = useSearchParams();
   const categoryParam = searchParams.get("category");
 
+  const [catalog, setCatalog] = useState<MachineryItem[]>(MACHINERY_CATALOG);
   const [activeTabId, setActiveTabId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<"featured" | "name" | "model">("featured");
@@ -91,6 +92,18 @@ function MachineryContent() {
     email: "",
     notes: "",
   });
+
+  // Sync live machinery catalog from PWA edits
+  useEffect(() => {
+    fetch("/api/machinery", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.items) && data.items.length > 0) {
+          setCatalog(data.items);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (categoryParam) {
@@ -113,7 +126,7 @@ function MachineryContent() {
 
   const currentTab = CATEGORY_TABS.find((t) => t.id === activeTabId) || CATEGORY_TABS[0];
 
-  const filtered = MACHINERY_CATALOG.filter((item) => {
+  const filtered = catalog.filter((item) => {
     const matchesCategory =
       activeTabId === "all" ||
       !currentTab.matchCategory ||
@@ -133,7 +146,7 @@ function MachineryContent() {
     return 0; // featured default
   });
 
-  const selectedItems: MachineryItem[] = MACHINERY_CATALOG.filter((m) =>
+  const selectedItems: MachineryItem[] = catalog.filter((m) =>
     quoteList.includes(m.slug)
   );
 

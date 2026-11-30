@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import { MACHINERY_CATALOG, MachineryItem } from "@/data/machinery";
 
 export const TIME_SLOTS = [
   "09:00 AM",
@@ -115,6 +116,7 @@ export interface CrmDatabase {
   emails: EmailThread[];
   linkedin: LinkedInThread[];
   pageViews: PageViewRecord[];
+  machinery: MachineryItem[];
 }
 
 const DATA_FILE =
@@ -283,6 +285,7 @@ function createSeedDatabase(): CrmDatabase {
     emails: seedEmails,
     linkedin: seedLinkedIn,
     pageViews: seedViews,
+    machinery: MACHINERY_CATALOG.map((m) => ({ ...m })),
   };
 }
 
@@ -328,6 +331,7 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
     emails: Array.isArray(parsed.emails) ? parsed.emails : seed.emails,
     linkedin: Array.isArray(parsed.linkedin) ? parsed.linkedin : seed.linkedin,
     pageViews: Array.isArray(parsed.pageViews) ? parsed.pageViews : seed.pageViews,
+    machinery: Array.isArray(parsed.machinery) ? parsed.machinery : seed.machinery,
   };
 }
 
@@ -834,4 +838,88 @@ export async function getAnalyticsSummary() {
       topLocations: groupBy(weekViews, (p) => `${p.country} · ${p.region}`).slice(0, 6),
     },
   };
+}
+
+// ============================================================================
+// MACHINERY FLEET CRUD (Synced between PWA, /machinery, and AI Chatbot)
+// ============================================================================
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+export async function getAllMachinery(): Promise<MachineryItem[]> {
+  const db = await readDb();
+  return db.machinery;
+}
+
+export async function createMachineryItem(
+  input: Omit<MachineryItem, "slug"> & { slug?: string }
+): Promise<MachineryItem> {
+  const db = await readDb();
+  let baseSlug = slugify(input.slug || input.name) || generateId("eq");
+  if (db.machinery.some((m) => m.slug === baseSlug)) {
+    baseSlug = `${baseSlug}-${Date.now().toString(36).slice(-4)}`;
+  }
+
+  const created: MachineryItem = {
+    slug: baseSlug,
+    name: input.name.trim(),
+    modelCode: input.modelCode.trim(),
+    category: input.category,
+    badge: input.badge.trim() || "Commercial Specification",
+    image: input.image.trim() || "/images/machinery/cricket-wicket-mower.jpg",
+    shortDescription: input.shortDescription.trim(),
+    fullDescription: input.fullDescription.trim() || input.shortDescription.trim(),
+    trentNote:
+      input.trentNote.trim() ||
+      "Specified and calibrated by Trent Kelly for Australian fine turf standards.",
+    idealFor:
+      input.idealFor && input.idealFor.length > 0
+        ? input.idealFor
+        : ["Premier Cricket Clubs", "Schools & Councils"],
+    keyFeatures:
+      input.keyFeatures && input.keyFeatures.length > 0
+        ? input.keyFeatures
+        : ["Commercial-grade Australian fine turf engineering"],
+    specs:
+      input.specs && input.specs.length > 0
+        ? input.specs
+        : [{ label: "Application", value: "Cricket Turf Preparation" }],
+  };
+
+  db.machinery.unshift(created);
+  await writeDb(db);
+  return created;
+}
+
+export async function updateMachineryItem(
+  slug: string,
+  patch: Partial<Omit<MachineryItem, "slug">>
+): Promise<MachineryItem | null> {
+  const db = await readDb();
+  const idx = db.machinery.findIndex((m) => m.slug === slug);
+  if (idx === -1) return null;
+
+  const existing = db.machinery[idx];
+  const updated: MachineryItem = {
+    ...existing,
+    ...patch,
+    slug: existing.slug,
+  };
+  db.machinery[idx] = updated;
+  await writeDb(db);
+  return updated;
+}
+
+export async function deleteMachineryItem(slug: string): Promise<boolean> {
+  const db = await readDb();
+  const before = db.machinery.length;
+  db.machinery = db.machinery.filter((m) => m.slug !== slug);
+  if (db.machinery.length === before) return false;
+  await writeDb(db);
+  return true;
 }

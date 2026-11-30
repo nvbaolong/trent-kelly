@@ -5,6 +5,7 @@ import {
   BookingRecord,
   createBooking,
   createQuote,
+  getAllMachinery,
   getAvailableSlotsForDate,
   getConversation,
   getOrCreateConversation,
@@ -226,7 +227,8 @@ export async function POST(req: NextRequest) {
       parts: [{ text: m.content }],
     }));
 
-    const systemPrompt = buildSystemPrompt();
+    const liveMachinery = await getAllMachinery();
+    const systemPrompt = buildSystemPrompt(liveMachinery);
     let createdBooking: BookingRecord | undefined;
     let createdQuote: QuoteRecord | undefined;
     let replyText = "";

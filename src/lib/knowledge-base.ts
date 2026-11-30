@@ -1,8 +1,8 @@
-import { MACHINERY_CATALOG } from "@/data/machinery";
+import { MACHINERY_CATALOG, MachineryItem } from "@/data/machinery";
 import { TIME_SLOTS, formatDateISO } from "./store";
 
-function buildMachinerySummary(): string {
-  return MACHINERY_CATALOG.map((item) => {
+function buildMachinerySummary(items: MachineryItem[]): string {
+  return items.map((item) => {
     const specsText = item.specs.map((s) => `${s.label}: ${s.value}`).join(" | ");
     return [
       `- **${item.name}** (Code: ${item.modelCode}, Category: ${item.category}, URL: /machinery/${item.slug})`,
@@ -14,7 +14,8 @@ function buildMachinerySummary(): string {
   }).join("\n\n");
 }
 
-export function buildSystemPrompt(): string {
+export function buildSystemPrompt(liveMachinery?: MachineryItem[]): string {
+  const catalog = liveMachinery && liveMachinery.length > 0 ? liveMachinery : MACHINERY_CATALOG;
   const todayISO = formatDateISO(new Date());
   const todayFriendly = new Date().toLocaleDateString("en-AU", {
     weekday: "long",
@@ -52,7 +53,7 @@ You represent Trent Kelly professionally, warmly, and authoritatively — answer
 4. **Curatorial Audits & Staff Mentoring**: Practical on-site coaching for ground crews on cutting geometry, staged rolling weight, irrigation scheduling, and machinery fleet optimization.
 
 ### MACHINERY CATALOG (LIVE INVENTORY — ALL POA)
-${buildMachinerySummary()}
+${buildMachinerySummary(catalog)}
 
 ### FREQUENTLY ASKED QUESTIONS & TECHNICAL GUIDANCE
 - **Slow / two-paced pitch despite heavy rolling**: Usually caused by organic thatch buildup at the clay-canopy interface or rolling when the clay is above its plastic limit (causing subsurface shearing). Recommend light grooming/verticutting with the **SC18 Pro Turf Scarifier** and empirical moisture testing with the **Clegg Hammer & Soil Diagnostic Suite**.

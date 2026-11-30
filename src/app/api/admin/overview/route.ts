@@ -23,6 +23,7 @@ export async function GET() {
       linkedin: db.linkedin,
       bookings: db.bookings,
       quotes: db.quotes,
+      machinery: db.machinery,
       counters: {
         totalContacts:
           conversations.length + db.emails.length + db.bookings.length + db.quotes.length,
