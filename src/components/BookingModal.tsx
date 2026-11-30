@@ -55,6 +55,31 @@ export default function BookingModal({ isOpen, onClose }: BookingModalProps) {
     notes: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [bookedSlots, setBookedSlots] = useState<string[]>([]);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const toISO = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  // Fetch live booked slots for the selected date (synced with AI Chatbot & PWA)
+  useEffect(() => {
+    if (!selectedDate) {
+      setBookedSlots([]);
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/bookings?date=${encodeURIComponent(toISO(selectedDate))}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && Array.isArray(data.bookedSlots)) {
+          setBookedSlots(data.bookedSlots);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate]);
 
   // Sync actual client-side date on mount or when modal opens
   useEffect(() => {
@@ -132,13 +157,39 @@ export default function BookingModal({ isOpen, onClose }: BookingModalProps) {
     setSelectedSlot(null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedDate || !selectedSlot) return;
     setIsSubmitting(true);
-    setTimeout(() => {
+    setSubmitError(null);
+    try {
+      const res = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: toISO(selectedDate),
+          time: selectedSlot,
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          organization: formData.organization,
+          venueType: formData.venueType,
+          notes: formData.notes,
+          source: "booking_modal",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setSubmitError(data.error || "Could not confirm booking. Please try another slot.");
+        setIsSubmitting(false);
+        return;
+      }
       setIsSubmitting(false);
       setStep(3);
-    }, 800);
+    } catch {
+      setSubmitError("Network error. Please try again.");
+      setIsSubmitting(false);
+    }
   };
 
   const formattedSelectedDate = selectedDate
@@ -333,16 +384,20 @@ export default function BookingModal({ isOpen, onClose }: BookingModalProps) {
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                     {TIME_SLOTS.map((slot) => {
-                      const isSlotActive = selectedSlot === slot;
+                      const isBooked = bookedSlots.includes(slot);
+                      const isSlotActive = selectedSlot === slot && !isBooked;
                       return (
                         <button
                           key={slot}
                           type="button"
-                          onClick={() => setSelectedSlot(slot)}
-                          className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                            isSlotActive
-                              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm"
-                              : "bg-white border-zinc-200/80 text-zinc-700 hover:border-black hover:text-black"
+                          disabled={isBooked}
+                          onClick={() => !isBooked && setSelectedSlot(slot)}
+                          className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all ${
+                            isBooked
+                              ? "bg-zinc-100 border-zinc-200 text-zinc-400 line-through cursor-not-allowed"
+                              : isSlotActive
+                              ? "bg-zinc-950 text-white border-zinc-950 shadow-sm cursor-pointer"
+                              : "bg-white border-zinc-200/80 text-zinc-700 hover:border-black hover:text-black cursor-pointer"
                           }`}
                         >
                           {slot}
@@ -483,6 +538,12 @@ export default function BookingModal({ isOpen, onClose }: BookingModalProps) {
                   />
                 </div>
               </div>
+
+              {submitError && (
+                <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+                  {submitError}
+                </p>
+              )}
 
               <button
                 type="submit"
