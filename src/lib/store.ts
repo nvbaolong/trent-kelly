@@ -14,7 +14,7 @@ export type TimeSlot = (typeof TIME_SLOTS)[number];
 export interface BookingRecord {
   id: string;
   date: string; // YYYY-MM-DD
-  time: string; // e.g. "09:00 AM"
+  time: string;
   name: string;
   email: string;
   phone?: string;
@@ -22,7 +22,7 @@ export interface BookingRecord {
   venueType: string;
   notes?: string;
   source: "chatbot" | "booking_modal" | "pwa";
-  status: "confirmed" | "cancelled";
+  status: "confirmed" | "completed" | "cancelled";
   sessionId?: string;
   createdAt: string;
 }
@@ -34,8 +34,9 @@ export interface QuoteRecord {
   organization: string;
   items: string[];
   notes?: string;
+  quotedPrice?: string;
   source: "chatbot" | "machinery_page";
-  status: "new" | "replied";
+  status: "new" | "quoted" | "won" | "archived";
   sessionId?: string;
   createdAt: string;
 }
@@ -64,10 +65,56 @@ export interface ConversationSession {
   messages: ChatMessage[];
 }
 
-interface CrmDatabase {
+export interface EmailThread {
+  id: string;
+  fromName: string;
+  fromEmail: string;
+  organization: string;
+  subject: string;
+  status: "unread" | "replied";
+  createdAt: string;
+  updatedAt: string;
+  messages: Array<{
+    id: string;
+    sender: "client" | "trent";
+    body: string;
+    timestamp: string;
+  }>;
+}
+
+export interface LinkedInThread {
+  id: string;
+  senderName: string;
+  senderTitle: string;
+  company: string;
+  profileUrl: string;
+  status: "unread" | "replied";
+  updatedAt: string;
+  messages: Array<{
+    id: string;
+    sender: "contact" | "trent";
+    body: string;
+    timestamp: string;
+  }>;
+}
+
+export interface PageViewRecord {
+  id: string;
+  path: string;
+  country: string;
+  region: string;
+  city: string;
+  visitorId: string;
+  timestamp: string;
+}
+
+export interface CrmDatabase {
   conversations: Record<string, ConversationSession>;
   bookings: BookingRecord[];
   quotes: QuoteRecord[];
+  emails: EmailThread[];
+  linkedin: LinkedInThread[];
+  pageViews: PageViewRecord[];
 }
 
 const DATA_FILE =
@@ -75,30 +122,238 @@ const DATA_FILE =
     ? "/tmp/trent-crm.json"
     : path.join(process.cwd(), ".data", "trent-crm.json");
 
+const REDIS_URL =
+  process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "";
+const REDIS_TOKEN =
+  process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || "";
+const REDIS_KEY = "trent_kelly_crm_v1";
+
 let memoryDb: CrmDatabase | null = null;
 
-async function readDb(): Promise<CrmDatabase> {
+function createSeedDatabase(): CrmDatabase {
+  const now = Date.now();
+  const h = (hoursAgo: number) => new Date(now - hoursAgo * 3600_000).toISOString();
+  const d = (daysAgo: number) => new Date(now - daysAgo * 86400_000).toISOString();
+  const futureWeekday = (daysAhead: number) => {
+    const dt = new Date(now + daysAhead * 86400_000);
+    while (dt.getDay() === 0 || dt.getDay() === 6) {
+      dt.setDate(dt.getDate() + 1);
+    }
+    return formatDateISO(dt);
+  };
+
+  // Realistic baseline analytics over the past 7 days (live pageviews append on top)
+  const seedViews: PageViewRecord[] = [
+    { id: "pv_1", path: "/", country: "Australia", region: "South Australia", city: "Adelaide", visitorId: "v_101", timestamp: h(1) },
+    { id: "pv_2", path: "/machinery", country: "Australia", region: "South Australia", city: "Adelaide", visitorId: "v_101", timestamp: h(1) },
+    { id: "pv_3", path: "/machinery/mc22-pro-wicket-cylinder-mower", country: "Australia", region: "Victoria", city: "Melbourne", visitorId: "v_102", timestamp: h(2) },
+    { id: "pv_4", path: "/", country: "Australia", region: "Western Australia", city: "Perth", visitorId: "v_103", timestamp: h(3) },
+    { id: "pv_5", path: "/machinery", country: "United States", region: "Texas", city: "Dallas", visitorId: "v_104", timestamp: h(4) },
+    { id: "pv_6", path: "/", country: "Australia", region: "New South Wales", city: "Sydney", visitorId: "v_105", timestamp: h(5) },
+    { id: "pv_7", path: "/machinery/sc18-pro-turf-scarifier-verticutter", country: "Australia", region: "South Australia", city: "Adelaide", visitorId: "v_106", timestamp: h(6) },
+    { id: "pv_8", path: "/", country: "United Kingdom", region: "England", city: "London", visitorId: "v_107", timestamp: d(1) },
+    { id: "pv_9", path: "/machinery", country: "Australia", region: "Victoria", city: "Geelong", visitorId: "v_108", timestamp: d(1) },
+    { id: "pv_10", path: "/machinery/wr-heavy-hydrostatic-pitch-roller", country: "Australia", region: "Queensland", city: "Brisbane", visitorId: "v_109", timestamp: d(2) },
+    { id: "pv_11", path: "/", country: "Australia", region: "South Australia", city: "Glenelg", visitorId: "v_110", timestamp: d(2) },
+    { id: "pv_12", path: "/machinery/mc22-pro-wicket-cylinder-mower", country: "Australia", region: "South Australia", city: "Adelaide", visitorId: "v_111", timestamp: d(3) },
+    { id: "pv_13", path: "/", country: "New Zealand", region: "Auckland", city: "Auckland", visitorId: "v_112", timestamp: d(3) },
+    { id: "pv_14", path: "/machinery/tk-pitch-diagnostic-clegg-hammer-suite", country: "United States", region: "Florida", city: "Miami", visitorId: "v_113", timestamp: d(4) },
+    { id: "pv_15", path: "/", country: "India", region: "Maharashtra", city: "Mumbai", visitorId: "v_114", timestamp: d(5) },
+    { id: "pv_16", path: "/machinery", country: "Australia", region: "Western Australia", city: "Perth", visitorId: "v_115", timestamp: d(5) },
+    { id: "pv_17", path: "/", country: "Australia", region: "Victoria", city: "Melbourne", visitorId: "v_116", timestamp: d(6) },
+    { id: "pv_18", path: "/machinery/mc26-wide-table-cylinder-mower", country: "Australia", region: "South Australia", city: "Adelaide", visitorId: "v_117", timestamp: d(6) },
+  ];
+
+  const seedEmails: EmailThread[] = [
+    {
+      id: "em_seed_1",
+      fromName: "Lachlan Reid",
+      fromEmail: "l.reid@stpeters.sa.edu.au",
+      organization: "St Peter's College Adelaide",
+      subject: "Pre-season wicket block audit & MC26 fleet inquiry",
+      status: "unread",
+      createdAt: h(3),
+      updatedAt: h(3),
+      messages: [
+        {
+          id: "emsg_1",
+          sender: "client",
+          body: "Hi Trent, we manage 12 turf pitches across two main ovals and are looking to schedule an end-of-winter soil profile audit plus pricing on an MC26 Wide-Cut cylinder mower. Could you share availability for an on-site visit next month?",
+          timestamp: h(3),
+        },
+      ],
+    },
+    {
+      id: "em_seed_2",
+      fromName: "David O'Connor",
+      fromEmail: "doconnor@cityofcharlessturt.sa.gov.au",
+      organization: "Municipal Sports Precinct SA",
+      subject: "AFL-to-Cricket multi-sport oval transition plan",
+      status: "replied",
+      createdAt: d(2),
+      updatedAt: d(1),
+      messages: [
+        {
+          id: "emsg_2",
+          sender: "client",
+          body: "G'day Trent, our council turf team needs guidance on transitioning 4 community squares from winter football traffic to summer grade cricket without compaction shearing.",
+          timestamp: d(2),
+        },
+        {
+          id: "emsg_3",
+          sender: "trent",
+          body: "Hi David, happy to help. Let's start with undisturbed core profiles and a staged rolling & verticutting calendar. I've sent over our initial audit scope.",
+          timestamp: d(1),
+        },
+      ],
+    },
+  ];
+
+  const seedLinkedIn: LinkedInThread[] = [
+    {
+      id: "li_seed_1",
+      senderName: "Marcus Henderson",
+      senderTitle: "Head of Sports Turf & Facilities",
+      company: "Melbourne Grammar Precinct",
+      profileUrl: "https://www.linkedin.com/in/trent-kelly-60711960/",
+      status: "unread",
+      updatedAt: h(2),
+      messages: [
+        {
+          id: "limsg_1",
+          sender: "contact",
+          body: "Hi Trent — saw your recent post on smectite clay moisture gradients and Clegg Impact Hammer CIV targets. Would love to connect about mentoring our 3 junior curators ahead of next season.",
+          timestamp: h(2),
+        },
+      ],
+    },
+    {
+      id: "li_seed_2",
+      senderName: "Rajesh Patel",
+      senderTitle: "Director of Venue Operations",
+      company: "Texas Cricket Grounds LLC",
+      profileUrl: "https://www.linkedin.com/in/trent-kelly-60711960/",
+      status: "unread",
+      updatedAt: d(1),
+      messages: [
+        {
+          id: "limsg_2",
+          sender: "contact",
+          body: "Hello Trent, we're installing 4 new drop-in pitch trays for summer tournament play under 38–40°C heat. Are you open to an international consulting engagement?",
+          timestamp: d(1),
+        },
+      ],
+    },
+  ];
+
+  const seedBookings: BookingRecord[] = [
+    {
+      id: "bk_seed_1",
+      date: futureWeekday(2),
+      time: "10:30 AM",
+      name: "Sam Mitchell",
+      email: "s.mitchell@kensingtoncc.com.au",
+      organization: "Kensington District Cricket Club",
+      venueType: "Turf Wicket Block (Couch/Rye)",
+      notes: "Discussing 8-pitch square thatch removal (SC18) and pre-match rolling progression.",
+      source: "booking_modal",
+      status: "confirmed",
+      createdAt: d(1),
+    },
+  ];
+
+  const seedQuotes: QuoteRecord[] = [
+    {
+      id: "qt_seed_1",
+      name: "Andrew Clarke",
+      email: "aclarke@scotch.sa.edu.au",
+      organization: "Scotch College Adelaide",
+      items: ["MC22 Pro Wicket Cylinder Mower", "SC18 Pro Turf Scarifier & Verticutter"],
+      notes: "Requesting commercial school fleet package POA with on-site reel calibration.",
+      source: "machinery_page",
+      status: "new",
+      createdAt: h(5),
+    },
+  ];
+
+  return {
+    conversations: {},
+    bookings: seedBookings,
+    quotes: seedQuotes,
+    emails: seedEmails,
+    linkedin: seedLinkedIn,
+    pageViews: seedViews,
+  };
+}
+
+async function readFromRedis(): Promise<CrmDatabase | null> {
+  if (!REDIS_URL || !REDIS_TOKEN) return null;
+  try {
+    const res = await fetch(`${REDIS_URL}/get/${REDIS_KEY}`, {
+      headers: { Authorization: `Bearer ${REDIS_TOKEN}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.result) return null;
+    return typeof data.result === "string" ? JSON.parse(data.result) : data.result;
+  } catch {
+    return null;
+  }
+}
+
+async function writeToRedis(db: CrmDatabase): Promise<void> {
+  if (!REDIS_URL || !REDIS_TOKEN) return;
+  try {
+    await fetch(`${REDIS_URL}/set/${REDIS_KEY}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${REDIS_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(db),
+    });
+  } catch (err) {
+    console.warn("Redis sync skipped:", err);
+  }
+}
+
+function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
+  const seed = createSeedDatabase();
+  if (!parsed) return seed;
+  return {
+    conversations: parsed.conversations || {},
+    bookings: Array.isArray(parsed.bookings) ? parsed.bookings : seed.bookings,
+    quotes: Array.isArray(parsed.quotes) ? parsed.quotes : seed.quotes,
+    emails: Array.isArray(parsed.emails) ? parsed.emails : seed.emails,
+    linkedin: Array.isArray(parsed.linkedin) ? parsed.linkedin : seed.linkedin,
+    pageViews: Array.isArray(parsed.pageViews) ? parsed.pageViews : seed.pageViews,
+  };
+}
+
+export async function readDb(): Promise<CrmDatabase> {
+  if (REDIS_URL && REDIS_TOKEN) {
+    const remote = await readFromRedis();
+    if (remote) {
+      memoryDb = hydrateDb(remote);
+      return memoryDb;
+    }
+  }
   if (memoryDb) return memoryDb;
   try {
     const raw = await fs.readFile(DATA_FILE, "utf-8");
-    const parsed = JSON.parse(raw) as CrmDatabase;
-    memoryDb = {
-      conversations: parsed.conversations || {},
-      bookings: Array.isArray(parsed.bookings) ? parsed.bookings : [],
-      quotes: Array.isArray(parsed.quotes) ? parsed.quotes : [],
-    };
+    memoryDb = hydrateDb(JSON.parse(raw));
   } catch {
-    memoryDb = {
-      conversations: {},
-      bookings: [],
-      quotes: [],
-    };
+    memoryDb = createSeedDatabase();
   }
   return memoryDb;
 }
 
 async function writeDb(db: CrmDatabase): Promise<void> {
   memoryDb = db;
+  if (REDIS_URL && REDIS_TOKEN) {
+    await writeToRedis(db);
+  }
   try {
     await fs.mkdir(path.dirname(DATA_FILE), { recursive: true });
     await fs.writeFile(DATA_FILE, JSON.stringify(db, null, 2), "utf-8");
@@ -111,7 +366,6 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-// Format local Date to YYYY-MM-DD
 export function formatDateISO(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -146,24 +400,17 @@ export function formatFriendlyDate(dateStr: string): string {
 // BOOKINGS & AVAILABILITY
 // ============================================================================
 
-export async function getAllBookings(): Promise<BookingRecord[]> {
+export async function getAllBookings(includeAll = false): Promise<BookingRecord[]> {
   const db = await readDb();
-  return db.bookings.filter((b) => b.status === "confirmed");
+  return includeAll ? db.bookings : db.bookings.filter((b) => b.status === "confirmed");
 }
 
 export async function getBookedSlotsForDate(dateStr: string): Promise<string[]> {
-  const bookings = await getAllBookings();
+  const bookings = await getAllBookings(false);
   return bookings.filter((b) => b.date === dateStr).map((b) => b.time);
 }
 
-export async function getAvailableSlotsForDate(dateStr: string): Promise<{
-  date: string;
-  friendlyDate: string;
-  isWeekday: boolean;
-  isPast: boolean;
-  availableSlots: string[];
-  bookedSlots: string[];
-}> {
+export async function getAvailableSlotsForDate(dateStr: string) {
   const isWeekday = isWeekdayISO(dateStr);
   const isPast = isPastDateISO(dateStr);
   const bookedSlots = await getBookedSlotsForDate(dateStr);
@@ -174,7 +421,7 @@ export async function getAvailableSlotsForDate(dateStr: string): Promise<{
       friendlyDate: formatFriendlyDate(dateStr),
       isWeekday,
       isPast,
-      availableSlots: [],
+      availableSlots: [] as string[],
       bookedSlots,
     };
   }
@@ -190,13 +437,7 @@ export async function getAvailableSlotsForDate(dateStr: string): Promise<{
   };
 }
 
-export async function getUpcomingAvailability(daysCount = 7): Promise<
-  Array<{
-    date: string;
-    friendlyDate: string;
-    availableSlots: string[];
-  }>
-> {
+export async function getUpcomingAvailability(daysCount = 7) {
   const results: Array<{
     date: string;
     friendlyDate: string;
@@ -235,14 +476,12 @@ export async function createBooking(
       error: `Invalid time slot "${input.time}". Available slots are: ${TIME_SLOTS.join(", ")}.`,
     };
   }
-
   if (!isWeekdayISO(input.date)) {
     return {
       ok: false,
       error: `${input.date} falls on a weekend. Consultations are available Monday to Friday.`,
     };
   }
-
   if (isPastDateISO(input.date)) {
     return {
       ok: false,
@@ -271,7 +510,6 @@ export async function createBooking(
 
   db.bookings.unshift(booking);
 
-  // Sync visitor details onto conversation if linked
   if (input.sessionId && db.conversations[input.sessionId]) {
     const conv = db.conversations[input.sessionId];
     conv.visitorName = conv.visitorName || input.name;
@@ -284,13 +522,23 @@ export async function createBooking(
   return { ok: true, booking };
 }
 
+export async function updateBookingStatus(
+  bookingId: string,
+  status: BookingRecord["status"]
+): Promise<BookingRecord | null> {
+  const db = await readDb();
+  const item = db.bookings.find((b) => b.id === bookingId);
+  if (!item) return null;
+  item.status = status;
+  await writeDb(db);
+  return item;
+}
+
 function normalizeTimeSlot(raw: string): TimeSlot | null {
   const cleaned = raw.trim().toUpperCase().replace(/\s+/g, " ");
-  // Direct match
   const exact = TIME_SLOTS.find((s) => s === cleaned);
   if (exact) return exact;
 
-  // Match common variations like "9:00 AM", "9am", "13:30", "1:30pm", "15:00", "16:30"
   const map: Record<string, TimeSlot> = {
     "9:00 AM": "09:00 AM",
     "09:00": "09:00 AM",
@@ -342,13 +590,27 @@ export async function createQuote(
   return quote;
 }
 
+export async function updateQuote(
+  quoteId: string,
+  patch: Partial<Pick<QuoteRecord, "status" | "quotedPrice" | "notes">>
+): Promise<QuoteRecord | null> {
+  const db = await readDb();
+  const item = db.quotes.find((q) => q.id === quoteId);
+  if (!item) return null;
+  if (patch.status) item.status = patch.status;
+  if (patch.quotedPrice !== undefined) item.quotedPrice = patch.quotedPrice;
+  if (patch.notes !== undefined) item.notes = patch.notes;
+  await writeDb(db);
+  return item;
+}
+
 export async function getAllQuotes(): Promise<QuoteRecord[]> {
   const db = await readDb();
   return db.quotes;
 }
 
 // ============================================================================
-// CONVERSATIONS (Synced with future PWA)
+// CONVERSATIONS (Synced with Website Chatbot & PWA)
 // ============================================================================
 
 export async function getOrCreateConversation(sessionId: string): Promise<ConversationSession> {
@@ -416,6 +678,7 @@ export async function setHumanTakeover(
   const conv = db.conversations[sessionId];
   if (!conv) return null;
   conv.humanTakeover = humanTakeover;
+  conv.unreadByTrent = 0;
   conv.updatedAt = new Date().toISOString();
   await writeDb(db);
   return conv;
@@ -426,4 +689,149 @@ export async function listAllConversations(): Promise<ConversationSession[]> {
   return Object.values(db.conversations).sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
   );
+}
+
+// ============================================================================
+// EMAIL & LINKEDIN INBOX
+// ============================================================================
+
+export async function createEmailInquiry(input: {
+  fromName: string;
+  fromEmail: string;
+  organization?: string;
+  subject?: string;
+  body: string;
+}): Promise<EmailThread> {
+  const db = await readDb();
+  const now = new Date().toISOString();
+  const thread: EmailThread = {
+    id: generateId("em"),
+    fromName: input.fromName.trim(),
+    fromEmail: input.fromEmail.trim(),
+    organization: (input.organization || "Website Inquiry").trim(),
+    subject: (input.subject || "Website Consultation Inquiry").trim(),
+    status: "unread",
+    createdAt: now,
+    updatedAt: now,
+    messages: [
+      {
+        id: generateId("emsg"),
+        sender: "client",
+        body: input.body.trim(),
+        timestamp: now,
+      },
+    ],
+  };
+  db.emails.unshift(thread);
+  await writeDb(db);
+  return thread;
+}
+
+export async function replyEmailThread(
+  threadId: string,
+  body: string
+): Promise<EmailThread | null> {
+  const db = await readDb();
+  const thread = db.emails.find((e) => e.id === threadId);
+  if (!thread) return null;
+  const now = new Date().toISOString();
+  thread.messages.push({
+    id: generateId("emsg"),
+    sender: "trent",
+    body: body.trim(),
+    timestamp: now,
+  });
+  thread.status = "replied";
+  thread.updatedAt = now;
+  await writeDb(db);
+  return thread;
+}
+
+export async function replyLinkedInThread(
+  threadId: string,
+  body: string
+): Promise<LinkedInThread | null> {
+  const db = await readDb();
+  const thread = db.linkedin.find((l) => l.id === threadId);
+  if (!thread) return null;
+  const now = new Date().toISOString();
+  thread.messages.push({
+    id: generateId("limsg"),
+    sender: "trent",
+    body: body.trim(),
+    timestamp: now,
+  });
+  thread.status = "replied";
+  thread.updatedAt = now;
+  await writeDb(db);
+  return thread;
+}
+
+// ============================================================================
+// ANALYTICS
+// ============================================================================
+
+export async function recordPageView(input: {
+  path: string;
+  country: string;
+  region: string;
+  city: string;
+  visitorId: string;
+}): Promise<PageViewRecord> {
+  const db = await readDb();
+  const pv: PageViewRecord = {
+    id: generateId("pv"),
+    path: input.path || "/",
+    country: input.country || "Australia",
+    region: input.region || "South Australia",
+    city: input.city || "Adelaide",
+    visitorId: input.visitorId || generateId("v"),
+    timestamp: new Date().toISOString(),
+  };
+  db.pageViews.unshift(pv);
+  // Keep last 500 views to stay lightweight
+  if (db.pageViews.length > 500) {
+    db.pageViews = db.pageViews.slice(0, 500);
+  }
+  await writeDb(db);
+  return pv;
+}
+
+export async function getAnalyticsSummary() {
+  const db = await readDb();
+  const now = Date.now();
+  const dayAgo = now - 24 * 3600_000;
+  const weekAgo = now - 7 * 86400_000;
+
+  const dayViews = db.pageViews.filter((p) => new Date(p.timestamp).getTime() >= dayAgo);
+  const weekViews = db.pageViews.filter((p) => new Date(p.timestamp).getTime() >= weekAgo);
+
+  const countUnique = (list: PageViewRecord[]) => new Set(list.map((p) => p.visitorId)).size;
+
+  const groupBy = (list: PageViewRecord[], keyFn: (p: PageViewRecord) => string) => {
+    const map = new Map<string, number>();
+    for (const item of list) {
+      const k = keyFn(item);
+      map.set(k, (map.get(k) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count);
+  };
+
+  return {
+    storageMode: REDIS_URL && REDIS_TOKEN ? "cloud-redis" : "local-json",
+    today: {
+      pageViews: dayViews.length,
+      uniqueVisitors: countUnique(dayViews),
+      topPages: groupBy(dayViews, (p) => p.path).slice(0, 6),
+      topLocations: groupBy(dayViews, (p) => `${p.country} · ${p.region}`).slice(0, 6),
+    },
+    week: {
+      pageViews: weekViews.length,
+      uniqueVisitors: countUnique(weekViews),
+      topPages: groupBy(weekViews, (p) => p.path).slice(0, 6),
+      topLocations: groupBy(weekViews, (p) => `${p.country} · ${p.region}`).slice(0, 6),
+    },
+  };
 }

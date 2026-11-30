@@ -277,8 +277,22 @@ export default function FigmaLandingPage() {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    try {
+      await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: formState.name,
+          email: formState.email,
+          message: formState.message,
+          subject: "Website Direct Consultation Inquiry",
+        }),
+      });
+    } catch {
+      // Continue UX gracefully
+    }
     setSubmitted(true);
     setTimeout(() => {
       setSubmitted(false);

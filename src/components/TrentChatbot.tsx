@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   ChatRoundDotsBold,
   CloseCircleLinear,
@@ -163,6 +164,7 @@ function renderFormattedText(text: string) {
 }
 
 export default function TrentChatbot() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
@@ -174,6 +176,35 @@ export default function TrentChatbot() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const mirrorToLocalBus = useCallback(
+    (sid: string, msgs: ChatMessage[], takeover: boolean) => {
+      if (typeof window === "undefined" || !sid) return;
+      const realMsgs = msgs.filter((m) => m.id !== "welcome");
+      if (realMsgs.length === 0) return;
+      try {
+        const raw = window.localStorage.getItem("tk_live_sessions_v1");
+        const map = raw ? JSON.parse(raw) : {};
+        map[sid] = {
+          id: sid,
+          humanTakeover: takeover,
+          unreadByTrent: realMsgs.filter((m) => m.role === "user").length,
+          createdAt: map[sid]?.createdAt || realMsgs[0]?.timestamp || new Date().toISOString(),
+          updatedAt: realMsgs[realMsgs.length - 1]?.timestamp || new Date().toISOString(),
+          messages: realMsgs,
+        };
+        window.localStorage.setItem("tk_live_sessions_v1", JSON.stringify(map));
+        if ("BroadcastChannel" in window) {
+          const bc = new BroadcastChannel("tk_live_chat_sync");
+          bc.postMessage({ type: "session_updated", sessionId: sid, session: map[sid] });
+          bc.close();
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    []
+  );
+
   // Initialize or restore sessionId on client mount
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -183,7 +214,37 @@ export default function TrentChatbot() {
       window.localStorage.setItem("tk_chat_session_id", stored);
     }
     setSessionId(stored);
+
+    // Restore mirrored session if server restarted
+    try {
+      const raw = window.localStorage.getItem("tk_live_sessions_v1");
+      if (raw) {
+        const map = JSON.parse(raw);
+        if (map[stored]?.messages?.length > 0) {
+          setMessages([WELCOME_MESSAGE, ...map[stored].messages]);
+          setHumanTakeover(Boolean(map[stored].humanTakeover));
+        }
+      }
+    } catch {
+      // Ignore
+    }
   }, []);
+
+  // Listen for instant replies from /admin PWA via BroadcastChannel
+  useEffect(() => {
+    if (typeof window === "undefined" || !sessionId || !("BroadcastChannel" in window)) return;
+    const bc = new BroadcastChannel("tk_live_chat_sync");
+    bc.onmessage = (event) => {
+      if (event.data?.type === "trent_reply" && event.data.sessionId === sessionId) {
+        const incoming: ChatMessage[] = event.data.messages || [];
+        setHumanTakeover(Boolean(event.data.humanTakeover));
+        if (incoming.length > 0) {
+          setMessages([WELCOME_MESSAGE, ...incoming]);
+        }
+      }
+    };
+    return () => bc.close();
+  }, [sessionId]);
 
   const syncConversation = useCallback(async (sid: string) => {
     if (!sid) return;
@@ -191,22 +252,28 @@ export default function TrentChatbot() {
       const res = await fetch(`/api/chat?sessionId=${encodeURIComponent(sid)}`);
       if (!res.ok) return;
       const data = await res.json();
-      setHumanTakeover(Boolean(data.humanTakeover));
       if (Array.isArray(data.messages) && data.messages.length > 0) {
-        setMessages([WELCOME_MESSAGE, ...data.messages]);
+        setHumanTakeover(Boolean(data.humanTakeover));
+        setMessages((prev) => {
+          const prevReal = prev.filter((m) => m.id !== "welcome");
+          if (data.messages.length >= prevReal.length) {
+            return [WELCOME_MESSAGE, ...data.messages];
+          }
+          return prev;
+        });
       }
     } catch {
       // Ignore transient network errors during background sync
     }
   }, []);
 
-  // Load history when opening + poll every 8s for manual PWA replies from Trent
+  // Load history when opening + poll every 4s for manual PWA replies from Trent
   useEffect(() => {
     if (!isOpen || !sessionId) return;
     syncConversation(sessionId);
     const interval = setInterval(() => {
       syncConversation(sessionId);
-    }, 8000);
+    }, 4000);
     return () => clearInterval(interval);
   }, [isOpen, sessionId, syncConversation]);
 
@@ -236,7 +303,9 @@ export default function TrentChatbot() {
       timestamp: new Date().toISOString(),
     };
 
-    setMessages((prev) => [...prev, optimisticUser]);
+    const withUser = [...messages, optimisticUser];
+    setMessages(withUser);
+    mirrorToLocalBus(sessionId, withUser, humanTakeover);
     if (!textOverride) setInput("");
     setIsLoading(true);
 
@@ -253,20 +322,17 @@ export default function TrentChatbot() {
         throw new Error(data.error || "Chat request failed");
       }
 
-      setHumanTakeover(Boolean(data.humanTakeover));
+      const nextTakeover = Boolean(data.humanTakeover);
+      setHumanTakeover(nextTakeover);
 
-      if (data.assistantMessage) {
-        setMessages((prev) => [
-          ...prev.filter((m) => m.id !== optimisticUser.id),
-          data.userMessage || optimisticUser,
-          data.assistantMessage,
-        ]);
-      } else if (data.humanTakeover) {
-        setMessages((prev) => [
-          ...prev.filter((m) => m.id !== optimisticUser.id),
-          data.userMessage || optimisticUser,
-        ]);
-      }
+      setMessages((prev) => {
+        const cleaned = prev.filter((m) => m.id !== optimisticUser.id);
+        const nextList = data.assistantMessage
+          ? [...cleaned, data.userMessage || optimisticUser, data.assistantMessage]
+          : [...cleaned, data.userMessage || optimisticUser];
+        mirrorToLocalBus(sessionId, nextList, nextTakeover);
+        return nextList;
+      });
     } catch (err) {
       const errMsg =
         err instanceof Error ? err.message : "Something went wrong. Please try again.";
@@ -293,6 +359,8 @@ export default function TrentChatbot() {
     setHumanTakeover(false);
     setMessages([WELCOME_MESSAGE]);
   };
+
+  if (pathname?.startsWith("/admin")) return null;
 
   return (
     <>

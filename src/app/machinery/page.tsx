@@ -85,6 +85,12 @@ function MachineryContent() {
   const [quoteList, setQuoteList] = useState<string[]>([]);
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
+  const [quoteForm, setQuoteForm] = useState({
+    name: "",
+    organization: "",
+    email: "",
+    notes: "",
+  });
 
   useEffect(() => {
     if (categoryParam) {
@@ -635,39 +641,70 @@ function MachineryContent() {
                   </div>
                 )}
 
-                <div className="pt-3 border-t border-zinc-100 space-y-2.5">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (selectedItems.length === 0) return;
+                    try {
+                      await fetch("/api/admin/actions", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "create_quote",
+                          name: quoteForm.name,
+                          organization: quoteForm.organization,
+                          email: quoteForm.email,
+                          notes: quoteForm.notes,
+                          items: selectedItems.map((i) => i.name),
+                        }),
+                      });
+                    } catch {
+                      // Graceful UX
+                    }
+                    setQuoteSubmitted(true);
+                  }}
+                  className="pt-3 border-t border-zinc-100 space-y-2.5"
+                >
                   <input
                     type="text"
                     required
+                    value={quoteForm.name}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, name: e.target.value })}
                     placeholder="Your Full Name"
                     className="w-full bg-[#f8f8f8] border border-zinc-200/60 rounded-xl px-4 py-2.5 text-xs text-[#121212] focus:outline-none focus:border-zinc-400"
                   />
                   <input
                     type="text"
                     required
+                    value={quoteForm.organization}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, organization: e.target.value })}
                     placeholder="Cricket Club / School / Council Facility"
                     className="w-full bg-[#f8f8f8] border border-zinc-200/60 rounded-xl px-4 py-2.5 text-xs text-[#121212] focus:outline-none focus:border-zinc-400"
                   />
                   <input
                     type="email"
                     required
+                    value={quoteForm.email}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, email: e.target.value })}
                     placeholder="Official Email Address"
                     className="w-full bg-[#f8f8f8] border border-zinc-200/60 rounded-xl px-4 py-2.5 text-xs text-[#121212] focus:outline-none focus:border-zinc-400"
                   />
                   <textarea
                     rows={2}
+                    value={quoteForm.notes}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, notes: e.target.value })}
                     placeholder="Target pitch type (couch, rye), venue location, or required delivery window..."
                     className="w-full bg-[#f8f8f8] border border-zinc-200/60 rounded-xl p-3 text-xs text-[#121212] focus:outline-none focus:border-zinc-400 resize-none"
                   />
                   <button
+                    type="submit"
                     disabled={selectedItems.length === 0}
-                    onClick={() => setQuoteSubmitted(true)}
                     className="w-full bg-[#121212] hover:bg-black disabled:opacity-40 text-white font-semibold py-3 rounded-xl text-xs flex items-center justify-center gap-2 cursor-pointer transition shadow-md"
                   >
                     <LetterLinear size={15} />
                     <span>Send Commercial Inquiry to Trent Kelly</span>
                   </button>
-                </div>
+                </form>
               </div>
             )}
           </div>

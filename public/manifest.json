@@ -1,0 +1,25 @@
+{
+  "name": "Trent Kelly — TK Turf Console",
+  "short_name": "TK Console",
+  "description": "Management PWA for TK Turf Services: Website Analytics, Live Chat, Email, LinkedIn Inbox, Bookings & Equipment Quotes.",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f4f5",
+  "theme_color": "#121212",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
