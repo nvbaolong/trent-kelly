@@ -319,6 +319,7 @@ export default function AdminPwaConsole() {
 
   // Full-Screen Floating AI Assistant state
   const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiBubbleDismissed, setAiBubbleDismissed] = useState(false);
   const [aiCommandInput, setAiCommandInput] = useState("");
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [aiMessages, setAiMessages] = useState<
@@ -858,10 +859,11 @@ export default function AdminPwaConsole() {
   const nextBooking = data?.bookings.find((b) => b.status === "confirmed");
   const nextQuote = data?.quotes.find((q) => q.status === "new");
 
-  // Live smart to-do items shown immediately when opening Full-Screen AI
+  // Live smart to-do items with priority (Urgent vs Can Wait)
   const aiSuggestedTodos: Array<{
     id: string;
     tag: string;
+    priority: "urgent" | "later";
     title: string;
     color: string;
     onTap: () => void;
@@ -871,6 +873,7 @@ export default function AdminPwaConsole() {
     aiSuggestedTodos.push({
       id: "todo_email",
       tag: "Email",
+      priority: "urgent",
       title: `Reply to ${nextUnreadEmail.fromName}`,
       color: "bg-[#FCE588]",
       onTap: () =>
@@ -887,6 +890,7 @@ export default function AdminPwaConsole() {
     aiSuggestedTodos.push({
       id: "todo_li",
       tag: "LinkedIn",
+      priority: "urgent",
       title: `Copy & reply to ${li.senderName}`,
       color: "bg-[#C6E7F5]",
       onTap: () => openThreadWithDraft("linkedin", li.id, li.senderName, li.messages[0]?.body || ""),
@@ -896,6 +900,7 @@ export default function AdminPwaConsole() {
     aiSuggestedTodos.push({
       id: "todo_call",
       tag: "Call",
+      priority: "urgent",
       title: `Prep call with ${nextBooking.name} (${nextBooking.date})`,
       color: "bg-[#D7EBC8]",
       onTap: () => {
@@ -908,6 +913,7 @@ export default function AdminPwaConsole() {
     aiSuggestedTodos.push({
       id: "todo_quote",
       tag: "Quote",
+      priority: "later",
       title: `Send POA quote to ${nextQuote.organization}`,
       color: "bg-[#F3F4F6]",
       onTap: () => {
@@ -920,13 +926,17 @@ export default function AdminPwaConsole() {
   aiSuggestedTodos.push({
     id: "todo_job",
     tag: "Field",
+    priority: "later",
     title: "Post today's field job",
-    color: "bg-[#D7EBC8]",
+    color: "bg-[#F3F4F6]",
     onTap: () => {
       setAiModalOpen(false);
       setPostJobOpen(true);
     },
   });
+
+  const urgentCount = aiSuggestedTodos.filter((t) => t.priority === "urgent").length;
+  const laterCount = aiSuggestedTodos.filter((t) => t.priority === "later").length;
 
   const navItems: Array<{
     id: MainTab;
@@ -2386,20 +2396,42 @@ export default function AdminPwaConsole() {
             })}
           </nav>
 
-          {/* Prominent Floating AI Assistant Avatar Button + Chat Bubble */}
+          {/* Prominent Floating AI Assistant Avatar Button + Greeting Chat Bubble */}
           <div className="relative shrink-0 flex items-center">
-            {!aiModalOpen && aiSuggestedTodos.length > 0 && (
-              <motion.button
-                type="button"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={() => setAiModalOpen(true)}
-                className="hidden sm:flex items-center gap-2 mr-3 px-4 py-2.5 rounded-full bg-white text-[#121212] text-xs font-extrabold shadow-[0_12px_28px_rgba(0,0,0,0.14)] border border-[#FCE588] cursor-pointer hover:bg-[#FCE588] transition-colors"
-              >
-                <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>{aiSuggestedTodos.length} tasks ready</span>
-              </motion.button>
-            )}
+            <AnimatePresence>
+              {!aiModalOpen && !aiBubbleDismissed && aiSuggestedTodos.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.94 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.94 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                  className="absolute bottom-[70px] right-0 w-[236px] sm:w-[260px] bg-white rounded-2xl rounded-br-sm p-3 pr-7 shadow-[0_14px_36px_rgba(0,0,0,0.16)] border border-zinc-200/80 text-left"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAiBubbleDismissed(true)}
+                    aria-label="Dismiss greeting"
+                    className="absolute top-2 right-2 text-zinc-400 hover:text-black cursor-pointer"
+                  >
+                    <CloseCircleLinear size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiModalOpen(true)}
+                    className="w-full text-left space-y-1 cursor-pointer"
+                  >
+                    <p className="text-xs font-extrabold text-[#121212] leading-snug">
+                      Hi Trent! {aiSuggestedTodos.length} tasks today
+                    </p>
+                    <p className="text-[11px] text-zinc-600 leading-snug">
+                      <span className="font-bold text-emerald-700">{urgentCount} urgent</span>{" "}
+                      (replies &amp; calls) ·{" "}
+                      <span className="font-medium text-zinc-500">{laterCount} can wait</span>
+                    </p>
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <motion.button
               type="button"
@@ -2416,11 +2448,6 @@ export default function AdminPwaConsole() {
                   className="size-full object-cover"
                 />
               </span>
-              {aiSuggestedTodos.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-emerald-500 text-white text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-white shadow-xs">
-                  {aiSuggestedTodos.length}
-                </span>
-              )}
             </motion.button>
           </div>
         </div>
@@ -2481,9 +2508,20 @@ export default function AdminPwaConsole() {
                       className={`${todo.color} rounded-[22px] p-4 text-left flex items-center justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer`}
                     >
                       <div className="min-w-0">
-                        <span className="inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/70 text-[#121212] mb-1">
-                          {todo.tag}
-                        </span>
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <span
+                            className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                              todo.priority === "urgent"
+                                ? "bg-emerald-600 text-white"
+                                : "bg-white/80 text-zinc-600"
+                            }`}
+                          >
+                            {todo.priority === "urgent" ? "Urgent" : "Can Wait"}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/70 text-[#121212]">
+                            {todo.tag}
+                          </span>
+                        </div>
                         <p className="text-xs sm:text-sm font-extrabold text-[#121212] leading-snug">
                           {todo.title}
                         </p>
