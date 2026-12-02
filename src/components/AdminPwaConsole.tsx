@@ -2424,7 +2424,7 @@ export default function AdminPwaConsole() {
                       Hi Trent! {aiSuggestedTodos.length} tasks today
                     </p>
                     <p className="text-[11px] text-zinc-600 leading-snug">
-                      <span className="font-bold text-emerald-700">{urgentCount} urgent</span>{" "}
+                      <span className="font-bold text-red-600">{urgentCount} urgent</span>{" "}
                       (replies &amp; calls) ·{" "}
                       <span className="font-medium text-zinc-500">{laterCount} can wait</span>
                     </p>
@@ -2512,7 +2512,7 @@ export default function AdminPwaConsole() {
                           <span
                             className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
                               todo.priority === "urgent"
-                                ? "bg-emerald-600 text-white"
+                                ? "bg-red-600 text-white"
                                 : "bg-white/80 text-zinc-600"
                             }`}
                           >
