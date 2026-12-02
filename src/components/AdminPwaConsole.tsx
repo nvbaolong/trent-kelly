@@ -21,6 +21,9 @@ import {
   CameraAddBold,
   MicrophoneBold,
   MagicStick3Bold,
+  StarsMinimalisticBold,
+  AltArrowDownLinear,
+  CheckCircleBold,
   DocumentTextBold,
   ArrowRightLinear,
   CloseCircleLinear,
@@ -373,6 +376,7 @@ export default function AdminPwaConsole() {
     Array<{ iso: string; dayName: string; dayNum: string; isToday: boolean }>
   >([]);
   const [selectedCalDate, setSelectedCalDate] = useState<string>("");
+  const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -951,15 +955,86 @@ export default function AdminPwaConsole() {
       {/* =====================================================================
           DESKTOP MINIMAL SIDEBAR (>= 1024px)
          ===================================================================== */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-60 bg-white border-r border-zinc-200/70 sticky top-0 h-screen p-5 justify-between shrink-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-zinc-200/70 sticky top-0 h-screen p-5 justify-between shrink-0">
         <div className="space-y-6">
-          <div className="flex items-center gap-2.5 bg-[#F3F4F6] rounded-full p-1.5 pr-4">
-            <img
-              src={imgScreenshotTrent}
-              alt="Trent Kelly"
-              className="size-9 rounded-full object-cover object-top"
-            />
-            <span className="text-xs font-bold text-[#121212] truncate">Hello, Trent!</span>
+          {/* Avatar Pill with Interactive Live Status Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setStatusMenuOpen((v) => !v)}
+              className="w-full flex items-center justify-between gap-2 bg-[#F3F4F6] hover:bg-zinc-200/80 rounded-full p-1.5 pr-3.5 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative shrink-0">
+                  <img
+                    src={imgScreenshotTrent}
+                    alt="Trent Kelly"
+                    className="size-9 rounded-full object-cover object-top"
+                  />
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-[#F3F4F6] ${
+                      data?.trentStatus.tone === "busy"
+                        ? "bg-amber-400"
+                        : data?.trentStatus.tone === "regional"
+                        ? "bg-sky-400"
+                        : data?.trentStatus.tone === "onsite"
+                        ? "bg-lime-500"
+                        : "bg-emerald-500"
+                    }`}
+                  />
+                </div>
+                <div className="text-left min-w-0">
+                  <p className="text-xs font-bold text-[#121212] truncate">Hello, Trent!</p>
+                  <p className="text-[10px] font-medium text-zinc-500 truncate">
+                    {data?.trentStatus.label || "Adelaide"}
+                  </p>
+                </div>
+              </div>
+              <AltArrowDownLinear
+                size={14}
+                className={`text-zinc-500 shrink-0 transition-transform ${
+                  statusMenuOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            <AnimatePresence>
+              {statusMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.14)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
+                >
+                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-zinc-400">
+                    Website Live Status
+                  </p>
+                  {TRENT_STATUS_PRESETS.map((preset) => {
+                    const active = data?.trentStatus.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={async () => {
+                          setStatusMenuOpen(false);
+                          await handleSetTrentStatus(preset);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active ? "bg-[#D7EBC8] text-[#121212]" : "hover:bg-[#F3F4F6] text-zinc-700"
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold truncate">{preset.label}</p>
+                          <p className="text-[10px] opacity-70 truncate">{preset.detail}</p>
+                        </div>
+                        {active && <CheckCircleBold size={15} className="text-[#1E3A1E] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <nav className="space-y-1.5">
@@ -1020,15 +1095,81 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Minimal Header */}
+        {/* Clean Minimal Header with Mobile Avatar Status Dropdown */}
         <header className="sticky top-0 z-30 bg-[#F7F8FA]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 bg-white rounded-full p-1 pr-4 shadow-[0_2px_12px_rgba(0,0,0,0.04)] lg:hidden">
-            <img
-              src={imgScreenshotTrent}
-              alt="Trent Kelly"
-              className="size-9 rounded-full object-cover object-top"
-            />
-            <span className="text-xs font-bold text-[#121212]">Hello, Trent!</span>
+          <div className="relative lg:hidden">
+            <button
+              type="button"
+              onClick={() => setStatusMenuOpen((v) => !v)}
+              className="flex items-center gap-2.5 bg-white rounded-full p-1 pr-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.05)] cursor-pointer"
+            >
+              <div className="relative shrink-0">
+                <img
+                  src={imgScreenshotTrent}
+                  alt="Trent Kelly"
+                  className="size-9 rounded-full object-cover object-top"
+                />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-white ${
+                    data?.trentStatus.tone === "busy"
+                      ? "bg-amber-400"
+                      : data?.trentStatus.tone === "regional"
+                      ? "bg-sky-400"
+                      : data?.trentStatus.tone === "onsite"
+                      ? "bg-lime-500"
+                      : "bg-emerald-500"
+                  }`}
+                />
+              </div>
+              <div className="text-left leading-tight">
+                <p className="text-xs font-bold text-[#121212]">Hello, Trent!</p>
+                <p className="text-[10px] font-semibold text-zinc-500 flex items-center gap-1">
+                  <span>{data?.trentStatus.label || "Adelaide"}</span>
+                  <AltArrowDownLinear
+                    size={11}
+                    className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
+                  />
+                </p>
+              </div>
+            </button>
+
+            <AnimatePresence>
+              {statusMenuOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute left-0 mt-2 w-56 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.16)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
+                >
+                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-zinc-400">
+                    Website Live Status
+                  </p>
+                  {TRENT_STATUS_PRESETS.map((preset) => {
+                    const active = data?.trentStatus.id === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={async () => {
+                          setStatusMenuOpen(false);
+                          await handleSetTrentStatus(preset);
+                        }}
+                        className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
+                          active ? "bg-[#D7EBC8] text-[#121212]" : "hover:bg-[#F3F4F6] text-zinc-700"
+                        }`}
+                      >
+                        <div>
+                          <p className="text-xs font-bold">{preset.label}</p>
+                          <p className="text-[10px] opacity-70">{preset.detail}</p>
+                        </div>
+                        {active && <CheckCircleBold size={15} className="text-[#1E3A1E] shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           <h1 className="hidden lg:block text-2xl font-extrabold tracking-tight text-[#121212] capitalize">
@@ -1077,47 +1218,8 @@ export default function AdminPwaConsole() {
                     Turf Overview
                   </h1>
 
-                  {/* Bento Row 1: Sage Status Card + Sky Blue Traffic Card */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Sage Green Status Card */}
-                    <div className="bg-[#D7EBC8] rounded-[28px] p-5 flex flex-col justify-between gap-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <div className="size-9 rounded-full bg-white flex items-center justify-center">
-                              <GlobalBold size={18} />
-                            </div>
-                            <span className="text-xs font-bold text-[#1E3A1E]">
-                              Where&apos;s Trent
-                            </span>
-                          </div>
-                          <h2 className="text-xl font-extrabold pt-1">{data.trentStatus.label}</h2>
-                          <p className="text-xs text-[#1E3A1E]/75">
-                            {data.trentStatus.detail} · Shown on website
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {TRENT_STATUS_PRESETS.map((preset) => (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            onClick={() => handleSetTrentStatus(preset)}
-                            className={`min-h-[38px] px-3 rounded-full text-[11px] font-bold transition-all cursor-pointer ${
-                              data.trentStatus.id === preset.id
-                                ? "bg-[#121212] text-white"
-                                : "bg-white/70 hover:bg-white text-[#121212]"
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Sky Blue Traffic Diagnostics Card */}
-                    <div className="bg-[#C6E7F5] rounded-[28px] p-5 flex flex-col justify-between gap-3">
+                  {/* Sky Blue Traffic Diagnostics Card (Full-width Hero Card now that Status is in Avatar) */}
+                  <div className="bg-[#C6E7F5] rounded-[28px] p-5 flex flex-col justify-between gap-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <div className="size-9 rounded-full bg-white flex items-center justify-center">
@@ -1175,7 +1277,6 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
                     </div>
-                  </div>
 
                   {/* Quick Field Actions — ALWAYS 1 ROW (side-by-side on mobile too!) */}
                   <div className="grid grid-cols-2 gap-2.5">
@@ -2284,7 +2385,7 @@ export default function AdminPwaConsole() {
               aria-label="Open Personal AI Assistant"
               className="relative size-14 rounded-full bg-[#121212] text-[#FCE588] shadow-[0_16px_36px_-6px_rgba(0,0,0,0.4)] flex items-center justify-center cursor-pointer"
             >
-              <MagicStick3Bold size={24} />
+              <StarsMinimalisticBold size={24} />
               {aiSuggestedTodos.length > 0 && (
                 <span className="absolute -top-1 -right-1 size-5 rounded-full bg-[#D7EBC8] text-[#121212] text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-[#F7F8FA]">
                   {aiSuggestedTodos.length}
@@ -2313,7 +2414,7 @@ export default function AdminPwaConsole() {
             <div className="px-4 sm:px-8 py-4 bg-white border-b border-zinc-200/70 flex items-center justify-between max-w-3xl w-full mx-auto lg:rounded-b-3xl">
               <div className="flex items-center gap-3">
                 <span className="size-10 rounded-full bg-[#D7EBC8] flex items-center justify-center text-[#121212]">
-                  <MagicStick3Bold size={20} />
+                  <StarsMinimalisticBold size={20} />
                 </span>
                 <div>
                   <p className="text-sm font-extrabold text-[#121212]">Trent AI</p>
