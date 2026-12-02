@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getAnalyticsSummary, listAllConversations, readDb } from "@/lib/store";
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.8-flash";
@@ -37,6 +38,42 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const { mode } = body;
+
+    if (mode === "assistant_command") {
+      const command = String(body.command || "").trim();
+      const [db, analytics, conversations] = await Promise.all([
+        readDb(),
+        getAnalyticsSummary(),
+        listAllConversations(),
+      ]);
+
+      const unreadChats = conversations.filter((c) => c.unreadByTrent > 0).length;
+      const unreadEmails = db.emails.filter((e) => e.status === "unread");
+      const unreadLinkedIn = db.linkedin.filter((l) => l.status === "unread");
+      const upcomingBookings = db.bookings.filter((b) => b.status === "confirmed");
+      const openQuotes = db.quotes.filter((q) => q.status === "new" || q.status === "quoted");
+
+      const prompt = `You are Trent Kelly's Personal AI Chief of Staff inside his TK Turf Console PWA.
+Answer Trent directly, warmly, and ultra-concisely (max 3–4 short bullet points or 3 sentences) in Australian English using his LIVE business data below:
+
+LIVE DATA SNAPSHOT:
+- Trent's Status: ${db.trentStatus.label} (${db.trentStatus.detail})
+- Website Traffic: ${analytics.today.uniqueVisitors} visitors today (${analytics.today.pageViews} views), ${analytics.week.uniqueVisitors} visitors this week (${analytics.week.pageViews} views). Top region: ${analytics.week.topLocations[0]?.label || "Australia · South Australia"}.
+- Inbox Needing Reply: ${unreadChats} live website chats, ${unreadEmails.length} emails (${unreadEmails.map((e) => `${e.fromName}: ${e.subject}`).join("; ") || "none"}), ${unreadLinkedIn.length} LinkedIn messages (${unreadLinkedIn.map((l) => l.senderName).join(", ") || "none"}).
+- Confirmed Upcoming Calls (${upcomingBookings.length}): ${upcomingBookings.map((b) => `${b.date} ${b.time} with ${b.name} (${b.organization})`).join("; ") || "none"}.
+- Open Equipment Quotes (${openQuotes.length}): ${openQuotes.map((q) => `${q.name} (${q.organization}) for ${q.items.join(", ")}`).join("; ") || "none"}.
+- Active Machinery Fleet: ${db.machinery.length} models (${db.machinery.map((m) => m.name).join(", ")}).
+- Latest Pitch Report: ${db.pitchReports[0] ? `${db.pitchReports[0].venue} (${db.pitchReports[0].moisturePct}, ${db.pitchReports[0].cleggCiv})` : "none"}.
+
+Trent's request: "${command}"
+
+Rules:
+- NEVER mention SACA or Karen Rolton Oval.
+- Be proactive: suggest the single fastest 1-tap next step (e.g., "Tap Inbox to approve the draft to Lachlan" or "Tap Field to publish a job").`;
+
+      const reply = await askGemini(prompt, 320);
+      return NextResponse.json({ ok: true, reply });
+    }
 
     if (mode === "draft_reply") {
       const channel = String(body.channel || "chat");
