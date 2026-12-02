@@ -37,7 +37,7 @@ import {
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
-const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=2";
+const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=3";
 
 const MACHINERY_CATEGORY_OPTIONS: MachineryItem["category"][] = [
   "Wicket Cylinder Mowers",
@@ -2407,18 +2407,17 @@ export default function AdminPwaConsole() {
               whileTap={{ scale: 0.93 }}
               onClick={() => setAiModalOpen(true)}
               aria-label="Open Personal AI Assistant"
-              className="relative size-15 rounded-full p-0.5 bg-gradient-to-tr from-[#B91C1C] via-[#FCE588] to-[#FFF8DC] shadow-[0_14px_34px_-4px_rgba(185,28,28,0.45),0_0_0_4px_rgba(252,229,136,0.5)] cursor-pointer"
+              className="relative size-15 rounded-full p-0.5 bg-gradient-to-tr from-[#FCE588] via-white to-[#D7EBC8] shadow-[0_14px_32px_-4px_rgba(18,18,18,0.28),0_0_0_3px_rgba(255,255,255,0.9)] cursor-pointer"
             >
-              <span className="block size-full rounded-full overflow-hidden bg-[#FFF8DC]">
+              <span className="block size-full rounded-full overflow-hidden bg-[#F7F8FA]">
                 <img
                   src={imgAiAvatar}
                   alt="Trent AI Assistant"
                   className="size-full object-cover"
                 />
               </span>
-              <span className="absolute -bottom-0.5 -left-0.5 size-4 rounded-full bg-emerald-500 ring-2 ring-white" />
               {aiSuggestedTodos.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-[#B91C1C] text-white text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-[#FCE588] shadow-xs">
+                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-emerald-500 text-white text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-white shadow-xs">
                   {aiSuggestedTodos.length}
                 </span>
               )}
