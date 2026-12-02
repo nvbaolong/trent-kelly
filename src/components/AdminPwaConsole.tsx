@@ -31,7 +31,6 @@ import {
 import { MachineryItem } from "@/data/machinery";
 import {
   LoadingButton,
-  HoldToConfirm,
   CopyButton,
   LiveActivityPill,
   SpringSheet,
@@ -378,6 +377,12 @@ export default function AdminPwaConsole() {
   >([]);
   const [selectedCalDate, setSelectedCalDate] = useState<string>("");
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -2070,25 +2075,31 @@ export default function AdminPwaConsole() {
                               variant="primary"
                               className="!rounded-full"
                             />
-                            <HoldToConfirm
-                              onConfirm={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_booking",
-                                    bookingId: b.id,
-                                    status: "cancelled",
-                                  }),
-                                });
-                                await fetchOverview(true);
-                              }}
-                              label="Hold Cancel"
-                              holdingLabel="Cancelling..."
-                              confirmedLabel="Cancelled"
-                              variant="danger"
-                              className="!rounded-full"
-                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDialog({
+                                  title: "Cancel Booking?",
+                                  message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
+                                  confirmLabel: "Yes, Cancel",
+                                  onConfirm: async () => {
+                                    await fetch("/api/admin/actions", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        action: "update_booking",
+                                        bookingId: b.id,
+                                        status: "cancelled",
+                                      }),
+                                    });
+                                    await fetchOverview(true);
+                                  },
+                                })
+                              }
+                              className="min-h-[46px] px-4 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-semibold text-xs sm:text-sm cursor-pointer transition-colors"
+                            >
+                              Cancel
+                            </button>
                           </div>
                         )}
                       </div>
@@ -2191,14 +2202,20 @@ export default function AdminPwaConsole() {
                                 <Pen2Linear size={14} />
                                 <span>Edit</span>
                               </button>
-                              <HoldToConfirm
-                                onConfirm={() => handleDeleteMachine(item.slug)}
-                                label="Hold Delete"
-                                holdingLabel="Deleting..."
-                                confirmedLabel="Deleted"
-                                variant="danger"
-                                className="!min-h-[40px] !rounded-full !px-3.5 !text-xs"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDialog({
+                                    title: "Delete Machinery?",
+                                    message: `Remove "${item.name}" (${item.modelCode}) from your fleet catalog and website showroom?`,
+                                    confirmLabel: "Yes, Delete",
+                                    onConfirm: () => handleDeleteMachine(item.slug),
+                                  })
+                                }
+                                className="min-h-[40px] px-4 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Delete
+                              </button>
                             </div>
                           </div>
                         ))}
@@ -2630,17 +2647,73 @@ export default function AdminPwaConsole() {
             />
             <span className="text-xs font-semibold">Venue photo permission confirmed</span>
           </label>
-          <HoldToConfirm
-            onConfirm={handlePublishJob}
-            label="Hold to Publish"
-            holdingLabel="Publishing..."
-            confirmedLabel="Published!"
+          <LoadingButton
+            onClick={handlePublishJob}
+            idleLabel="Publish Live"
+            loadingLabel="Publishing..."
+            successLabel="Published!"
             disabled={!jobForm.venuePermissionConfirmed || !jobForm.venue.trim()}
             variant="gold"
             className="w-full !rounded-full"
           />
         </div>
       </SpringSheet>
+
+      {/* =====================================================================
+          CONFIRM POPUP MODAL (Replaces all Hold-to-Cancel / Hold-to-Delete)
+         ===================================================================== */}
+      <AnimatePresence>
+        {confirmDialog && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setConfirmDialog(null)}
+            className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 12 }}
+              transition={{ type: "spring", stiffness: 460, damping: 32 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm bg-white rounded-[28px] p-6 shadow-2xl border border-zinc-200/80 space-y-4"
+            >
+              <div className="space-y-1.5">
+                <h3 className="text-base font-extrabold text-[#121212]">
+                  {confirmDialog.title}
+                </h3>
+                <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
+                  {confirmDialog.message}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDialog(null)}
+                  className="min-h-[46px] rounded-full bg-[#F3F4F6] hover:bg-zinc-200 text-xs sm:text-sm font-bold text-[#121212] cursor-pointer transition-colors"
+                >
+                  Back
+                </button>
+                <LoadingButton
+                  onClick={async () => {
+                    await confirmDialog.onConfirm();
+                    setConfirmDialog(null);
+                  }}
+                  idleLabel={confirmDialog.confirmLabel}
+                  loadingLabel="Working..."
+                  successLabel="Done"
+                  variant="danger"
+                  className="!rounded-full"
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <SpringSheet open={pitchReportOpen} onClose={() => setPitchReportOpen(false)} title="Pitch Report">
         <div className="space-y-3">
