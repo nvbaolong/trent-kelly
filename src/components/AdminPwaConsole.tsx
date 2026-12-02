@@ -973,42 +973,46 @@ export default function AdminPwaConsole() {
          ===================================================================== */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-zinc-200/70 sticky top-0 h-screen p-5 justify-between shrink-0">
         <div className="space-y-6">
-          {/* Avatar Pill with Interactive Live Status Dropdown */}
-          <div className="relative">
+          {/* Avatar + Larger Hello Trent + Explicit Change Status Dropdown Button */}
+          <div className="relative space-y-2.5">
+            <div className="flex items-center gap-3">
+              <div className="relative shrink-0">
+                <img
+                  src={imgScreenshotTrent}
+                  alt="Trent Kelly"
+                  className="size-11 rounded-full object-cover object-top ring-2 ring-[#F3F4F6]"
+                />
+                <span
+                  className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-white ${
+                    data?.trentStatus.tone === "busy"
+                      ? "bg-amber-400"
+                      : data?.trentStatus.tone === "regional"
+                      ? "bg-sky-400"
+                      : data?.trentStatus.tone === "onsite"
+                      ? "bg-lime-500"
+                      : "bg-emerald-500"
+                  }`}
+                />
+              </div>
+              <div className="min-w-0">
+                <p className="text-base font-extrabold text-[#121212] leading-tight truncate">
+                  Hello, Trent!
+                </p>
+                <p className="text-xs font-medium text-zinc-500 truncate mt-0.5">
+                  {data?.trentStatus.label || "Adelaide"} · {data?.trentStatus.detail || "Available"}
+                </p>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => setStatusMenuOpen((v) => !v)}
-              className="w-full flex items-center justify-between gap-2 bg-[#F3F4F6] hover:bg-zinc-200/80 rounded-full p-1.5 pr-3.5 transition-colors cursor-pointer"
+              className="w-full min-h-[38px] px-3.5 rounded-full bg-[#F3F4F6] hover:bg-[#D7EBC8] text-xs font-bold text-[#121212] flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="relative shrink-0">
-                  <img
-                    src={imgScreenshotTrent}
-                    alt="Trent Kelly"
-                    className="size-9 rounded-full object-cover object-top"
-                  />
-                  <span
-                    className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-[#F3F4F6] ${
-                      data?.trentStatus.tone === "busy"
-                        ? "bg-amber-400"
-                        : data?.trentStatus.tone === "regional"
-                        ? "bg-sky-400"
-                        : data?.trentStatus.tone === "onsite"
-                        ? "bg-lime-500"
-                        : "bg-emerald-500"
-                    }`}
-                  />
-                </div>
-                <div className="text-left min-w-0">
-                  <p className="text-xs font-bold text-[#121212] truncate">Hello, Trent!</p>
-                  <p className="text-[10px] font-medium text-zinc-500 truncate">
-                    {data?.trentStatus.label || "Adelaide"}
-                  </p>
-                </div>
-              </div>
+              <span>Change status</span>
               <AltArrowDownLinear
-                size={14}
-                className={`text-zinc-500 shrink-0 transition-transform ${
+                size={15}
+                className={`text-[#121212] transition-transform ${
                   statusMenuOpen ? "rotate-180" : ""
                 }`}
               />
@@ -1111,43 +1115,49 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Minimal Header with Mobile Avatar Status Dropdown */}
-        <header className="sticky top-0 z-30 bg-[#F7F8FA]/90 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
-          <div className="relative lg:hidden">
-            <button
-              type="button"
-              onClick={() => setStatusMenuOpen((v) => !v)}
-              className="flex items-center gap-2.5 bg-white rounded-full p-1 pr-3.5 shadow-[0_2px_12px_rgba(0,0,0,0.05)] cursor-pointer"
-            >
-              <div className="relative shrink-0">
-                <img
-                  src={imgScreenshotTrent}
-                  alt="Trent Kelly"
-                  className="size-9 rounded-full object-cover object-top"
-                />
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-white ${
-                    data?.trentStatus.tone === "busy"
-                      ? "bg-amber-400"
-                      : data?.trentStatus.tone === "regional"
-                      ? "bg-sky-400"
-                      : data?.trentStatus.tone === "onsite"
-                      ? "bg-lime-500"
-                      : "bg-emerald-500"
-                  }`}
-                />
-              </div>
-              <div className="text-left leading-tight">
-                <p className="text-xs font-bold text-[#121212]">Hello, Trent!</p>
-                <p className="text-[10px] font-semibold text-zinc-500 flex items-center gap-1">
-                  <span>{data?.trentStatus.label || "Adelaide"}</span>
+        {/* Clean Minimal Header with Larger Hello Trent + Separate Change Status Button */}
+        <header className="sticky top-0 z-30 bg-[#F7F8FA]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
+          <div className="relative lg:hidden flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <img
+                src={imgScreenshotTrent}
+                alt="Trent Kelly"
+                className="size-11 rounded-full object-cover object-top ring-2 ring-white shadow-xs"
+              />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-white ${
+                  data?.trentStatus.tone === "busy"
+                    ? "bg-amber-400"
+                    : data?.trentStatus.tone === "regional"
+                    ? "bg-sky-400"
+                    : data?.trentStatus.tone === "onsite"
+                    ? "bg-lime-500"
+                    : "bg-emerald-500"
+                }`}
+              />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-base font-extrabold text-[#121212] leading-tight truncate">
+                Hello, Trent!
+              </p>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="text-xs font-semibold text-zinc-600 truncate">
+                  {data?.trentStatus.label || "Adelaide"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStatusMenuOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white hover:bg-[#D7EBC8] border border-zinc-200/80 text-[11px] font-bold text-[#121212] shadow-2xs transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Change</span>
                   <AltArrowDownLinear
-                    size={11}
+                    size={12}
                     className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
                   />
-                </p>
+                </button>
               </div>
-            </button>
+            </div>
 
             <AnimatePresence>
               {statusMenuOpen && (
@@ -1156,7 +1166,7 @@ export default function AdminPwaConsole() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute left-0 mt-2 w-56 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.16)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
+                  className="absolute left-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.16)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
                 >
                   <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-zinc-400">
                     Website Live Status
