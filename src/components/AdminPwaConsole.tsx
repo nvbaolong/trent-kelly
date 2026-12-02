@@ -38,6 +38,7 @@ import {
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
+const imgAiAvatar = "/images/trent-ai-avatar.jpg";
 
 const MACHINERY_CATEGORY_OPTIONS: MachineryItem["category"][] = [
   "Wicket Cylinder Mowers",
@@ -1218,65 +1219,109 @@ export default function AdminPwaConsole() {
                     Turf Overview
                   </h1>
 
-                  {/* Sky Blue Traffic Diagnostics Card (Full-width Hero Card now that Status is in Avatar) */}
-                  <div className="bg-[#C6E7F5] rounded-[28px] p-5 flex flex-col justify-between gap-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="size-9 rounded-full bg-white flex items-center justify-center">
-                            <ChartSquareBold size={18} />
-                          </div>
-                          <span className="text-xs font-bold text-[#0F3547]">Website Visitors</span>
+                  {/* Upcoming Calendar Hero Card (Swapped to Top!) */}
+                  <div className="bg-[#D7EBC8] rounded-[28px] p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2.5">
+                        <div className="size-9 rounded-full bg-white flex items-center justify-center">
+                          <CalendarMarkBold size={18} />
                         </div>
-                        <div className="inline-flex p-0.5 rounded-full bg-white/70">
-                          {(["today", "week"] as const).map((r) => (
-                            <button
-                              key={r}
-                              type="button"
-                              onClick={() => setAnalyticsRange(r)}
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
-                                analyticsRange === r ? "bg-[#121212] text-white" : "text-zinc-700"
-                              }`}
-                            >
-                              {r === "today" ? "24h" : "7d"}
-                            </button>
-                          ))}
+                        <div>
+                          <h2 className="text-sm font-extrabold text-[#121212]">
+                            Upcoming Calendar
+                          </h2>
+                          <p className="text-[11px] text-[#1E3A1E]/75">
+                            Tap a day to filter calls
+                          </p>
                         </div>
                       </div>
-
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-5xl font-extrabold tracking-tight">
-                          {bucket.uniqueVisitors}
-                        </span>
-                        <span className="text-xs font-semibold text-[#0F3547]/75">
-                          unique · {bucket.pageViews} views
-                        </span>
-                      </div>
-
-                      <div className="space-y-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F3547]/70">
-                          Top Regions
-                        </p>
-                        <div className="grid grid-cols-5 items-end gap-2 h-11">
-                          {(bucket.topLocations.length > 0
-                            ? bucket.topLocations.slice(0, 5)
-                            : [{ label: "SA", count: 1 }]
-                          ).map((loc) => (
-                            <div
-                              key={loc.label}
-                              className="flex flex-col items-center gap-1 h-full justify-end"
-                            >
-                              <div
-                                className="w-full rounded-full bg-[#121212]/80"
-                                style={{ height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%` }}
-                              />
-                              <span className="text-[9px] font-mono text-[#0F3547] truncate w-full text-center">
-                                {loc.label.split("·")[1]?.trim().slice(0, 6) || loc.label.slice(0, 6)}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("schedule")}
+                        className="px-3 py-1.5 rounded-full bg-white/80 hover:bg-white text-[11px] font-bold text-[#121212] cursor-pointer"
+                      >
+                        Manage
+                      </button>
                     </div>
+
+                    {/* 7-Day Interactive Strip */}
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {calendarStrip.map((d) => {
+                        const hasCall = data.bookings.some(
+                          (b) => b.status === "confirmed" && b.date === d.iso
+                        );
+                        const isBlackout = data.blackoutDates.includes(d.iso);
+                        const isSelected = selectedCalDate === d.iso;
+                        return (
+                          <button
+                            key={d.iso}
+                            type="button"
+                            onClick={() =>
+                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
+                            }
+                            className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-[#121212] text-white"
+                                : d.isToday
+                                ? "bg-[#FCE588] text-[#121212]"
+                                : "bg-white/75 text-[#121212] hover:bg-white"
+                            }`}
+                          >
+                            <span className="text-[9px] font-semibold opacity-70">
+                              {d.dayName}
+                            </span>
+                            <span className="text-xs font-extrabold">{d.dayNum}</span>
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                isBlackout
+                                  ? "bg-red-500"
+                                  : hasCall
+                                  ? "bg-emerald-600"
+                                  : "bg-transparent"
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Calls for Selected Day */}
+                    <div className="space-y-2">
+                      {data.bookings
+                        .filter(
+                          (b) =>
+                            b.status === "confirmed" &&
+                            (!selectedCalDate || b.date === selectedCalDate)
+                        )
+                        .slice(0, 3)
+                        .map((b) => (
+                          <div
+                            key={b.id}
+                            className="p-3 rounded-2xl bg-white/90 flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold truncate">{b.name}</p>
+                              <p className="text-[11px] text-zinc-500 truncate">
+                                {b.organization}
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-[11px] font-mono font-bold">{b.date}</p>
+                              <p className="text-[10px] font-mono text-zinc-500">{b.time}</p>
+                            </div>
+                          </div>
+                        ))}
+                      {data.bookings.filter(
+                        (b) =>
+                          b.status === "confirmed" &&
+                          (!selectedCalDate || b.date === selectedCalDate)
+                      ).length === 0 && (
+                        <p className="text-xs text-[#1E3A1E]/70 text-center py-1.5">
+                          No calls booked for this day.
+                        </p>
+                      )}
+                    </div>
+                  </div>
 
                   {/* Quick Field Actions — ALWAYS 1 ROW (side-by-side on mobile too!) */}
                   <div className="grid grid-cols-2 gap-2.5">
@@ -1431,104 +1476,65 @@ export default function AdminPwaConsole() {
                     </div>
                   )}
 
-                  {/* Calendar & Top Pages Row */}
+                  {/* Analytics Row: Website Visitors (Swapped Down!) + Most Visited Pages */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {/* Calendar Widget on Dashboard */}
-                    <div className="bg-white rounded-[28px] p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
+                    {/* Sky Blue Traffic Diagnostics Card */}
+                    <div className="bg-[#C6E7F5] rounded-[28px] p-5 flex flex-col justify-between gap-3">
                       <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="text-sm font-extrabold text-[#121212]">
-                            Upcoming Calendar
-                          </h3>
-                          <p className="text-[11px] text-zinc-500">
-                            Tap a day to view calls
-                          </p>
+                        <div className="flex items-center gap-2">
+                          <div className="size-9 rounded-full bg-white flex items-center justify-center">
+                            <ChartSquareBold size={18} />
+                          </div>
+                          <span className="text-xs font-bold text-[#0F3547]">Website Visitors</span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("schedule")}
-                          className="text-xs font-bold text-[#121212] underline cursor-pointer"
-                        >
-                          Manage
-                        </button>
-                      </div>
-
-                      {/* 7-Day Interactive Strip */}
-                      <div className="grid grid-cols-7 gap-1.5">
-                        {calendarStrip.map((d) => {
-                          const hasCall = data.bookings.some(
-                            (b) => b.status === "confirmed" && b.date === d.iso
-                          );
-                          const isBlackout = data.blackoutDates.includes(d.iso);
-                          const isSelected = selectedCalDate === d.iso;
-                          return (
+                        <div className="inline-flex p-0.5 rounded-full bg-white/70">
+                          {(["today", "week"] as const).map((r) => (
                             <button
-                              key={d.iso}
+                              key={r}
                               type="button"
-                              onClick={() =>
-                                setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
-                              }
-                              className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                                isSelected
-                                  ? "bg-[#121212] text-white"
-                                  : d.isToday
-                                  ? "bg-[#FCE588] text-[#121212]"
-                                  : "bg-[#F3F4F6] text-[#121212] hover:bg-zinc-200"
+                              onClick={() => setAnalyticsRange(r)}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                                analyticsRange === r ? "bg-[#121212] text-white" : "text-zinc-700"
                               }`}
                             >
-                              <span className="text-[9px] font-semibold opacity-70">
-                                {d.dayName}
-                              </span>
-                              <span className="text-xs font-extrabold">{d.dayNum}</span>
-                              <span
-                                className={`size-1.5 rounded-full ${
-                                  isBlackout
-                                    ? "bg-red-500"
-                                    : hasCall
-                                    ? "bg-emerald-500"
-                                    : "bg-transparent"
-                                }`}
-                              />
+                              {r === "today" ? "24h" : "7d"}
                             </button>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
 
-                      {/* Calls for Selected Day (or Next Upcoming Calls) */}
-                      <div className="space-y-2">
-                        {data.bookings
-                          .filter(
-                            (b) =>
-                              b.status === "confirmed" &&
-                              (!selectedCalDate || b.date === selectedCalDate)
-                          )
-                          .slice(0, 3)
-                          .map((b) => (
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-5xl font-extrabold tracking-tight">
+                          {bucket.uniqueVisitors}
+                        </span>
+                        <span className="text-xs font-semibold text-[#0F3547]/75">
+                          unique · {bucket.pageViews} views
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#0F3547]/70">
+                          Top Regions
+                        </p>
+                        <div className="grid grid-cols-5 items-end gap-2 h-11">
+                          {(bucket.topLocations.length > 0
+                            ? bucket.topLocations.slice(0, 5)
+                            : [{ label: "SA", count: 1 }]
+                          ).map((loc) => (
                             <div
-                              key={b.id}
-                              className="p-3 rounded-2xl bg-[#F7F8FA] flex items-center justify-between gap-2"
+                              key={loc.label}
+                              className="flex flex-col items-center gap-1 h-full justify-end"
                             >
-                              <div className="min-w-0">
-                                <p className="text-xs font-extrabold truncate">{b.name}</p>
-                                <p className="text-[11px] text-zinc-500 truncate">
-                                  {b.organization}
-                                </p>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <p className="text-[11px] font-mono font-bold">{b.date}</p>
-                                <p className="text-[10px] font-mono text-zinc-500">{b.time}</p>
-                              </div>
+                              <div
+                                className="w-full rounded-full bg-[#121212]/80"
+                                style={{ height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%` }}
+                              />
+                              <span className="text-[9px] font-mono text-[#0F3547] truncate w-full text-center">
+                                {loc.label.split("·")[1]?.trim().slice(0, 6) || loc.label.slice(0, 6)}
+                              </span>
                             </div>
                           ))}
-                        {data.bookings.filter(
-                          (b) =>
-                            b.status === "confirmed" &&
-                            (!selectedCalDate || b.date === selectedCalDate)
-                        ).length === 0 && (
-                          <p className="text-xs text-zinc-400 text-center py-2">
-                            No calls booked for this day.
-                          </p>
-                        )}
+                        </div>
                       </div>
                     </div>
 
@@ -2363,7 +2369,7 @@ export default function AdminPwaConsole() {
             })}
           </nav>
 
-          {/* Floating AI Assistant Button + Chat Bubble */}
+          {/* Prominent Floating AI Assistant Avatar Button + Chat Bubble */}
           <div className="relative shrink-0 flex items-center">
             {!aiModalOpen && aiSuggestedTodos.length > 0 && (
               <motion.button
@@ -2371,23 +2377,31 @@ export default function AdminPwaConsole() {
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
                 onClick={() => setAiModalOpen(true)}
-                className="hidden sm:flex items-center gap-1.5 mr-2.5 px-3.5 py-2 rounded-full bg-white text-[#121212] text-xs font-bold shadow-[0_8px_24px_rgba(0,0,0,0.12)] border border-zinc-200/80 cursor-pointer hover:bg-[#FCE588] transition-colors"
+                className="hidden sm:flex items-center gap-2 mr-3 px-4 py-2.5 rounded-full bg-white text-[#121212] text-xs font-extrabold shadow-[0_12px_28px_rgba(0,0,0,0.14)] border border-[#FCE588] cursor-pointer hover:bg-[#FCE588] transition-colors"
               >
-                <span className="size-2 rounded-full bg-emerald-500" />
+                <span className="size-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span>{aiSuggestedTodos.length} tasks ready</span>
               </motion.button>
             )}
 
             <motion.button
               type="button"
+              whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.93 }}
               onClick={() => setAiModalOpen(true)}
               aria-label="Open Personal AI Assistant"
-              className="relative size-14 rounded-full bg-[#121212] text-[#FCE588] shadow-[0_16px_36px_-6px_rgba(0,0,0,0.4)] flex items-center justify-center cursor-pointer"
+              className="relative size-15 rounded-full p-0.5 bg-gradient-to-tr from-[#121212] via-[#FCE588] to-[#D7EBC8] shadow-[0_14px_34px_-4px_rgba(18,18,18,0.45),0_0_0_4px_rgba(252,229,136,0.45)] cursor-pointer"
             >
-              <StarsMinimalisticBold size={24} />
+              <span className="block size-full rounded-full overflow-hidden bg-[#121212]">
+                <img
+                  src={imgAiAvatar}
+                  alt="Trent AI Assistant"
+                  className="size-full object-cover"
+                />
+              </span>
+              <span className="absolute -bottom-0.5 -left-0.5 size-4 rounded-full bg-emerald-500 ring-2 ring-white" />
               {aiSuggestedTodos.length > 0 && (
-                <span className="absolute -top-1 -right-1 size-5 rounded-full bg-[#D7EBC8] text-[#121212] text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-[#F7F8FA]">
+                <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-[#121212] text-[#FCE588] text-[10px] font-mono font-extrabold flex items-center justify-center ring-2 ring-[#FCE588] shadow-xs">
                   {aiSuggestedTodos.length}
                 </span>
               )}
@@ -2413,9 +2427,11 @@ export default function AdminPwaConsole() {
             {/* Top Bar */}
             <div className="px-4 sm:px-8 py-4 bg-white border-b border-zinc-200/70 flex items-center justify-between max-w-3xl w-full mx-auto lg:rounded-b-3xl">
               <div className="flex items-center gap-3">
-                <span className="size-10 rounded-full bg-[#D7EBC8] flex items-center justify-center text-[#121212]">
-                  <StarsMinimalisticBold size={20} />
-                </span>
+                <img
+                  src={imgAiAvatar}
+                  alt="Trent AI"
+                  className="size-11 rounded-full object-cover ring-2 ring-[#FCE588]"
+                />
                 <div>
                   <p className="text-sm font-extrabold text-[#121212]">Trent AI</p>
                   <p className="text-[11px] text-zinc-500">
