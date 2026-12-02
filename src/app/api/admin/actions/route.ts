@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  createPitchReport,
   createQuote,
+  publishFieldJob,
   replyEmailThread,
   replyLinkedInThread,
+  setTrentStatus,
+  toggleBlackoutDate,
   updateBookingStatus,
+  updateBotControls,
   updateQuote,
+  updateSiteContent,
 } from "@/lib/store";
 
 export async function POST(req: NextRequest) {
@@ -51,6 +57,74 @@ export async function POST(req: NextRequest) {
         source: "machinery_page",
       });
       return NextResponse.json({ ok: true, quote }, { status: 201 });
+    }
+
+    if (action === "set_status") {
+      const status = await setTrentStatus({
+        id: String(body.id || "custom"),
+        label: String(body.label || "In Adelaide, SA"),
+        detail: String(body.detail || "Available for consultations"),
+        tone: body.tone || "available",
+      });
+      return NextResponse.json({ ok: true, status });
+    }
+
+    if (action === "toggle_blackout") {
+      const blackoutDates = await toggleBlackoutDate(String(body.date || ""));
+      return NextResponse.json({ ok: true, blackoutDates });
+    }
+
+    if (action === "publish_job") {
+      if (!body.venuePermissionConfirmed) {
+        return NextResponse.json(
+          { error: "Venue photo permission must be confirmed before publishing." },
+          { status: 400 }
+        );
+      }
+      const job = await publishFieldJob({
+        venue: String(body.venue || "Cricket Ground"),
+        title: String(body.title || "Surface Preparation"),
+        summary: String(body.summary || ""),
+        voiceNotes: String(body.voiceNotes || ""),
+        photo: String(body.photo || "/images/pitch-tournament.png"),
+        venuePermissionConfirmed: true,
+      });
+      return NextResponse.json({ ok: true, job }, { status: 201 });
+    }
+
+    if (action === "create_pitch_report") {
+      const report = await createPitchReport({
+        venue: String(body.venue || "Turf Wicket Block"),
+        date: String(body.date || new Date().toISOString().slice(0, 10)),
+        moisturePct: String(body.moisturePct || "24%"),
+        cleggCiv: String(body.cleggCiv || "280 CIV"),
+        cutHeightMm: String(body.cutHeightMm || "4.0 mm"),
+        rollingWeight: String(body.rollingWeight || "1,000 kg"),
+        notes: String(body.notes || ""),
+      });
+      return NextResponse.json({ ok: true, report }, { status: 201 });
+    }
+
+    if (action === "update_bot_controls") {
+      const botControls = await updateBotControls({
+        approvedAnswers: Array.isArray(body.approvedAnswers) ? body.approvedAnswers : undefined,
+        blockedTopics: Array.isArray(body.blockedTopics) ? body.blockedTopics : undefined,
+        flaggedMessageIds: Array.isArray(body.flaggedMessageIds)
+          ? body.flaggedMessageIds
+          : undefined,
+      });
+      return NextResponse.json({ ok: true, botControls });
+    }
+
+    if (action === "update_site_content") {
+      const siteContent = await updateSiteContent({
+        bio: body.bio !== undefined ? String(body.bio) : undefined,
+        contactEmail: body.contactEmail !== undefined ? String(body.contactEmail) : undefined,
+        contactLocation:
+          body.contactLocation !== undefined ? String(body.contactLocation) : undefined,
+        heroTagline: body.heroTagline !== undefined ? String(body.heroTagline) : undefined,
+      });
+      return NextResponse.json({ ok: true, siteContent });
     }
 
     return NextResponse.json({ error: "Unknown action" }, { status: 400 });

@@ -109,6 +109,52 @@ export interface PageViewRecord {
   timestamp: string;
 }
 
+export interface TrentStatus {
+  id: string;
+  label: string;
+  detail: string;
+  tone: "available" | "onsite" | "regional" | "busy";
+  updatedAt: string;
+}
+
+export interface FieldJobRecord {
+  id: string;
+  venue: string;
+  title: string;
+  summary: string;
+  voiceNotes: string;
+  photo: string;
+  venuePermissionConfirmed: boolean;
+  year: string;
+  publishedAt: string;
+}
+
+export interface PitchReportRecord {
+  id: string;
+  venue: string;
+  date: string;
+  moisturePct: string;
+  cleggCiv: string;
+  cutHeightMm: string;
+  rollingWeight: string;
+  notes: string;
+  createdAt: string;
+}
+
+export interface BotControls {
+  approvedAnswers: string[];
+  blockedTopics: string[];
+  flaggedMessageIds: string[];
+}
+
+export interface SiteContentConfig {
+  bio: string;
+  contactEmail: string;
+  contactLocation: string;
+  heroTagline: string;
+  updatedAt: string;
+}
+
 export interface CrmDatabase {
   conversations: Record<string, ConversationSession>;
   bookings: BookingRecord[];
@@ -117,6 +163,12 @@ export interface CrmDatabase {
   linkedin: LinkedInThread[];
   pageViews: PageViewRecord[];
   machinery: MachineryItem[];
+  trentStatus: TrentStatus;
+  blackoutDates: string[];
+  fieldJobs: FieldJobRecord[];
+  pitchReports: PitchReportRecord[];
+  botControls: BotControls;
+  siteContent: SiteContentConfig;
 }
 
 const DATA_FILE =
@@ -286,6 +338,46 @@ function createSeedDatabase(): CrmDatabase {
     linkedin: seedLinkedIn,
     pageViews: seedViews,
     machinery: MACHINERY_CATALOG.map((m) => ({ ...m })),
+    trentStatus: {
+      id: "adelaide",
+      label: "In Adelaide, SA",
+      detail: "Available for pitch consultations",
+      tone: "available",
+      updatedAt: h(1),
+    },
+    blackoutDates: [],
+    fieldJobs: [],
+    pitchReports: [
+      {
+        id: "pr_seed_1",
+        venue: "West Torrens Centre Square — Pitch 4",
+        date: formatDateISO(new Date()),
+        moisturePct: "24.5%",
+        cleggCiv: "285 CIV",
+        cutHeightMm: "4.0 mm",
+        rollingWeight: "1,200 kg staged",
+        notes: "Clean smectite bind, zero surface cracking. Ready for 45-min light consolidation pass tomorrow morning.",
+        createdAt: h(4),
+      },
+    ],
+    botControls: {
+      approvedAnswers: [
+        "All MowMaster machinery pricing is POA (Price on Application) based on freight, ballast configuration, and club specification.",
+        "Consultations are 30-minute video calls (Monday–Friday, Adelaide ACDT).",
+      ],
+      blockedTopics: [
+        "Never mention SACA or Karen Rolton Oval.",
+        "Do not quote exact dollar prices without Trent's approval.",
+      ],
+      flaggedMessageIds: [],
+    },
+    siteContent: {
+      bio: "For over 25 years, my work has lived at the intersection of geotechnical soil science and high-stakes tournament preparation — bringing a First-Class fast bowler's eye to every square.",
+      contactEmail: "trent@tkturfservices.com.au",
+      contactLocation: "Adelaide, South Australia (Australia-wide & International Advisory)",
+      heroTagline: "The Science Beneath 22 Yards",
+      updatedAt: d(2),
+    },
   };
 }
 
@@ -332,6 +424,12 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
     linkedin: Array.isArray(parsed.linkedin) ? parsed.linkedin : seed.linkedin,
     pageViews: Array.isArray(parsed.pageViews) ? parsed.pageViews : seed.pageViews,
     machinery: Array.isArray(parsed.machinery) ? parsed.machinery : seed.machinery,
+    trentStatus: parsed.trentStatus || seed.trentStatus,
+    blackoutDates: Array.isArray(parsed.blackoutDates) ? parsed.blackoutDates : seed.blackoutDates,
+    fieldJobs: Array.isArray(parsed.fieldJobs) ? parsed.fieldJobs : seed.fieldJobs,
+    pitchReports: Array.isArray(parsed.pitchReports) ? parsed.pitchReports : seed.pitchReports,
+    botControls: parsed.botControls || seed.botControls,
+    siteContent: parsed.siteContent || seed.siteContent,
   };
 }
 
@@ -415,16 +513,19 @@ export async function getBookedSlotsForDate(dateStr: string): Promise<string[]> 
 }
 
 export async function getAvailableSlotsForDate(dateStr: string) {
+  const db = await readDb();
   const isWeekday = isWeekdayISO(dateStr);
   const isPast = isPastDateISO(dateStr);
+  const isBlackout = db.blackoutDates.includes(dateStr);
   const bookedSlots = await getBookedSlotsForDate(dateStr);
 
-  if (!isWeekday || isPast) {
+  if (!isWeekday || isPast || isBlackout) {
     return {
       date: dateStr,
       friendlyDate: formatFriendlyDate(dateStr),
       isWeekday,
       isPast,
+      isBlackout,
       availableSlots: [] as string[],
       bookedSlots,
     };
@@ -436,6 +537,7 @@ export async function getAvailableSlotsForDate(dateStr: string) {
     friendlyDate: formatFriendlyDate(dateStr),
     isWeekday,
     isPast,
+    isBlackout,
     availableSlots,
     bookedSlots,
   };
@@ -922,4 +1024,83 @@ export async function deleteMachineryItem(slug: string): Promise<boolean> {
   if (db.machinery.length === before) return false;
   await writeDb(db);
   return true;
+}
+
+// ============================================================================
+// PHASE 1 & 2 WORKFLOWS: STATUS, BLACKOUTS, JOBS, PITCH REPORTS, BOT & SITE
+// ============================================================================
+
+export async function setTrentStatus(
+  status: Omit<TrentStatus, "updatedAt">
+): Promise<TrentStatus> {
+  const db = await readDb();
+  db.trentStatus = { ...status, updatedAt: new Date().toISOString() };
+  await writeDb(db);
+  return db.trentStatus;
+}
+
+export async function toggleBlackoutDate(dateStr: string): Promise<string[]> {
+  const db = await readDb();
+  if (db.blackoutDates.includes(dateStr)) {
+    db.blackoutDates = db.blackoutDates.filter((d) => d !== dateStr);
+  } else {
+    db.blackoutDates = [...db.blackoutDates, dateStr].sort();
+  }
+  await writeDb(db);
+  return db.blackoutDates;
+}
+
+export async function publishFieldJob(
+  input: Omit<FieldJobRecord, "id" | "publishedAt" | "year">
+): Promise<FieldJobRecord> {
+  const db = await readDb();
+  const job: FieldJobRecord = {
+    ...input,
+    id: generateId("job"),
+    year: String(new Date().getFullYear()),
+    publishedAt: new Date().toISOString(),
+  };
+  db.fieldJobs.unshift(job);
+  await writeDb(db);
+  return job;
+}
+
+export async function createPitchReport(
+  input: Omit<PitchReportRecord, "id" | "createdAt">
+): Promise<PitchReportRecord> {
+  const db = await readDb();
+  const report: PitchReportRecord = {
+    ...input,
+    id: generateId("pr"),
+    createdAt: new Date().toISOString(),
+  };
+  db.pitchReports.unshift(report);
+  await writeDb(db);
+  return report;
+}
+
+export async function updateBotControls(
+  patch: Partial<BotControls>
+): Promise<BotControls> {
+  const db = await readDb();
+  db.botControls = {
+    approvedAnswers: patch.approvedAnswers ?? db.botControls.approvedAnswers,
+    blockedTopics: patch.blockedTopics ?? db.botControls.blockedTopics,
+    flaggedMessageIds: patch.flaggedMessageIds ?? db.botControls.flaggedMessageIds,
+  };
+  await writeDb(db);
+  return db.botControls;
+}
+
+export async function updateSiteContent(
+  patch: Partial<Omit<SiteContentConfig, "updatedAt">>
+): Promise<SiteContentConfig> {
+  const db = await readDb();
+  db.siteContent = {
+    ...db.siteContent,
+    ...patch,
+    updatedAt: new Date().toISOString(),
+  };
+  await writeDb(db);
+  return db.siteContent;
 }

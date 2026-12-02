@@ -420,6 +420,14 @@ export default function TrentChatbot() {
             </div>
           </div>
 
+          {/* Standing AI Notice Banner (per brief: clear AI disclosure) */}
+          <div className="bg-[#fffbeb] border-b border-[#f8dc6c]/60 px-4 py-1.5 text-[10px] font-medium text-[#78350f] flex items-center gap-1.5 shrink-0">
+            <span className="size-1.5 rounded-full bg-[#b45309] shrink-0" />
+            <span>
+              AI Assistant — not Trent directly. Trent reviews &amp; approves all follow-ups.
+            </span>
+          </div>
+
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5 bg-[#f4f4f5]/70">
             {messages.map((msg) => {

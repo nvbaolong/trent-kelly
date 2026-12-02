@@ -246,7 +246,32 @@ export default function FigmaLandingPage() {
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [trentStatus, setTrentStatus] = useState<{
+    label: string;
+    detail: string;
+    tone: "available" | "onsite" | "regional" | "busy";
+  } | null>(null);
+  const [publishedJobs, setPublishedJobs] = useState<
+    Array<{
+      id: string;
+      venue: string;
+      title: string;
+      summary: string;
+      photo: string;
+      year: string;
+    }>
+  >([]);
   const carouselRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch("/api/site-state", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.status) setTrentStatus(data.status);
+        if (Array.isArray(data?.jobs)) setPublishedJobs(data.jobs);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -485,69 +510,43 @@ export default function FigmaLandingPage() {
           </div>
         </div>
 
-        {/* Bottom Hero Trust Row */}
+        {/* Bottom Hero Bar: Authentic Credentials + Live "Where's Trent" Status */}
         <div className="relative z-20 pb-5 sm:pb-8 px-4 sm:px-10 lg:px-14 xl:px-20 w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-t border-white/10 pt-4 sm:pt-5">
-          {/* Customer Trust Proof */}
-          <div className="flex items-center gap-3">
-            <div className="backdrop-blur-md bg-black/40 flex items-center p-1 rounded-full border border-white/15">
-              <img
-                alt="Client"
-                className="size-8 sm:size-9 rounded-full object-cover border border-white/30"
-                src={imgCustomer1}
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Live "Where's Trent" Status Pill (controlled from PWA Console) */}
+            <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-black/55 backdrop-blur-md border border-white/15 text-white text-xs">
+              <span
+                className={`size-2 rounded-full shrink-0 ${
+                  trentStatus?.tone === "busy"
+                    ? "bg-amber-400"
+                    : trentStatus?.tone === "regional"
+                    ? "bg-sky-400"
+                    : "bg-[#b6e400] animate-pulse"
+                }`}
               />
-              <img
-                alt="Client"
-                className="size-8 sm:size-9 rounded-full object-cover -ml-2.5 border border-white/30"
-                src={imgCustomer2}
-              />
+              <span className="font-semibold text-[#ffdc50]">
+                {trentStatus?.label || "Adelaide, SA"}
+              </span>
+              <span className="text-zinc-300 hidden xs:inline">
+                · {trentStatus?.detail || "Available for pitch consultations"}
+              </span>
             </div>
-            <div className="flex flex-col text-white text-xs sm:text-sm">
-              <p className="font-medium">
-                Trusted by <strong className="font-bold text-[#ffdc50]">2,000+</strong> venues worldwide
-              </p>
-              <div className="flex items-center gap-1 text-zinc-300 text-xs">
-                <StarBold size={13} className="text-[#ffdc50]" />
-                <span>Rated 4.9 / 5.0 for surface bounce &amp; consistency</span>
-              </div>
-            </div>
+
+            <span className="text-xs text-zinc-300 font-medium">
+              25+ Years Australian Fine Turf · Mentored by Les Burdett OAM
+            </span>
           </div>
 
           {/* Scroll Down Indicator with Icon */}
           <a
             href="#specialist"
-            className="hidden sm:inline-flex items-center gap-2.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors group cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2.5 text-xs font-medium text-zinc-300 hover:text-white transition-colors group cursor-pointer shrink-0"
           >
             <span>Scroll to discover</span>
             <div className="size-6 rounded-full border border-white/20 bg-white/5 flex items-center justify-center group-hover:border-[#ffdc50] transition-colors">
               <ArrowDownLinear size={13} className="text-[#f8dc6c] group-hover:translate-y-0.5 transition-transform" />
             </div>
           </a>
-        </div>
-      </section>
-
-      {/* =========================================================================
-          2. MARQUEE PARTNER TICKER (Minimalist White Bar, Subtle Border)
-         ========================================================================= */}
-      <section className="bg-white flex h-24 items-center justify-center overflow-hidden py-6 relative w-full border-b border-zinc-200/60">
-        <div className="w-full overflow-hidden opacity-30 hover:opacity-70 transition duration-300">
-          <div className="animate-marquee flex items-center gap-12 sm:gap-16">
-            {[...Array(8)].map((_, i) => (
-              <React.Fragment key={i}>
-                <div className="flex h-10 items-center justify-center shrink-0 w-36">
-                  <img alt="Partner emblem" className="h-5 w-auto max-w-[90px] object-contain" src={imgMarquee1} />
-                </div>
-                <div className="flex h-10 items-center justify-center shrink-0 w-36">
-                  <img alt="Partner emblem" className="h-6 w-auto max-w-[85px] object-contain" src={imgMarquee2} />
-                </div>
-                <div className="flex h-10 items-center justify-center shrink-0 w-36">
-                  <img alt="Partner emblem" className="h-5 w-auto max-w-[79px] object-contain" src={imgMarquee3} />
-                </div>
-                <div className="flex h-10 items-center justify-center shrink-0 w-36">
-                  <img alt="Partner emblem" className="h-5 w-auto max-w-[66px] object-contain" src={imgMarquee4} />
-                </div>
-              </React.Fragment>
-            ))}
-          </div>
         </div>
       </section>
 
@@ -999,8 +998,36 @@ export default function FigmaLandingPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8 lg:gap-12 items-start">
           
-          {/* Left Column: 3 Project Cards + CTA Button */}
+          {/* Left Column: Published Field Jobs + 3 Project Cards + CTA Button */}
           <div className="flex flex-col gap-5 sm:gap-6">
+            {publishedJobs.map((job) => (
+              <div
+                key={job.id}
+                className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300"
+              >
+                <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">
+                  <img
+                    alt={job.venue}
+                    className="size-full object-cover hover:scale-105 transition duration-500"
+                    src={job.photo}
+                  />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md text-[#f8dc6c] text-[10px] font-mono font-bold uppercase tracking-wider">
+                    Field Update
+                  </span>
+                </div>
+                <div className="p-5 sm:p-6 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-semibold text-lg sm:text-xl text-black">{job.venue}</h4>
+                    <span className="font-mono text-xs px-3 py-1 rounded-full bg-[#f4f4f5] text-black shrink-0">
+                      {job.year}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-[#b45309]">{job.title}</p>
+                  <p className="text-xs sm:text-sm text-[#52525b] leading-relaxed">{job.summary}</p>
+                </div>
+              </div>
+            ))}
+
             {/* Project 1 */}
             <div className="bg-white rounded-2xl overflow-hidden border border-zinc-200/60 card-soft-shadow hover:-translate-y-1 transition-all duration-300">
               <div className="h-[230px] sm:h-[340px] lg:h-[400px] relative overflow-hidden">

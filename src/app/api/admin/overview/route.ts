@@ -24,6 +24,12 @@ export async function GET() {
       bookings: db.bookings,
       quotes: db.quotes,
       machinery: db.machinery,
+      trentStatus: db.trentStatus,
+      blackoutDates: db.blackoutDates,
+      fieldJobs: db.fieldJobs,
+      pitchReports: db.pitchReports,
+      botControls: db.botControls,
+      siteContent: db.siteContent,
       counters: {
         totalContacts:
           conversations.length + db.emails.length + db.bookings.length + db.quotes.length,
