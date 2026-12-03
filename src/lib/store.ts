@@ -155,6 +155,15 @@ export interface SiteContentConfig {
   updatedAt: string;
 }
 
+export interface SiteEditRequestRecord {
+  id: string;
+  section: string;
+  request: string;
+  recipient: string;
+  status: "sent" | "completed";
+  createdAt: string;
+}
+
 export interface CrmDatabase {
   conversations: Record<string, ConversationSession>;
   bookings: BookingRecord[];
@@ -169,6 +178,7 @@ export interface CrmDatabase {
   pitchReports: PitchReportRecord[];
   botControls: BotControls;
   siteContent: SiteContentConfig;
+  siteEditRequests: SiteEditRequestRecord[];
 }
 
 const DATA_FILE =
@@ -378,6 +388,7 @@ function createSeedDatabase(): CrmDatabase {
       heroTagline: "The Science Beneath 22 Yards",
       updatedAt: d(2),
     },
+    siteEditRequests: [],
   };
 }
 
@@ -430,6 +441,9 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
     pitchReports: Array.isArray(parsed.pitchReports) ? parsed.pitchReports : seed.pitchReports,
     botControls: parsed.botControls || seed.botControls,
     siteContent: parsed.siteContent || seed.siteContent,
+    siteEditRequests: Array.isArray(parsed.siteEditRequests)
+      ? parsed.siteEditRequests
+      : seed.siteEditRequests,
   };
 }
 
@@ -1103,4 +1117,22 @@ export async function updateSiteContent(
   };
   await writeDb(db);
   return db.siteContent;
+}
+
+export async function createSiteEditRequest(input: {
+  section: string;
+  request: string;
+}): Promise<SiteEditRequestRecord> {
+  const db = await readDb();
+  const record: SiteEditRequestRecord = {
+    id: generateId("req"),
+    section: input.section.trim() || "General",
+    request: input.request.trim(),
+    recipient: "Method & Motion",
+    status: "sent",
+    createdAt: new Date().toISOString(),
+  };
+  db.siteEditRequests.unshift(record);
+  await writeDb(db);
+  return record;
 }

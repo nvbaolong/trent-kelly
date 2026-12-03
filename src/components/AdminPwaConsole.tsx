@@ -214,6 +214,14 @@ interface AdminData {
   pitchReports: PitchReportRecord[];
   botControls: BotControls;
   siteContent: SiteContentConfig;
+  siteEditRequests: Array<{
+    id: string;
+    section: string;
+    request: string;
+    recipient: string;
+    status: "sent" | "completed";
+    createdAt: string;
+  }>;
   counters: {
     totalContacts: number;
     needsReply: number;
@@ -361,15 +369,10 @@ export default function AdminPwaConsole() {
     notes: "",
   });
 
-  // Bot & Ask for a Change
+  // Bot & Site Edit Request (sent to Method & Motion)
   const [newRuleText, setNewRuleText] = useState("");
-  const [askChangeInput, setAskChangeInput] = useState("");
-  const [changeProposal, setChangeProposal] = useState<{
-    field: "bio" | "heroTagline";
-    before: string;
-    after: string;
-    reason: string;
-  } | null>(null);
+  const [siteEditSection, setSiteEditSection] = useState("Homepage");
+  const [siteEditRequest, setSiteEditRequest] = useState("");
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [upcomingWeekdays, setUpcomingWeekdays] = useState<Array<{ iso: string; label: string }>>([]);
@@ -779,34 +782,18 @@ export default function AdminPwaConsole() {
     await fetchOverview(true);
   };
 
-  const handleAskForChange = async () => {
-    if (!askChangeInput.trim() || !data) return;
-    const res = await fetch("/api/admin/ai-assist", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        mode: "ask_change",
-        request: askChangeInput.trim(),
-        currentBio: data.siteContent.bio,
-        currentTagline: data.siteContent.heroTagline,
-      }),
-    });
-    const json = await res.json();
-    if (json?.proposal) setChangeProposal(json.proposal);
-  };
-
-  const handleApproveSiteChange = async () => {
-    if (!changeProposal) return;
+  const handleSubmitSiteEditRequest = async () => {
+    if (!siteEditRequest.trim()) return;
     await fetch("/api/admin/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        action: "update_site_content",
-        [changeProposal.field]: changeProposal.after,
+        action: "create_site_edit_request",
+        section: siteEditSection,
+        request: siteEditRequest.trim(),
       }),
     });
-    setChangeProposal(null);
-    setAskChangeInput("");
+    setSiteEditRequest("");
     await fetchOverview(true);
   };
 
@@ -2309,48 +2296,100 @@ export default function AdminPwaConsole() {
                   )}
 
                   {siteSubTab === "content" && (
-                    <div className="bg-white rounded-[28px] p-5 space-y-3.5">
-                      <h3 className="text-sm font-extrabold">Ask for a Change</h3>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          value={askChangeInput}
-                          onChange={(e) => setAskChangeInput(e.target.value)}
-                          placeholder="What should change on the site?"
-                          className="flex-1 min-h-[44px] bg-[#F3F4F6] rounded-full px-4 text-xs outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => startVoiceDictation((t) => setAskChangeInput(t))}
-                          className="size-11 rounded-full bg-[#FCE588] flex items-center justify-center shrink-0 cursor-pointer"
-                        >
-                          <MicrophoneBold size={18} />
-                        </button>
-                      </div>
-                      <LoadingButton
-                        onClick={handleAskForChange}
-                        idleLabel="Preview Change"
-                        loadingLabel="Drafting..."
-                        successLabel="Ready"
-                        variant="primary"
-                        disabled={!askChangeInput.trim()}
-                        className="w-full !rounded-full"
-                      />
-                      {changeProposal && (
-                        <div className="p-4 rounded-[24px] bg-[#D7EBC8]/60 space-y-2.5">
-                          <div className="p-3 rounded-2xl bg-white/80 text-xs text-red-700 line-through">
-                            {changeProposal.before}
-                          </div>
-                          <div className="p-3 rounded-2xl bg-white text-xs font-semibold">
-                            {changeProposal.after}
-                          </div>
-                          <LoadingButton
-                            onClick={handleApproveSiteChange}
-                            idleLabel="Approve"
-                            successLabel="Live!"
-                            variant="primary"
-                            className="w-full !rounded-full"
+                    <div className="space-y-4">
+                      <div className="bg-white rounded-[28px] p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
+                        <div>
+                          <h3 className="text-base font-extrabold text-[#121212]">
+                            Request a Site Edit
+                          </h3>
+                          <p className="text-xs text-zinc-500 mt-0.5">
+                            Send your change request directly to Method &amp; Motion.
+                          </p>
+                        </div>
+
+                        {/* Section Pills */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {["Homepage", "Bio & Career", "Machinery", "Contact", "Other"].map(
+                            (sec) => (
+                              <button
+                                key={sec}
+                                type="button"
+                                onClick={() => setSiteEditSection(sec)}
+                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                  siteEditSection === sec
+                                    ? "bg-[#121212] text-white"
+                                    : "bg-[#F3F4F6] text-zinc-700 hover:bg-zinc-200"
+                                }`}
+                              >
+                                {sec}
+                              </button>
+                            )
+                          )}
+                        </div>
+
+                        {/* Request Input + Speak Button */}
+                        <div className="relative">
+                          <textarea
+                            rows={4}
+                            value={siteEditRequest}
+                            onChange={(e) => setSiteEditRequest(e.target.value)}
+                            placeholder="Describe what you'd like Method & Motion to update..."
+                            className="w-full bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-2xl p-4 pr-14 text-xs sm:text-sm outline-none resize-none"
                           />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              startVoiceDictation((t) =>
+                                setSiteEditRequest((prev) => (prev ? `${prev} ${t}` : t))
+                              )
+                            }
+                            aria-label="Speak request"
+                            className={`absolute right-3 top-3 size-10 rounded-full flex items-center justify-center cursor-pointer ${
+                              isListeningVoice
+                                ? "bg-red-500 text-white"
+                                : "bg-[#FCE588] text-[#121212]"
+                            }`}
+                          >
+                            <MicrophoneBold size={18} />
+                          </button>
+                        </div>
+
+                        <LoadingButton
+                          onClick={handleSubmitSiteEditRequest}
+                          idleLabel="Send to Method & Motion"
+                          loadingLabel="Sending..."
+                          successLabel="Sent to Method & Motion!"
+                          icon={<PlainBold size={16} />}
+                          variant="primary"
+                          disabled={!siteEditRequest.trim()}
+                          className="w-full !rounded-full"
+                        />
+                      </div>
+
+                      {/* Submitted Requests Log */}
+                      {(data.siteEditRequests || []).length > 0 && (
+                        <div className="space-y-2.5">
+                          <p className="text-xs font-extrabold text-zinc-500 uppercase tracking-wider px-1">
+                            Sent to Method &amp; Motion ({data.siteEditRequests.length})
+                          </p>
+                          {data.siteEditRequests.map((req) => (
+                            <div
+                              key={req.id}
+                              className="bg-white rounded-[22px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#D7EBC8] text-[#1E3A1E]">
+                                  {req.section} · Sent
+                                </span>
+                                <span className="text-[10px] font-mono text-zinc-400">
+                                  {timeAgo(req.createdAt)}
+                                </span>
+                              </div>
+                              <p className="text-xs sm:text-sm text-[#121212] leading-relaxed">
+                                {req.request}
+                              </p>
+                            </div>
+                          ))}
                         </div>
                       )}
                     </div>

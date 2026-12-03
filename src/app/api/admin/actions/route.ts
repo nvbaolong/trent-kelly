@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createPitchReport,
   createQuote,
+  createSiteEditRequest,
   publishFieldJob,
   replyEmailThread,
   replyLinkedInThread,
@@ -114,6 +115,17 @@ export async function POST(req: NextRequest) {
           : undefined,
       });
       return NextResponse.json({ ok: true, botControls });
+    }
+
+    if (action === "create_site_edit_request") {
+      if (!body.request || !String(body.request).trim()) {
+        return NextResponse.json({ error: "Request text is required." }, { status: 400 });
+      }
+      const record = await createSiteEditRequest({
+        section: String(body.section || "Homepage"),
+        request: String(body.request),
+      });
+      return NextResponse.json({ ok: true, request: record }, { status: 201 });
     }
 
     if (action === "update_site_content") {

@@ -30,6 +30,7 @@ export async function GET() {
       pitchReports: db.pitchReports,
       botControls: db.botControls,
       siteContent: db.siteContent,
+      siteEditRequests: db.siteEditRequests,
       counters: {
         totalContacts:
           conversations.length + db.emails.length + db.bookings.length + db.quotes.length,
