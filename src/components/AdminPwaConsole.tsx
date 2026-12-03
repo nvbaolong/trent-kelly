@@ -43,8 +43,8 @@ import {
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
-const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=5";
-const imgAiAvatarLookingDown = "/images/trent-ai-avatar-down.jpg?v=5";
+const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=6";
+const imgAiAvatarLookingDown = "/images/trent-ai-avatar-down.jpg?v=6";
 
 const MACHINERY_CATEGORY_OPTIONS: MachineryItem["category"][] = [
   "Wicket Cylinder Mowers",
