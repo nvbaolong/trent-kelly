@@ -229,6 +229,22 @@ interface AdminData {
     status: "sent" | "completed";
     createdAt: string;
   }>;
+  dailyChecklist?: Array<{
+    id: string;
+    source: "chat" | "email" | "linkedin" | "booking" | "quote";
+    sourceId: string;
+    title: string;
+    subtitle: string;
+    priority: "urgent" | "later";
+    done: boolean;
+  }>;
+  checklistSummary?: {
+    total: number;
+    done: number;
+    remaining: number;
+    urgentRemaining: number;
+    pct: number;
+  };
   counters: {
     totalContacts: number;
     needsReply: number;
@@ -1235,6 +1251,24 @@ export default function AdminPwaConsole() {
     await fetchOverview(true);
   };
 
+  const handleToggleChecklistItem = async (
+    source: "chat" | "email" | "linkedin" | "booking" | "quote",
+    sourceId: string,
+    done: boolean
+  ) => {
+    await fetch("/api/admin/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle_checklist_item",
+        source,
+        sourceId,
+        done,
+      }),
+    });
+    await fetchOverview(true);
+  };
+
   const handleSubmitSiteEditRequest = async () => {
     if (!siteEditRequest.trim()) return;
     await fetch("/api/admin/actions", {
@@ -1746,10 +1780,94 @@ export default function AdminPwaConsole() {
           ) : (
             <>
               {/* =============================================================
-                  TAB 1: HOME (CALENDAR DIRECTLY BELOW HI TRENT HEADER)
+                  TAB 1: HOME (AI TODAY SUMMARY CARD -> CALENDAR -> TOP TASKS)
                  ============================================================= */}
               {activeTab === "home" && bucket && (
                 <div className="space-y-4">
+                  {/* AI Today Summary Card (Between Top Header & Calendar — Docket Light Mode Style) */}
+                  {(() => {
+                    const summary = data.checklistSummary || {
+                      total: aiSuggestedTodos.length,
+                      done: 0,
+                      remaining: aiSuggestedTodos.length,
+                      urgentRemaining: urgentCount,
+                      pct: aiSuggestedTodos.length === 0 ? 100 : 0,
+                    };
+                    const clampedPct = Math.max(0, Math.min(100, summary.pct));
+                    return (
+                      <div className="bg-white rounded-[24px] border border-zinc-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
+                        {/* Inner Soft Panel: AI Cricket Avatar + Today Summary Text */}
+                        <button
+                          type="button"
+                          onClick={() => setAiModalOpen(true)}
+                          className="w-full text-left bg-[#F7F7F5] hover:bg-[#F2F2EE] rounded-[18px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
+                        >
+                          <div className="size-14 sm:size-15 rounded-full bg-white ring-2 ring-[#FFD23F] shadow-xs overflow-hidden shrink-0">
+                            <img
+                              src={imgAiAvatar}
+                              alt="Trent AI"
+                              className="size-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <p className="text-xs font-semibold text-zinc-400">Today Summary</p>
+                            <p className="text-sm sm:text-base font-extrabold text-[#141414] leading-snug">
+                              {summary.remaining > 0 ? (
+                                <>
+                                  {summary.remaining}{" "}
+                                  {summary.remaining === 1 ? "task" : "tasks"} left today
+                                  {summary.urgentRemaining > 0 ? (
+                                    <>
+                                      {" "}
+                                      —{" "}
+                                      <span className="text-red-600">
+                                        {summary.urgentRemaining} urgent
+                                      </span>{" "}
+                                      to handle.
+                                    </>
+                                  ) : (
+                                    " — nothing urgent right now."
+                                  )}
+                                </>
+                              ) : (
+                                `All ${summary.total} tasks completed today. Great work, Trent!`
+                              )}
+                            </p>
+                          </div>
+                        </button>
+
+                        {/* Striped Progress Status Bar with Obsidian Handle */}
+                        <div className="space-y-2 px-0.5">
+                          <div className="relative h-6 rounded-xl bg-[#EFEFEB] flex items-center">
+                            <div
+                              className="h-full rounded-xl transition-all duration-500 ease-out"
+                              style={{
+                                width: `${clampedPct}%`,
+                                backgroundImage:
+                                  "repeating-linear-gradient(-45deg, #FFD23F, #FFD23F 7px, #FFE88A 7px, #FFE88A 13px)",
+                              }}
+                            />
+                            {/* Vertical Pill Indicator Handle */}
+                            <div
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-8 rounded-full bg-[#141414] ring-2 ring-white shadow-xs transition-all duration-500 ease-out"
+                              style={{
+                                left: `${Math.max(2, Math.min(98, clampedPct))}%`,
+                              }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+                            <span>
+                              {summary.done} of {summary.total} done
+                            </span>
+                            <span className="font-mono font-bold text-[#141414]">
+                              {clampedPct}%
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   {/* "Your day" Docket Timeline Bar + Interactive 7-Day Calendar Card */}
                   <div className="bg-white rounded-[22px] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] p-4 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
@@ -1903,52 +2021,86 @@ export default function AdminPwaConsole() {
                       </button>
                     </div>
 
-                    {aiSuggestedTodos.length > 0 ? (
+                    {(data.dailyChecklist && data.dailyChecklist.length > 0) ? (
                       <div className="space-y-2">
-                        {aiSuggestedTodos.slice(0, 3).map((todo, idx) => (
+                        {data.dailyChecklist.slice(0, 5).map((item, idx) => (
                           <div
-                            key={todo.id}
-                            onClick={() => setAiModalOpen(true)}
-                            role="button"
-                            tabIndex={0}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" || e.key === " ") setAiModalOpen(true);
-                            }}
-                            className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 shadow-[0_2px_8px_rgba(0,0,0,0.02)] px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+                            key={item.id}
+                            className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 shadow-[0_2px_8px_rgba(0,0,0,0.02)] px-4 py-3.5 flex items-center justify-between gap-3 transition-colors"
                           >
-                            <div className="flex items-start gap-3 min-w-0">
-                              <span className="mt-0.5 size-5 rounded-full border-2 border-zinc-300 shrink-0" />
-                              <div className="min-w-0 space-y-1">
-                                <p className="text-sm font-bold text-[#141414] leading-snug">
-                                  {idx === 0 ? (
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleToggleChecklistItem(item.source, item.sourceId, !item.done)
+                                }
+                                aria-label={item.done ? "Mark undone" : "Mark done"}
+                                className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                  item.done
+                                    ? "bg-[#141414] text-white"
+                                    : "border-2 border-zinc-300 hover:border-[#141414]"
+                                }`}
+                              >
+                                {item.done && <CheckCircleBold size={14} />}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (item.source === "chat" || item.source === "email" || item.source === "linkedin") {
+                                    setActiveTab("inbox");
+                                    setInboxChannel(item.source);
+                                    setOpenThreadId(item.sourceId);
+                                  } else if (item.source === "booking") {
+                                    setActiveTab("schedule");
+                                  } else if (item.source === "quote") {
+                                    setActiveTab("site");
+                                    setSiteSubTab("quotes");
+                                  }
+                                }}
+                                className="min-w-0 flex-1 text-left space-y-1 cursor-pointer"
+                              >
+                                <p
+                                  className={`text-sm font-bold leading-snug ${
+                                    item.done ? "line-through text-zinc-400" : "text-[#141414]"
+                                  }`}
+                                >
+                                  {idx === 0 && !item.done ? (
                                     <span className="bg-[#FFE266] px-1.5 py-0.5 rounded-md box-decoration-clone">
-                                      {todo.title}
+                                      {item.title}
                                     </span>
                                   ) : (
-                                    todo.title
+                                    item.title
                                   )}
                                 </p>
                                 <p className="text-[11px] text-zinc-500 flex items-center gap-1.5 truncate">
                                   <ClockCircleLinear size={12} className="shrink-0" />
                                   <span
                                     className={`size-1.5 rounded-full shrink-0 ${
-                                      todo.priority === "urgent" ? "bg-red-500" : "bg-[#FFD23F]"
+                                      item.done
+                                        ? "bg-emerald-500"
+                                        : item.priority === "urgent"
+                                        ? "bg-red-500"
+                                        : "bg-[#FFD23F]"
                                     }`}
                                   />
-                                  <span className="font-semibold text-zinc-600">{todo.tag}</span>
+                                  <span className="font-semibold text-zinc-600 capitalize">
+                                    {item.source}
+                                  </span>
                                   <span>·</span>
-                                  <span className="truncate">{todo.subtitle}</span>
+                                  <span className="truncate">{item.subtitle}</span>
                                 </p>
-                              </div>
+                              </button>
                             </div>
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
-                                todo.priority === "urgent"
+                                item.done
+                                  ? "bg-[#F2F2F0] text-zinc-400"
+                                  : item.priority === "urgent"
                                   ? "bg-[#141414] text-white"
                                   : "bg-[#F2F2F0] text-zinc-600"
                               }`}
                             >
-                              {todo.priority === "urgent" ? "P1" : "P2"}
+                              {item.done ? "Done" : item.priority === "urgent" ? "P1" : "P2"}
                             </span>
                           </div>
                         ))}
@@ -2298,88 +2450,173 @@ export default function AdminPwaConsole() {
                             data.conversations.map((c) => {
                               const lastMsg = c.messages[c.messages.length - 1];
                               const name = c.visitorName || `Visitor · ${c.id.slice(-5)}`;
+                              const isDone = c.unreadByTrent === 0;
                               return (
-                                <button
+                                <div
                                   key={c.id}
-                                  type="button"
-                                  onClick={() =>
-                                    openThreadWithDraft("chat", c.id, name, lastMsg?.content || "")
-                                  }
-                                  className={`w-full text-left p-4 rounded-[24px] cursor-pointer ${
-                                    openThreadId === c.id ? "bg-[#FFF3B8] border border-[#FFD23F]" : "bg-white border border-zinc-200/75"
+                                  className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
+                                    openThreadId === c.id
+                                      ? "bg-[#FFF3B8] border border-[#FFD23F]"
+                                      : "bg-white border border-zinc-200/75"
                                   }`}
                                 >
-                                  <div className="flex justify-between gap-2">
-                                    <span className="text-xs font-bold truncate">{name}</span>
-                                    <span className="text-[10px] font-mono text-zinc-400">
-                                      {timeAgo(c.updatedAt)}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-zinc-500 line-clamp-1 mt-1">
-                                    {lastMsg?.content || "Chat"}
-                                  </p>
-                                </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleChecklistItem("chat", c.id, !isDone)
+                                    }
+                                    aria-label={isDone ? "Mark chat unread" : "Mark chat done"}
+                                    className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      isDone
+                                        ? "bg-[#141414] text-white"
+                                        : "border-2 border-zinc-300 hover:border-[#141414]"
+                                    }`}
+                                  >
+                                    {isDone && <CheckCircleBold size={13} />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openThreadWithDraft("chat", c.id, name, lastMsg?.content || "")
+                                    }
+                                    className="flex-1 min-w-0 text-left cursor-pointer"
+                                  >
+                                    <div className="flex justify-between gap-2">
+                                      <span
+                                        className={`text-xs font-bold truncate ${
+                                          isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                        }`}
+                                      >
+                                        {name}
+                                      </span>
+                                      <span className="text-[10px] font-mono text-zinc-400">
+                                        {timeAgo(c.updatedAt)}
+                                      </span>
+                                    </div>
+                                    <p className="text-[11px] text-zinc-500 line-clamp-1 mt-1">
+                                      {lastMsg?.content || "Chat"}
+                                    </p>
+                                  </button>
+                                </div>
                               );
                             })
                           ))}
 
                         {inboxChannel === "email" &&
-                          data.emails.map((em) => (
-                            <button
-                              key={em.id}
-                              type="button"
-                              onClick={() =>
-                                openThreadWithDraft(
-                                  "email",
-                                  em.id,
-                                  em.fromName,
-                                  em.messages[em.messages.length - 1]?.body || em.subject
-                                )
-                              }
-                              className={`w-full text-left p-4 rounded-[24px] cursor-pointer ${
-                                openThreadId === em.id ? "bg-[#FFF3B8] border border-[#FFD23F]" : "bg-white border border-zinc-200/75"
-                              }`}
-                            >
-                              <div className="flex justify-between gap-2">
-                                <span className="text-xs font-bold truncate">{em.fromName}</span>
-                                <span className="text-[10px] font-mono text-zinc-400">
-                                  {timeAgo(em.updatedAt)}
-                                </span>
+                          data.emails.map((em) => {
+                            const isDone = em.status === "replied";
+                            return (
+                              <div
+                                key={em.id}
+                                className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
+                                  openThreadId === em.id
+                                    ? "bg-[#FFF3B8] border border-[#FFD23F]"
+                                    : "bg-white border border-zinc-200/75"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleToggleChecklistItem("email", em.id, !isDone)
+                                  }
+                                  aria-label={isDone ? "Mark email unread" : "Mark email done"}
+                                  className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                    isDone
+                                      ? "bg-[#141414] text-white"
+                                      : "border-2 border-zinc-300 hover:border-[#141414]"
+                                  }`}
+                                >
+                                  {isDone && <CheckCircleBold size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openThreadWithDraft(
+                                      "email",
+                                      em.id,
+                                      em.fromName,
+                                      em.messages[em.messages.length - 1]?.body || em.subject
+                                    )
+                                  }
+                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  <div className="flex justify-between gap-2">
+                                    <span
+                                      className={`text-xs font-bold truncate ${
+                                        isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                      }`}
+                                    >
+                                      {em.fromName}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-zinc-400">
+                                      {timeAgo(em.updatedAt)}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-zinc-600 truncate mt-0.5">
+                                    {em.subject}
+                                  </p>
+                                </button>
                               </div>
-                              <p className="text-[11px] text-zinc-600 truncate mt-0.5">
-                                {em.subject}
-                              </p>
-                            </button>
-                          ))}
+                            );
+                          })}
 
                         {inboxChannel === "linkedin" &&
-                          data.linkedin.map((li) => (
-                            <button
-                              key={li.id}
-                              type="button"
-                              onClick={() =>
-                                openThreadWithDraft(
-                                  "linkedin",
-                                  li.id,
-                                  li.senderName,
-                                  li.messages[li.messages.length - 1]?.body || ""
-                                )
-                              }
-                              className={`w-full text-left p-4 rounded-[24px] cursor-pointer ${
-                                openThreadId === li.id ? "bg-[#FFF3B8] border border-[#FFD23F]" : "bg-white border border-zinc-200/75"
-                              }`}
-                            >
-                              <div className="flex justify-between gap-2">
-                                <span className="text-xs font-bold truncate">{li.senderName}</span>
-                                <span className="text-[10px] font-mono text-zinc-400">
-                                  {timeAgo(li.updatedAt)}
-                                </span>
+                          data.linkedin.map((li) => {
+                            const isDone = li.status === "replied";
+                            return (
+                              <div
+                                key={li.id}
+                                className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
+                                  openThreadId === li.id
+                                    ? "bg-[#FFF3B8] border border-[#FFD23F]"
+                                    : "bg-white border border-zinc-200/75"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleToggleChecklistItem("linkedin", li.id, !isDone)
+                                  }
+                                  aria-label={isDone ? "Mark LinkedIn unread" : "Mark LinkedIn done"}
+                                  className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                    isDone
+                                      ? "bg-[#141414] text-white"
+                                      : "border-2 border-zinc-300 hover:border-[#141414]"
+                                  }`}
+                                >
+                                  {isDone && <CheckCircleBold size={13} />}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openThreadWithDraft(
+                                      "linkedin",
+                                      li.id,
+                                      li.senderName,
+                                      li.messages[li.messages.length - 1]?.body || ""
+                                    )
+                                  }
+                                  className="flex-1 min-w-0 text-left cursor-pointer"
+                                >
+                                  <div className="flex justify-between gap-2">
+                                    <span
+                                      className={`text-xs font-bold truncate ${
+                                        isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                      }`}
+                                    >
+                                      {li.senderName}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-zinc-400">
+                                      {timeAgo(li.updatedAt)}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-zinc-600 truncate mt-0.5">
+                                    {li.company}
+                                  </p>
+                                </button>
                               </div>
-                              <p className="text-[11px] text-zinc-600 truncate mt-0.5">
-                                {li.company}
-                              </p>
-                            </button>
-                          ))}
+                            );
+                          })}
                       </div>
 
                       <div
@@ -2643,19 +2880,41 @@ export default function AdminPwaConsole() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {filteredBookings.map((b) => (
-                      <div key={b.id} className="bg-white rounded-[24px] p-4 space-y-3">
-                        <div className="flex justify-between items-center">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F3F4F6] text-xs font-mono font-bold">
-                            <ClockCircleLinear size={13} />
-                            {b.date} · {b.time}
-                          </span>
-                          <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#FFF3B8]">
+                    {filteredBookings.map((b) => {
+                      const isDone = b.status === "completed";
+                      return (
+                      <div key={b.id} className="bg-white border border-zinc-200/80 rounded-[22px] p-4 space-y-3">
+                        <div className="flex justify-between items-center gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            {b.status !== "cancelled" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleToggleChecklistItem("booking", b.id, !isDone)
+                                }
+                                aria-label={isDone ? "Mark call confirmed" : "Mark call completed"}
+                                className={`size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                  isDone
+                                    ? "bg-[#141414] text-white"
+                                    : "border-2 border-zinc-300 hover:border-[#141414]"
+                                }`}
+                              >
+                                {isDone && <CheckCircleBold size={13} />}
+                              </button>
+                            )}
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F5F3] text-xs font-mono font-bold truncate">
+                              <ClockCircleLinear size={13} />
+                              {b.date} · {b.time}
+                            </span>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#FFF3B8] shrink-0">
                             {b.status}
                           </span>
                         </div>
                         <div>
-                          <p className="text-sm font-extrabold">{b.name}</p>
+                          <p className={`text-sm font-extrabold ${isDone ? "line-through text-zinc-400" : "text-[#141414]"}`}>
+                            {b.name}
+                          </p>
                           <p className="text-xs text-zinc-500">{b.organization}</p>
                         </div>
                         {b.status === "confirmed" && (
@@ -2706,7 +2965,8 @@ export default function AdminPwaConsole() {
                           </div>
                         )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}

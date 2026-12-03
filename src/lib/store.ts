@@ -1136,3 +1136,62 @@ export async function createSiteEditRequest(input: {
   await writeDb(db);
   return record;
 }
+
+export type ChecklistSource = "chat" | "email" | "linkedin" | "booking" | "quote";
+
+export interface DailyChecklistItem {
+  id: string;
+  source: ChecklistSource;
+  sourceId: string;
+  title: string;
+  subtitle: string;
+  priority: "urgent" | "later";
+  done: boolean;
+}
+
+export async function toggleChecklistItem(
+  source: ChecklistSource,
+  sourceId: string,
+  done: boolean
+): Promise<boolean> {
+  const db = await readDb();
+  let changed = false;
+
+  if (source === "chat") {
+    const conv = db.conversations[sourceId];
+    if (conv) {
+      conv.unreadByTrent = done ? 0 : 1;
+      conv.updatedAt = new Date().toISOString();
+      changed = true;
+    }
+  } else if (source === "email") {
+    const em = db.emails.find((e) => e.id === sourceId);
+    if (em) {
+      em.status = done ? "replied" : "unread";
+      changed = true;
+    }
+  } else if (source === "linkedin") {
+    const li = db.linkedin.find((l) => l.id === sourceId);
+    if (li) {
+      li.status = done ? "replied" : "unread";
+      changed = true;
+    }
+  } else if (source === "booking") {
+    const bk = db.bookings.find((b) => b.id === sourceId);
+    if (bk) {
+      bk.status = done ? "completed" : "confirmed";
+      changed = true;
+    }
+  } else if (source === "quote") {
+    const qt = db.quotes.find((q) => q.id === sourceId);
+    if (qt) {
+      qt.status = done ? "quoted" : "new";
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    await writeDb(db);
+  }
+  return changed;
+}

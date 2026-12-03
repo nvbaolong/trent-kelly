@@ -8,6 +8,7 @@ import {
   replyLinkedInThread,
   setTrentStatus,
   toggleBlackoutDate,
+  toggleChecklistItem,
   updateBookingStatus,
   updateBotControls,
   updateQuote,
@@ -73,6 +74,22 @@ export async function POST(req: NextRequest) {
     if (action === "toggle_blackout") {
       const blackoutDates = await toggleBlackoutDate(String(body.date || ""));
       return NextResponse.json({ ok: true, blackoutDates });
+    }
+
+    if (action === "toggle_checklist_item") {
+      const source = String(body.source || "") as
+        | "chat"
+        | "email"
+        | "linkedin"
+        | "booking"
+        | "quote";
+      const sourceId = String(body.sourceId || "");
+      const done = Boolean(body.done);
+      const ok = await toggleChecklistItem(source, sourceId, done);
+      if (!ok) {
+        return NextResponse.json({ error: "Checklist item not found" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, source, sourceId, done });
     }
 
     if (action === "publish_job") {
