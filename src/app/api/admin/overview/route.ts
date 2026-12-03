@@ -81,6 +81,15 @@ export async function GET() {
           priority: "later" as const,
           done: q.status === "quoted" || q.status === "won",
         })),
+      ...(db.customTodos || []).map((t) => ({
+        id: `custom:${t.id}`,
+        source: "custom" as const,
+        sourceId: t.id,
+        title: t.title,
+        subtitle: t.category,
+        priority: t.priority,
+        done: t.done,
+      })),
     ];
 
     const total = dailyChecklist.length;
@@ -104,6 +113,7 @@ export async function GET() {
       botControls: db.botControls,
       siteContent: db.siteContent,
       siteEditRequests: db.siteEditRequests,
+      customTodos: db.customTodos || [],
       dailyChecklist,
       checklistSummary: {
         total,

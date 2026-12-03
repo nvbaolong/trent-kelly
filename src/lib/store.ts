@@ -145,6 +145,16 @@ export interface BotControls {
   approvedAnswers: string[];
   blockedTopics: string[];
   flaggedMessageIds: string[];
+  aiCategories?: string[];
+}
+
+export interface CustomTodoRecord {
+  id: string;
+  title: string;
+  category: string;
+  priority: "urgent" | "later";
+  done: boolean;
+  createdAt: string;
 }
 
 export interface SiteContentConfig {
@@ -179,6 +189,7 @@ export interface CrmDatabase {
   botControls: BotControls;
   siteContent: SiteContentConfig;
   siteEditRequests: SiteEditRequestRecord[];
+  customTodos: CustomTodoRecord[];
 }
 
 const DATA_FILE =
@@ -380,6 +391,7 @@ function createSeedDatabase(): CrmDatabase {
         "Do not quote exact dollar prices without Trent's approval.",
       ],
       flaggedMessageIds: [],
+      aiCategories: ["Urgent Replies", "Consultations", "Equipment Quotes", "Field Operations"],
     },
     siteContent: {
       bio: "For over 25 years, my work has lived at the intersection of geotechnical soil science and high-stakes tournament preparation — bringing a First-Class fast bowler's eye to every square.",
@@ -389,6 +401,16 @@ function createSeedDatabase(): CrmDatabase {
       updatedAt: d(2),
     },
     siteEditRequests: [],
+    customTodos: [
+      {
+        id: "todo_seed_1",
+        title: "Check moisture & Clegg readings before Friday prep",
+        category: "Field Operations",
+        priority: "later",
+        done: false,
+        createdAt: h(2),
+      },
+    ],
   };
 }
 
@@ -444,6 +466,7 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
     siteEditRequests: Array.isArray(parsed.siteEditRequests)
       ? parsed.siteEditRequests
       : seed.siteEditRequests,
+    customTodos: Array.isArray(parsed.customTodos) ? parsed.customTodos : seed.customTodos,
   };
 }
 
@@ -1101,6 +1124,12 @@ export async function updateBotControls(
     approvedAnswers: patch.approvedAnswers ?? db.botControls.approvedAnswers,
     blockedTopics: patch.blockedTopics ?? db.botControls.blockedTopics,
     flaggedMessageIds: patch.flaggedMessageIds ?? db.botControls.flaggedMessageIds,
+    aiCategories: patch.aiCategories ?? db.botControls.aiCategories ?? [
+      "Urgent Replies",
+      "Consultations",
+      "Equipment Quotes",
+      "Field Operations",
+    ],
   };
   await writeDb(db);
   return db.botControls;
@@ -1137,7 +1166,7 @@ export async function createSiteEditRequest(input: {
   return record;
 }
 
-export type ChecklistSource = "chat" | "email" | "linkedin" | "booking" | "quote";
+export type ChecklistSource = "chat" | "email" | "linkedin" | "booking" | "quote" | "custom";
 
 export interface DailyChecklistItem {
   id: string;
@@ -1147,6 +1176,36 @@ export interface DailyChecklistItem {
   subtitle: string;
   priority: "urgent" | "later";
   done: boolean;
+}
+
+export async function createCustomTodo(input: {
+  title: string;
+  category?: string;
+  priority?: "urgent" | "later";
+}): Promise<CustomTodoRecord> {
+  const db = await readDb();
+  const record: CustomTodoRecord = {
+    id: generateId("todo"),
+    title: input.title.trim(),
+    category: (input.category || "Field Operations").trim(),
+    priority: input.priority === "urgent" ? "urgent" : "later",
+    done: false,
+    createdAt: new Date().toISOString(),
+  };
+  db.customTodos.unshift(record);
+  await writeDb(db);
+  return record;
+}
+
+export async function deleteCustomTodo(todoId: string): Promise<boolean> {
+  const db = await readDb();
+  const before = db.customTodos.length;
+  db.customTodos = db.customTodos.filter((t) => t.id !== todoId);
+  if (db.customTodos.length !== before) {
+    await writeDb(db);
+    return true;
+  }
+  return false;
 }
 
 export async function toggleChecklistItem(
@@ -1186,6 +1245,12 @@ export async function toggleChecklistItem(
     const qt = db.quotes.find((q) => q.id === sourceId);
     if (qt) {
       qt.status = done ? "quoted" : "new";
+      changed = true;
+    }
+  } else if (source === "custom") {
+    const td = db.customTodos.find((t) => t.id === sourceId);
+    if (td) {
+      td.done = done;
       changed = true;
     }
   }

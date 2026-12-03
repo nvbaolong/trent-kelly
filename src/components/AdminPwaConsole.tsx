@@ -37,6 +37,10 @@ import {
   TrashBinMinimalisticBold,
   Home2Bold,
   CopyLinear,
+  ChecklistMinimalisticBold,
+  CaseRoundMinimalisticBold,
+  UserCircleBold,
+  Tuning2Bold,
 } from "solar-icon-set";
 import { MachineryItem } from "@/data/machinery";
 import {
@@ -79,9 +83,11 @@ const TRENT_STATUS_PRESETS = [
   { id: "matchprep", label: "Match Prep", detail: "Limited", tone: "busy" as const },
 ];
 
-type MainTab = "home" | "inbox" | "field" | "schedule" | "site";
-type InboxChannel = "chat" | "email" | "linkedin" | "bot";
-type SiteSubTab = "fleet" | "quotes" | "content";
+type MainTab = "home" | "todos" | "schedule" | "business" | "settings" | "inbox";
+type InboxChannel = "chat" | "email" | "linkedin";
+type BusinessSubTab = "jobs" | "pitch" | "quotes" | "fleet";
+type SettingsSubTab = "ai" | "user" | "suggest";
+type TodoFilter = "all" | "pending" | "urgent" | "done";
 
 interface ChatMessage {
   id: string;
@@ -190,6 +196,7 @@ interface BotControls {
   approvedAnswers: string[];
   blockedTopics: string[];
   flaggedMessageIds: string[];
+  aiCategories?: string[];
 }
 
 interface SiteContentConfig {
@@ -235,7 +242,7 @@ interface AdminData {
   }>;
   dailyChecklist?: Array<{
     id: string;
-    source: "chat" | "email" | "linkedin" | "booking" | "quote";
+    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom";
     sourceId: string;
     title: string;
     subtitle: string;
@@ -342,7 +349,20 @@ function mergeLocalMirrorSessions(serverList: ConversationSession[]): Conversati
 export default function AdminPwaConsole() {
   const [activeTab, setActiveTab] = useState<MainTab>("home");
   const [inboxChannel, setInboxChannel] = useState<InboxChannel>("chat");
-  const [siteSubTab, setSiteSubTab] = useState<SiteSubTab>("fleet");
+  const [businessSubTab, setBusinessSubTab] = useState<BusinessSubTab>("jobs");
+  const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>("ai");
+  const [todoFilter, setTodoFilter] = useState<TodoFilter>("all");
+  const [newTodoTitle, setNewTodoTitle] = useState("");
+  const [newTodoCategory, setNewTodoCategory] = useState("Field Operations");
+  const [newTodoPriority, setNewTodoPriority] = useState<"later" | "urgent">("later");
+  const [newCategoryText, setNewCategoryText] = useState("");
+  const [profileForm, setProfileForm] = useState({
+    contactEmail: "",
+    contactLocation: "",
+    heroTagline: "",
+    bio: "",
+  });
+  const profileInitRef = useRef(false);
   const [analyticsRange, setAnalyticsRange] = useState<"today" | "week">("week");
   const [bookingFilter, setBookingFilter] = useState<"all" | "confirmed" | "completed" | "cancelled">("all");
 
@@ -1271,7 +1291,7 @@ export default function AdminPwaConsole() {
   };
 
   const handleToggleChecklistItem = async (
-    source: "chat" | "email" | "linkedin" | "booking" | "quote",
+    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom",
     sourceId: string,
     done: boolean
   ) => {
@@ -1287,6 +1307,58 @@ export default function AdminPwaConsole() {
     });
     await fetchOverview(true);
   };
+
+  const handleAddCustomTodo = async () => {
+    if (!newTodoTitle.trim()) return;
+    await fetch("/api/admin/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "create_custom_todo",
+        title: newTodoTitle.trim(),
+        category: newTodoCategory,
+        priority: newTodoPriority,
+      }),
+    });
+    setNewTodoTitle("");
+    await fetchOverview(true);
+  };
+
+  const handleDeleteCustomTodo = async (todoId: string) => {
+    await fetch("/api/admin/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "delete_custom_todo",
+        todoId,
+      }),
+    });
+    await fetchOverview(true);
+  };
+
+  const handleSaveProfileSettings = async () => {
+    await fetch("/api/admin/actions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_site_content",
+        ...profileForm,
+      }),
+    });
+    await fetchOverview(true);
+  };
+
+  useEffect(() => {
+    if (data?.siteContent && !profileInitRef.current) {
+      profileInitRef.current = true;
+      setProfileForm({
+        contactEmail: data.siteContent.contactEmail || "",
+        contactLocation: data.siteContent.contactLocation || "",
+        heroTagline: data.siteContent.heroTagline || "",
+        bio: data.siteContent.bio || "",
+      });
+    }
+  }, [data?.siteContent]);
 
   const handleSubmitSiteEditRequest = async () => {
     if (!siteEditRequest.trim()) return;
@@ -1480,31 +1552,83 @@ export default function AdminPwaConsole() {
   const urgentCount = aiSuggestedTodos.filter((t) => t.priority === "urgent").length;
   const laterCount = aiSuggestedTodos.filter((t) => t.priority === "later").length;
 
+  // Helper for gentle soft pastel card & bar styles across To-Do, Home & Schedule
+  const getTaskPastelTheme = (
+    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom",
+    priority: "urgent" | "later",
+    done: boolean
+  ) => {
+    if (done) {
+      return {
+        card: "bg-[#F6F5F2] border-white",
+        bar: "bg-[#CFCBC3]",
+        chip: "bg-[#E7E4DE] text-[#6E6A63]",
+      };
+    }
+    if (priority === "urgent") {
+      return {
+        card: "bg-[#FDEEEB] border-[#FBD9D4]",
+        bar: "bg-[#E05243]",
+        chip: "bg-[#E05243] text-white",
+      };
+    }
+    if (source === "chat" || source === "email" || source === "linkedin") {
+      return {
+        card: "bg-[#E7F4FD] border-[#D3EAFA]",
+        bar: "bg-[#3B8AD9]",
+        chip: "bg-[#3B8AD9] text-white",
+      };
+    }
+    if (source === "booking") {
+      return {
+        card: "bg-[#FDF1E4] border-[#FAE0C6]",
+        bar: "bg-[#D97A38]",
+        chip: "bg-[#D97A38] text-white",
+      };
+    }
+    if (source === "quote") {
+      return {
+        card: "bg-[#FFF7DA] border-[#FAEBBA]",
+        bar: "bg-[#C8941A]",
+        chip: "bg-[#C8941A] text-white",
+      };
+    }
+    return {
+      card: "bg-[#E7F6ED] border-[#CFEAD9]",
+      bar: "bg-[#2C8D5B]",
+      chip: "bg-[#2C8D5B] text-white",
+    };
+  };
+
   const navItems: Array<{
     id: MainTab;
     label: string;
     icon: React.ReactNode;
     badge?: number;
   }> = [
-    { id: "home", label: "Today", icon: <ChartSquareBold size={19} /> },
+    { id: "home", label: "Home", icon: <Home2Bold size={19} /> },
     {
-      id: "inbox",
-      label: "Inbox",
-      icon: <InboxUnreadBold size={19} />,
-      badge: data?.counters.needsReply || 0,
+      id: "todos",
+      label: "To-Do",
+      icon: <ChecklistMinimalisticBold size={19} />,
+      badge: data?.checklistSummary?.remaining || 0,
     },
-    { id: "field", label: "Field", icon: <CameraAddBold size={19} /> },
     {
       id: "schedule",
-      label: "Schedule",
+      label: "Calendar",
       icon: <CalendarMarkBold size={19} />,
       badge: data?.counters.activeBookings || 0,
     },
     {
-      id: "site",
-      label: "Fleet",
-      icon: <SettingsMinimalisticBold size={19} />,
+      id: "business",
+      label: "Business",
+      icon: <CaseRoundMinimalisticBold size={19} />,
       badge: data?.counters.newQuotes || 0,
+    },
+    {
+      id: "settings",
+      label: "Settings",
+      icon: <SettingsMinimalisticBold size={19} />,
     },
   ];
 
@@ -1738,9 +1862,15 @@ export default function AdminPwaConsole() {
               <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
                 {activeTab === "home"
                   ? timeGreeting
-                  : activeTab === "site"
-                  ? "Fleet & Quotes"
-                  : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+                  : activeTab === "todos"
+                  ? "To-Do List"
+                  : activeTab === "schedule"
+                  ? "Calendar"
+                  : activeTab === "business"
+                  ? "Business"
+                  : activeTab === "settings"
+                  ? "Settings"
+                  : "Inbox"}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="text-[11px] font-medium text-[#8A857D] truncate">
@@ -1827,11 +1957,11 @@ export default function AdminPwaConsole() {
           ) : (
             <>
               {/* =============================================================
-                  TAB 1: HOME (WARM SOFT STONE — AI SUMMARY -> MONTH CALENDAR -> TODAY'S TASK)
+                  TAB 1: HOME (AI TODAY SUMMARY -> COMPACT CALENDAR -> PASTEL TODAY'S TASK)
                  ============================================================= */}
               {activeTab === "home" && bucket && (
                 <div className="space-y-5">
-                  {/* 1. AI Today Summary Card (Between Top Header & Calendar — Warm Stone Style) */}
+                  {/* 1. AI Today Summary Card (Gentle Sage Pastel + Striped Green Progress Bar) */}
                   {(() => {
                     const summary = data.checklistSummary || {
                       total: aiSuggestedTodos.length,
@@ -1846,9 +1976,9 @@ export default function AdminPwaConsole() {
                         <button
                           type="button"
                           onClick={() => setAiModalOpen(true)}
-                          className="w-full text-left bg-[#F2F0EC] hover:bg-[#ECE9E3] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
+                          className="w-full text-left bg-[#EAF6EE] hover:bg-[#E1F1E6] border border-[#D5ECDD] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
                         >
-                          <div className="size-14 rounded-2xl bg-white/90 border border-white shadow-2xs overflow-hidden shrink-0 flex items-center justify-center">
+                          <div className="size-14 rounded-2xl bg-white/95 border border-white shadow-2xs overflow-hidden shrink-0 flex items-center justify-center">
                             <img
                               src={imgAiAvatar}
                               alt="Trent AI"
@@ -1856,7 +1986,7 @@ export default function AdminPwaConsole() {
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-semibold text-[#8A857D]">Today Summary</p>
+                            <p className="text-xs font-semibold text-[#4E7A5D]">Today Summary</p>
                             <p className="text-sm sm:text-base font-extrabold text-[#232220] leading-snug">
                               {summary.remaining > 0 ? (
                                 <>
@@ -1882,19 +2012,19 @@ export default function AdminPwaConsole() {
                           </div>
                         </button>
 
-                        {/* Striped Progress Bar with Warm Charcoal Handle */}
+                        {/* Gentle Pastel Green Striped Progress Bar */}
                         <div className="space-y-2 px-0.5">
-                          <div className="relative h-5 rounded-xl bg-[#E7E4DE] flex items-center">
+                          <div className="relative h-5 rounded-xl bg-[#EAE7E1] flex items-center">
                             <div
                               className="h-full rounded-xl transition-all duration-500 ease-out"
                               style={{
                                 width: `${clampedPct}%`,
                                 backgroundImage:
-                                  "repeating-linear-gradient(-45deg, #232220, #232220 6px, #45433E 6px, #45433E 12px)",
+                                  "repeating-linear-gradient(-45deg, #86DC6F, #86DC6F 7px, #A5E892 7px, #A5E892 14px)",
                               }}
                             />
                             <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-7 rounded-full bg-[#232220] ring-2 ring-[#FBFaf8] shadow-xs transition-all duration-500 ease-out"
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-7 rounded-full bg-[#236B48] ring-2 ring-white shadow-xs transition-all duration-500 ease-out"
                               style={{
                                 left: `${Math.max(2, Math.min(98, clampedPct))}%`,
                               }}
@@ -1904,7 +2034,7 @@ export default function AdminPwaConsole() {
                             <span>
                               {summary.done} of {summary.total} done
                             </span>
-                            <span className="font-mono font-bold text-[#232220]">
+                            <span className="font-mono font-bold text-[#236B48]">
                               {clampedPct}%
                             </span>
                           </div>
@@ -1913,111 +2043,120 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 2. Full Month Interactive Calendar Card (Screenshot 2 Left Style in Warm Stone) */}
-                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
-                    {/* Calendar Header: "03 Dec, 26 Thursday" + < > arrows */}
+                  {/* 2. Compact Calendar Card on Home (Old Compact 7-Day Strip + Your Day Bar, NOT Full Month!) */}
+                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="text-base sm:text-lg font-extrabold text-[#232220] tracking-tight">
-                          {monthGridInfo.headerShort}
+                      <span className="text-xs font-extrabold text-[#232220]">Your day</span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="text-xs font-semibold text-[#6E6A63]">
+                          {data.counters.activeBookings} calls ·{" "}
+                          {Math.max(0, 5 - data.blackoutDates.length)} open days
                         </span>
-                        <span className="text-sm sm:text-base font-medium text-[#8A857D] truncate">
-                          {monthGridInfo.headerWeekday}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setCalMonthOffset((m) => m - 1)}
-                          aria-label="Previous month"
-                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer transition-colors"
+                          onClick={() => setActiveTab("schedule")}
+                          className="px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8] text-[11px] font-bold cursor-pointer"
                         >
-                          <AltArrowLeftLinear size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCalMonthOffset((m) => m + 1)}
-                          aria-label="Next month"
-                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer transition-colors"
-                        >
-                          <AltArrowRightLinear size={16} />
+                          Full Calendar
                         </button>
                       </div>
                     </div>
 
-                    {/* 7-Column Weekday Labels */}
-                    <div className="grid grid-cols-7 text-center">
-                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
-                        <span
-                          key={wd}
-                          className="text-xs font-medium text-[#9A958C] py-1 select-none"
-                        >
-                          {wd}
+                    {/* Gentle Pastel Time-Block Track (8 .. 8) */}
+                    <div className="space-y-2">
+                      <div className="relative h-9 rounded-xl bg-[#F2F0EC] p-1 grid grid-cols-12 gap-1 items-center">
+                        <div className="col-span-2 h-full rounded-lg bg-[#D5EBFA]" title="Morning calls" />
+                        <div className="col-span-3 h-full rounded-lg bg-[#FCE89C]" title="Field & turf focus" />
+                        <div className="col-span-1" />
+                        <div className="col-span-2 h-full rounded-lg bg-[#CBEBD8]" title="Priority tasks" />
+                        <div className="col-span-2 h-full rounded-lg bg-[#FBE0C8]" title="Afternoon slots" />
+                        <div className="col-span-2" />
+                        <div className="pointer-events-none absolute top-[-3px] bottom-[-3px] left-[36%] w-[2px] bg-[#232220] flex flex-col items-center">
+                          <span className="size-2 rounded-full bg-[#232220] -mt-1" />
+                        </div>
+                      </div>
+                      <div className="flex justify-between px-1 text-[10px] font-mono text-[#9A958C]">
+                        <span>8</span>
+                        <span>10</span>
+                        <span>12</span>
+                        <span>2</span>
+                        <span>4</span>
+                        <span>6</span>
+                        <span>8</span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-4 pt-0.5 text-[11px] font-medium text-[#6E6A63]">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-xs bg-[#8AC4F2]" />
+                          {data.counters.activeBookings} calls
                         </span>
-                      ))}
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-xs bg-[#F6CE55]" />
+                          Field focus
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-2.5 rounded-xs bg-[#7FD4A2]" />
+                          {aiSuggestedTodos.length} tasks
+                        </span>
+                      </div>
                     </div>
 
-                    {/* Full Month Days Grid with Dark Selected Circle & Indicator Dots */}
-                    <div className="grid grid-cols-7 gap-y-1.5 text-center">
-                      {monthGridInfo.cells.map((cell, idx) => {
-                        if (!cell) {
-                          return <div key={`empty_${idx}`} className="h-10" />;
-                        }
-                        const isSelected = (selectedCalDate || baseTodayIso) === cell.iso;
-                        const isTodayCell = baseTodayIso === cell.iso;
+                    {/* Compact 7-Day Strip */}
+                    <div className="grid grid-cols-7 gap-1.5 pt-1 border-t border-[#ECE9E3]">
+                      {calendarStrip.map((d) => {
                         const hasCall = data.bookings.some(
-                          (b) => b.status === "confirmed" && b.date === cell.iso
+                          (b) => b.status === "confirmed" && b.date === d.iso
                         );
-                        const isBlocked = data.blackoutDates.includes(cell.iso);
-
+                        const isBlackout = data.blackoutDates.includes(d.iso);
+                        const isSelected = selectedCalDate === d.iso;
                         return (
                           <button
-                            key={cell.iso}
+                            key={d.iso}
                             type="button"
-                            onClick={() => setSelectedCalDate(cell.iso)}
-                            className="h-10 flex flex-col items-center justify-center relative cursor-pointer group"
+                            onClick={() =>
+                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
+                            }
+                            className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-[#232220] text-white shadow-xs"
+                                : d.isToday
+                                ? "bg-[#FFF3BF] text-[#232220]"
+                                : "bg-[#F4F2EE] text-[#232220] hover:bg-[#ECE9E3]"
+                            }`}
                           >
-                            <span
-                              className={`size-9 rounded-full flex items-center justify-center text-sm transition-all ${
-                                isSelected
-                                  ? "bg-[#232220] text-white font-extrabold shadow-xs"
-                                  : isTodayCell
-                                  ? "bg-[#E9E6E0] text-[#232220] font-extrabold"
-                                  : "text-[#232220] font-semibold group-hover:bg-[#F2F0EC]"
-                              }`}
-                            >
-                              {cell.day}
+                            <span className="text-[9px] font-semibold opacity-75">
+                              {d.dayName}
                             </span>
-                            {(hasCall || isBlocked) && (
-                              <span
-                                className={`absolute bottom-0 size-1 rounded-full ${
-                                  isBlocked
-                                    ? "bg-[#E05243]"
-                                    : isSelected
-                                    ? "bg-emerald-400"
-                                    : "bg-emerald-500"
-                                }`}
-                              />
-                            )}
+                            <span className="text-xs font-extrabold">{d.dayNum}</span>
+                            <span
+                              className={`size-1.5 rounded-full ${
+                                isBlackout
+                                  ? "bg-[#E05243]"
+                                  : hasCall
+                                  ? isSelected
+                                    ? "bg-[#86DC6F]"
+                                    : "bg-[#2C8D5B]"
+                                  : "bg-transparent"
+                              }`}
+                            />
                           </button>
                         );
                       })}
                     </div>
 
-                    {/* Selected Day Quick Call Strip (if calls exist on selected date) */}
+                    {/* Booked Calls for Selected Day */}
                     {data.bookings.filter(
                       (b) =>
-                        b.status !== "cancelled" &&
-                        b.date === (selectedCalDate || baseTodayIso)
+                        b.status === "confirmed" &&
+                        (!selectedCalDate || b.date === selectedCalDate)
                     ).length > 0 && (
-                      <div className="pt-2 border-t border-[#ECE9E3] space-y-2">
+                      <div className="space-y-1.5">
                         {data.bookings
                           .filter(
                             (b) =>
-                              b.status !== "cancelled" &&
-                              b.date === (selectedCalDate || baseTodayIso)
+                              b.status === "confirmed" &&
+                              (!selectedCalDate || b.date === selectedCalDate)
                           )
+                          .slice(0, 2)
                           .map((b) => (
                             <div
                               key={b.id}
@@ -2027,27 +2166,29 @@ export default function AdminPwaConsole() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
                               }}
-                              className="px-3.5 py-2.5 rounded-2xl bg-[#F2F0EC] hover:bg-[#EAE7E1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                              className="px-3.5 py-2.5 rounded-2xl bg-[#FDF1E4] border border-[#FAE0C6] flex items-center justify-between gap-2 cursor-pointer"
                             >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="w-1 h-7 rounded-full bg-[#232220] shrink-0" />
-                                <div className="min-w-0">
-                                  <p className="text-xs font-extrabold text-[#232220] truncate">
-                                    {b.name} · {b.organization}
-                                  </p>
-                                  <p className="text-[11px] text-[#8A857D]">{b.time}</p>
-                                </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-extrabold text-[#232220] truncate">
+                                  {b.name}
+                                </p>
+                                <p className="text-[11px] text-[#7D644C] truncate">
+                                  {b.organization}
+                                </p>
                               </div>
-                              <span className="text-[11px] font-bold text-[#6E6A63] shrink-0">
-                                View →
-                              </span>
+                              <div className="text-right shrink-0">
+                                <p className="text-[11px] font-mono font-bold text-[#232220]">
+                                  {b.date}
+                                </p>
+                                <p className="text-[10px] font-mono text-[#7D644C]">{b.time}</p>
+                              </div>
                             </div>
                           ))}
                       </div>
                     )}
                   </div>
 
-                  {/* 3. "Today's Task" Section (Screenshot 1 Vertical-Bar Cards + Screenshot 2 Checkable Header) */}
+                  {/* 3. "Today's Task" Preview (Gentle Pastel Cards — See All opens To-Do Tab) */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between px-1">
                       <button
@@ -2069,15 +2210,15 @@ export default function AdminPwaConsole() {
                       <div className="flex items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setActiveTab("inbox")}
-                          className="text-xs font-semibold text-[#6E6A63] hover:text-[#232220] cursor-pointer"
+                          onClick={() => setActiveTab("todos")}
+                          className="text-xs font-bold text-[#6E6A63] hover:text-[#232220] cursor-pointer"
                         >
                           See all
                         </button>
                         <button
                           type="button"
-                          onClick={() => setAiModalOpen(true)}
-                          aria-label="Ask AI or add task"
+                          onClick={() => setActiveTab("todos")}
+                          aria-label="Open To-Do List"
                           className="size-8 rounded-xl bg-[#232220] hover:bg-black text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
                         >
                           <AddCircleBold size={16} />
@@ -2089,158 +2230,112 @@ export default function AdminPwaConsole() {
                       <>
                         {data.dailyChecklist && data.dailyChecklist.length > 0 ? (
                           <div className="space-y-2.5">
-                            {data.dailyChecklist.slice(0, 6).map((item) => (
-                              <div
-                                key={item.id}
-                                className="bg-[#FBFaf8] hover:bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 flex items-stretch gap-3.5 transition-colors"
-                              >
-                                {/* Signature Left Vertical Accent Bar (from Screenshot 1!) */}
-                                <span
-                                  className={`w-1 rounded-full shrink-0 ${
-                                    item.done
-                                      ? "bg-[#CFCBC3]"
-                                      : item.priority === "urgent"
-                                      ? "bg-[#E05243]"
-                                      : "bg-[#232220]"
-                                  }`}
-                                />
+                            {data.dailyChecklist.slice(0, 4).map((item) => {
+                              const theme = getTaskPastelTheme(
+                                item.source,
+                                item.priority,
+                                item.done
+                              );
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`${theme.card} rounded-[24px] border shadow-[0_4px_16px_rgba(32,29,24,0.03)] p-4 flex items-stretch gap-3.5 transition-colors`}
+                                >
+                                  <span
+                                    className={`w-1 rounded-full shrink-0 ${theme.bar}`}
+                                  />
+                                  <div className="flex-1 min-w-0 space-y-2">
+                                    <div className="flex items-start justify-between gap-3">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (
+                                            item.source === "chat" ||
+                                            item.source === "email" ||
+                                            item.source === "linkedin"
+                                          ) {
+                                            setActiveTab("inbox");
+                                            setInboxChannel(item.source);
+                                            setOpenThreadId(item.sourceId);
+                                          } else if (item.source === "booking") {
+                                            setActiveTab("schedule");
+                                          } else if (item.source === "quote") {
+                                            setActiveTab("business");
+                                            setBusinessSubTab("quotes");
+                                          } else {
+                                            setActiveTab("todos");
+                                          }
+                                        }}
+                                        className="min-w-0 flex-1 text-left cursor-pointer"
+                                      >
+                                        <p
+                                          className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                            item.done
+                                              ? "line-through text-[#9A958C]"
+                                              : "text-[#232220]"
+                                          }`}
+                                        >
+                                          {item.title}
+                                        </p>
+                                        <p className="text-xs font-medium text-[#6E6A63] mt-0.5 line-clamp-1">
+                                          {item.subtitle}
+                                        </p>
+                                      </button>
 
-                                <div className="flex-1 min-w-0 space-y-2.5">
-                                  {/* Top Row: Title + Subtitle + Checkable Circle */}
-                                  <div className="flex items-start justify-between gap-3">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        if (
-                                          item.source === "chat" ||
-                                          item.source === "email" ||
-                                          item.source === "linkedin"
-                                        ) {
-                                          setActiveTab("inbox");
-                                          setInboxChannel(item.source);
-                                          setOpenThreadId(item.sourceId);
-                                        } else if (item.source === "booking") {
-                                          setActiveTab("schedule");
-                                        } else if (item.source === "quote") {
-                                          setActiveTab("site");
-                                          setSiteSubTab("quotes");
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleToggleChecklistItem(
+                                            item.source,
+                                            item.sourceId,
+                                            !item.done
+                                          )
                                         }
-                                      }}
-                                      className="min-w-0 flex-1 text-left cursor-pointer"
-                                    >
-                                      <p
-                                        className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                        aria-label={item.done ? "Mark undone" : "Mark complete"}
+                                        className={`mt-0.5 size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                           item.done
-                                            ? "line-through text-[#9A958C]"
-                                            : "text-[#232220]"
+                                            ? "bg-[#232220] text-white"
+                                            : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
                                         }`}
                                       >
-                                        {item.title}
-                                      </p>
-                                      <p className="text-xs font-medium text-[#8A857D] mt-0.5 line-clamp-1">
-                                        {item.done
-                                          ? "Complete"
-                                          : item.priority === "urgent"
-                                          ? "Urgent · Needs Action"
-                                          : "Upcoming"}
-                                        {" · "}
-                                        {item.subtitle}
-                                      </p>
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleToggleChecklistItem(
-                                          item.source,
-                                          item.sourceId,
-                                          !item.done
-                                        )
-                                      }
-                                      aria-label={item.done ? "Mark undone" : "Mark complete"}
-                                      className={`mt-0.5 size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                        item.done
-                                          ? "bg-[#232220] text-white"
-                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
-                                      }`}
-                                    >
-                                      {item.done && <CheckCircleBold size={15} />}
-                                    </button>
-                                  </div>
-
-                                  {/* Bottom Row: Avatar/Channel Chip + Timestamp (Screenshot 1 Bottom-Left Style) */}
-                                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                                    <div className="flex items-center -space-x-1.5">
-                                      <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-[#FBFaf8] uppercase">
-                                        {item.source.slice(0, 2)}
-                                      </span>
-                                      <img
-                                        src={imgScreenshotTrent}
-                                        alt="Trent"
-                                        className="size-6 rounded-full object-cover object-top ring-2 ring-[#FBFaf8]"
-                                      />
+                                        {item.done && <CheckCircleBold size={15} />}
+                                      </button>
                                     </div>
-                                    <span className="text-[11px] font-medium text-[#8A857D] inline-flex items-center gap-1">
-                                      <ClockCircleLinear size={12} />
-                                      <span className="capitalize">{item.source}</span>
-                                    </span>
+
+                                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                                      <span
+                                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${theme.chip}`}
+                                      >
+                                        {item.done
+                                          ? "Done"
+                                          : item.priority === "urgent"
+                                          ? "Urgent"
+                                          : item.source}
+                                      </span>
+                                      <span className="text-[11px] font-medium text-[#7A756D] inline-flex items-center gap-1 capitalize">
+                                        <ClockCircleLinear size={12} />
+                                        <span>{item.source}</span>
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         ) : (
-                          <div className="bg-[#FBFaf8] rounded-[24px] border border-white px-5 py-5 flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <CheckCircleBold size={20} className="text-[#232220]" />
-                              <p className="text-sm font-bold text-[#232220]">
-                                All caught up — no tasks remaining
-                              </p>
-                            </div>
+                          <div className="bg-[#EAF6EE] rounded-[24px] border border-[#D5ECDD] px-5 py-4 flex items-center gap-3">
+                            <CheckCircleBold size={20} className="text-[#2C8D5B]" />
+                            <p className="text-sm font-bold text-[#232220]">
+                              All caught up — no tasks remaining
+                            </p>
                           </div>
                         )}
                       </>
                     )}
                   </div>
 
-                  {/* 4. Quick Field Tools Row (Warm Soft Stone Frosted Pills) */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPostJobOpen(true)}
-                      className="bg-[#FBFaf8] hover:bg-white border border-white rounded-[22px] p-3 pr-4 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(32,29,24,0.035)] active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="size-9 rounded-xl bg-[#232220] text-white flex items-center justify-center shrink-0">
-                          <CameraAddBold size={17} />
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-[#232220] truncate">
-                          Post a Job
-                        </span>
-                      </span>
-                      <ArrowRightLinear size={15} className="text-[#8A857D] shrink-0" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPitchReportOpen(true)}
-                      className="bg-[#FBFaf8] hover:bg-white border border-white rounded-[22px] p-3 pr-4 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(32,29,24,0.035)] active:scale-[0.98] transition-all cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="size-9 rounded-xl bg-[#E7E4DE] text-[#232220] flex items-center justify-center shrink-0">
-                          <DocumentTextBold size={17} />
-                        </span>
-                        <span className="text-xs sm:text-sm font-bold text-[#232220] truncate">
-                          Pitch Report
-                        </span>
-                      </span>
-                      <ArrowRightLinear size={15} className="text-[#8A857D] shrink-0" />
-                    </button>
-                  </div>
-
-                  {/* 5. Performance & Website Visitors (Screenshot 1 "See your performance" & "Projects" Style!) */}
+                  {/* 4. Analytics Row — Gentle Sky & Mint Pastel Accents */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {/* Website Visitors Card with Dark Peak Column & Mint Badge */}
                     <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
@@ -2267,13 +2362,12 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
 
-                      {/* Inner Soft Stone Chart Box (Exact Screenshot 1 "Decision making" Chart Aesthetic!) */}
-                      <div className="bg-[#F2F0EC] rounded-[20px] p-4 space-y-3">
+                      <div className="bg-[#E7F4FD] border border-[#D3EAFA] rounded-[20px] p-4 space-y-3">
                         <div className="flex items-center justify-between">
                           <span className="text-2xl font-extrabold tracking-tight text-[#232220]">
                             {bucket.uniqueVisitors}
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-[#E1F1E8] text-[#1F7A50] text-[11px] font-extrabold">
+                          <span className="px-2.5 py-1 rounded-full bg-white text-[#237B4B] text-[11px] font-extrabold shadow-2xs">
                             ▲ {bucket.pageViews} views
                           </span>
                         </div>
@@ -2288,21 +2382,18 @@ export default function AdminPwaConsole() {
                                 key={loc.label}
                                 className="flex flex-col items-center gap-1.5 h-full justify-end"
                               >
-                                <span className="text-[9px] font-bold text-[#6E6A63]">
+                                <span className="text-[9px] font-bold text-[#4C7394]">
                                   {loc.count}
                                 </span>
                                 <div
                                   className={`w-full rounded-xl ${
-                                    isPeak ? "bg-[#232220]" : "bg-[#DFDCD5]"
+                                    isPeak ? "bg-[#232220]" : "bg-[#B8DDF7]"
                                   }`}
                                   style={{
                                     height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%`,
-                                    backgroundImage: isPeak
-                                      ? undefined
-                                      : "repeating-linear-gradient(-45deg, #DFDCD5, #DFDCD5 5px, #D4D0C8 5px, #D4D0C8 10px)",
                                   }}
                                 />
-                                <span className="text-[9px] font-mono text-[#8A857D] truncate w-full text-center">
+                                <span className="text-[9px] font-mono text-[#4C7394] truncate w-full text-center">
                                   {loc.label.split("·")[1]?.trim().slice(0, 6) ||
                                     loc.label.slice(0, 6)}
                                 </span>
@@ -2313,7 +2404,6 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
 
-                    {/* Most Visited Pages — Clean Warm Stone Progress Lines */}
                     <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 flex flex-col justify-between space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
@@ -2324,25 +2414,40 @@ export default function AdminPwaConsole() {
                             {analyticsRange === "today" ? "Today (24h)" : "Past 7 days"}
                           </p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-[#ECE9E3] text-[#232220] text-[10px] font-bold">
+                        <span className="px-2.5 py-1 rounded-full bg-[#EAF6EE] text-[#236B48] text-[10px] font-bold">
                           Live
                         </span>
                       </div>
                       <div className="space-y-3">
-                        {bucket.topPages.slice(0, 5).map((pg) => (
-                          <div key={pg.label} className="space-y-1.5">
-                            <div className="flex justify-between text-xs gap-2">
-                              <span className="font-mono text-[#6E6A63] truncate">{pg.label}</span>
-                              <span className="font-mono font-bold text-[#232220]">{pg.count}</span>
+                        {bucket.topPages.slice(0, 5).map((pg, idx) => {
+                          const barPalette = [
+                            "bg-[#7FD4A2]",
+                            "bg-[#82C2F4]",
+                            "bg-[#F6CE65]",
+                            "bg-[#F4AE86]",
+                            "bg-[#B9B3E8]",
+                          ];
+                          return (
+                            <div key={pg.label} className="space-y-1.5">
+                              <div className="flex justify-between text-xs gap-2">
+                                <span className="font-mono text-[#6E6A63] truncate">
+                                  {pg.label}
+                                </span>
+                                <span className="font-mono font-bold text-[#232220]">
+                                  {pg.count}
+                                </span>
+                              </div>
+                              <div className="h-2 rounded-full bg-[#EFECE7] overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    barPalette[idx % barPalette.length]
+                                  }`}
+                                  style={{ width: `${(pg.count / maxPageCount) * 100}%` }}
+                                />
+                              </div>
                             </div>
-                            <div className="h-1.5 rounded-full bg-[#E7E4DE] overflow-hidden">
-                              <div
-                                className="h-full rounded-full bg-[#232220]"
-                                style={{ width: `${(pg.count / maxPageCount) * 100}%` }}
-                              />
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -2350,114 +2455,38 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  TAB 2: INBOX
+                  INBOX VIEW (Opened from Top-Right Notification Pill or Task)
                  ============================================================= */}
               {activeTab === "inbox" && (
                 <div className="space-y-4">
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                    {[
-                      { id: "chat" as const, label: `Chat (${data.conversations.length})` },
-                      { id: "email" as const, label: `Email (${data.emails.length})` },
-                      { id: "linkedin" as const, label: `LinkedIn (${data.linkedin.length})` },
-                      { id: "bot" as const, label: "AI Rules" },
-                    ].map((ch) => (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => {
-                          setInboxChannel(ch.id);
-                          setOpenThreadId(null);
-                          setDraftReply("");
-                        }}
-                        className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                          inboxChannel === ch.id ? "bg-[#232220] text-white" : "bg-white text-zinc-700"
-                        }`}
-                      >
-                        {ch.label}
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 scrollbar-none">
+                    <div className="flex items-center gap-1.5">
+                      {[
+                        { id: "chat" as const, label: `Chat (${data.conversations.length})` },
+                        { id: "email" as const, label: `Email (${data.emails.length})` },
+                        { id: "linkedin" as const, label: `LinkedIn (${data.linkedin.length})` },
+                      ].map((ch) => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => {
+                            setInboxChannel(ch.id);
+                            setOpenThreadId(null);
+                            setDraftReply("");
+                          }}
+                          className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                            inboxChannel === ch.id
+                              ? "bg-[#232220] text-white"
+                              : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
+                          }`}
+                        >
+                          {ch.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  {inboxChannel === "bot" ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="bg-[#FBFaf8] border border-white shadow-[0_2px_10px_rgba(0,0,0,0.025)] rounded-[22px] p-5 space-y-3">
-                        <h3 className="text-sm font-extrabold">Approved Answers</h3>
-                        <ul className="space-y-2">
-                          {data.botControls.approvedAnswers.map((ans, idx) => (
-                            <li
-                              key={idx}
-                              className="p-3 rounded-2xl bg-white/85 text-xs flex justify-between gap-2"
-                            >
-                              <span>{ans}</span>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const next = data.botControls.approvedAnswers.filter(
-                                    (_, i) => i !== idx
-                                  );
-                                  await fetch("/api/admin/actions", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                      action: "update_bot_controls",
-                                      approvedAnswers: next,
-                                    }),
-                                  });
-                                  fetchOverview(true);
-                                }}
-                                className="text-zinc-400 hover:text-red-600 cursor-pointer shrink-0"
-                              >
-                                <CloseCircleLinear size={16} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                        <div className="flex gap-2">
-                          <input
-                            type="text"
-                            value={newRuleText}
-                            onChange={(e) => setNewRuleText(e.target.value)}
-                            placeholder="Add rule..."
-                            className="flex-1 bg-white rounded-full px-4 py-2.5 text-xs outline-none"
-                          />
-                          <LoadingButton
-                            onClick={async () => {
-                              if (!newRuleText.trim()) return;
-                              await fetch("/api/admin/actions", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  action: "update_bot_controls",
-                                  approvedAnswers: [
-                                    ...data.botControls.approvedAnswers,
-                                    newRuleText.trim(),
-                                  ],
-                                }),
-                              });
-                              setNewRuleText("");
-                              await fetchOverview(true);
-                            }}
-                            idleLabel="Add"
-                            successLabel="Added"
-                            variant="primary"
-                            className="!rounded-full"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="bg-white rounded-[28px] p-5 space-y-3">
-                        <h3 className="text-sm font-extrabold">Blocked Topics</h3>
-                        <ul className="space-y-2">
-                          {data.botControls.blockedTopics.map((topic, idx) => (
-                            <li key={idx} className="p-3 rounded-2xl bg-red-50 text-xs text-red-900">
-                              {topic}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
                       <div
                         className={`md:col-span-5 space-y-2.5 ${
                           openThreadId ? "hidden md:block" : "block"
@@ -2792,90 +2821,395 @@ export default function AdminPwaConsole() {
                         )}
                       </div>
                     </div>
-                  )}
                 </div>
               )}
 
               {/* =============================================================
-                  TAB 3: FIELD
+                  TAB 2: TO-DO LIST (DEDICATED TASK HUB — GENTLE PASTEL CARDS)
                  ============================================================= */}
-              {activeTab === "field" && (
+              {activeTab === "todos" && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPostJobOpen(true)}
-                      className="bg-[#FBFaf8] border border-white hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
-                    >
-                      <div className="size-10 rounded-full bg-white flex items-center justify-center">
-                        <CameraAddBold size={19} />
-                      </div>
-                      <p className="text-sm font-extrabold">Post a Job</p>
-                    </button>
+                  {/* Add Custom Task Card */}
+                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="text-sm font-extrabold text-[#232220]">Add a Task</h2>
+                      <span className="px-2.5 py-1 rounded-full bg-[#EAF6EE] text-[#236B48] text-[11px] font-extrabold">
+                        {data.checklistSummary?.done || 0} / {data.checklistSummary?.total || 0} done
+                      </span>
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setPitchReportOpen(true)}
-                      className="bg-[#FBFaf8] border border-white hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
-                    >
-                      <div className="size-10 rounded-full bg-white flex items-center justify-center">
-                        <DocumentTextBold size={19} />
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={newTodoTitle}
+                        onChange={(e) => setNewTodoTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && newTodoTitle.trim()) {
+                            e.preventDefault();
+                            void handleAddCustomTodo();
+                          }
+                        }}
+                        placeholder="Add pitch prep, follow-up, equipment check..."
+                        className="flex-1 min-h-[44px] bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-full px-4 text-xs sm:text-sm outline-none"
+                      />
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={newTodoCategory}
+                          onChange={(e) => setNewTodoCategory(e.target.value)}
+                          className="min-h-[44px] bg-[#F2F0EC] rounded-full px-3.5 text-xs font-bold text-[#232220] outline-none"
+                        >
+                          {(
+                            data.botControls.aiCategories || [
+                              "Urgent Replies",
+                              "Consultations",
+                              "Equipment Quotes",
+                              "Field Operations",
+                            ]
+                          ).map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNewTodoPriority((p) => (p === "urgent" ? "later" : "urgent"))
+                          }
+                          className={`min-h-[44px] px-3.5 rounded-full text-xs font-extrabold cursor-pointer transition-colors ${
+                            newTodoPriority === "urgent"
+                              ? "bg-[#FDEEEB] border border-[#F5C6BF] text-[#C93B2B]"
+                              : "bg-[#F2F0EC] text-[#6E6A63]"
+                          }`}
+                        >
+                          {newTodoPriority === "urgent" ? "Urgent" : "Normal"}
+                        </button>
+                        <LoadingButton
+                          onClick={handleAddCustomTodo}
+                          idleLabel="Add"
+                          successLabel="Added"
+                          variant="primary"
+                          disabled={!newTodoTitle.trim()}
+                          className="!rounded-full !min-h-[44px] !px-5"
+                        />
                       </div>
-                      <p className="text-sm font-extrabold">Pitch Report</p>
-                    </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {allPitchReports.map((rep) => (
-                      <div key={rep.id} className="bg-white rounded-[24px] p-4 space-y-3">
-                        <div className="flex justify-between gap-2">
-                          <p className="text-sm font-extrabold">{rep.venue}</p>
-                          <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#F4F4F1] font-bold">
-                            {rep.offlinePending ? "Queued" : rep.date}
-                          </span>
-                        </div>
-                        <div className="grid grid-cols-4 gap-2 text-center">
-                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
-                            <p className="text-[9px] text-zinc-500">Moisture</p>
-                            <p className="text-xs font-extrabold">{rep.moisturePct}</p>
-                          </div>
-                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
-                            <p className="text-[9px] text-zinc-500">Clegg</p>
-                            <p className="text-xs font-extrabold">{rep.cleggCiv}</p>
-                          </div>
-                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
-                            <p className="text-[9px] text-zinc-500">Cut</p>
-                            <p className="text-xs font-extrabold">{rep.cutHeightMm}</p>
-                          </div>
-                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
-                            <p className="text-[9px] text-zinc-500">Roller</p>
-                            <p className="text-xs font-extrabold truncate">{rep.rollingWeight}</p>
-                          </div>
-                        </div>
-                      </div>
+                  {/* Filter Pills */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                    {(
+                      [
+                        { id: "all", label: `All (${data.dailyChecklist?.length || 0})` },
+                        {
+                          id: "pending",
+                          label: `Pending (${
+                            (data.dailyChecklist || []).filter((i) => !i.done).length
+                          })`,
+                        },
+                        {
+                          id: "urgent",
+                          label: `Urgent (${
+                            (data.dailyChecklist || []).filter(
+                              (i) => !i.done && i.priority === "urgent"
+                            ).length
+                          })`,
+                        },
+                        {
+                          id: "done",
+                          label: `Done (${
+                            (data.dailyChecklist || []).filter((i) => i.done).length
+                          })`,
+                        },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setTodoFilter(f.id)}
+                        className={`min-h-[38px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                          todoFilter === f.id
+                            ? "bg-[#232220] text-white"
+                            : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
+                        }`}
+                      >
+                        {f.label}
+                      </button>
                     ))}
                   </div>
+
+                  {/* Pastel Task List */}
+                  <div className="space-y-2.5">
+                    {(() => {
+                      const items = (data.dailyChecklist || []).filter((item) => {
+                        if (todoFilter === "pending") return !item.done;
+                        if (todoFilter === "urgent") return !item.done && item.priority === "urgent";
+                        if (todoFilter === "done") return item.done;
+                        return true;
+                      });
+
+                      if (items.length === 0) {
+                        return (
+                          <div className="bg-[#EAF6EE] border border-[#D5ECDD] rounded-[24px] p-6 text-center text-xs sm:text-sm font-bold text-[#236B48]">
+                            No tasks in this view — everything is up to date!
+                          </div>
+                        );
+                      }
+
+                      return items.map((item) => {
+                        const theme = getTaskPastelTheme(item.source, item.priority, item.done);
+                        return (
+                          <div
+                            key={item.id}
+                            className={`${theme.card} rounded-[24px] border shadow-[0_4px_16px_rgba(32,29,24,0.03)] p-4 flex items-stretch gap-3.5`}
+                          >
+                            <span className={`w-1 rounded-full shrink-0 ${theme.bar}`} />
+
+                            <div className="flex-1 min-w-0 space-y-2">
+                              <div className="flex items-start justify-between gap-3">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (
+                                      item.source === "chat" ||
+                                      item.source === "email" ||
+                                      item.source === "linkedin"
+                                    ) {
+                                      setActiveTab("inbox");
+                                      setInboxChannel(item.source);
+                                      setOpenThreadId(item.sourceId);
+                                    } else if (item.source === "booking") {
+                                      setActiveTab("schedule");
+                                    } else if (item.source === "quote") {
+                                      setActiveTab("business");
+                                      setBusinessSubTab("quotes");
+                                    } else {
+                                      handleToggleChecklistItem(
+                                        item.source,
+                                        item.sourceId,
+                                        !item.done
+                                      );
+                                    }
+                                  }}
+                                  className="min-w-0 flex-1 text-left cursor-pointer"
+                                >
+                                  <p
+                                    className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                      item.done
+                                        ? "line-through text-[#9A958C]"
+                                        : "text-[#232220]"
+                                    }`}
+                                  >
+                                    {item.title}
+                                  </p>
+                                  <p className="text-xs font-medium text-[#6E6A63] mt-0.5">
+                                    {item.subtitle}
+                                  </p>
+                                </button>
+
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {item.source === "custom" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setConfirmDialog({
+                                          title: "Delete Task?",
+                                          message: `Remove "${item.title}" from your To-Do list?`,
+                                          confirmLabel: "Delete",
+                                          onConfirm: () => handleDeleteCustomTodo(item.sourceId),
+                                        })
+                                      }
+                                      aria-label="Delete task"
+                                      className="size-7 rounded-full hover:bg-black/5 text-[#8A857D] hover:text-[#C93B2B] flex items-center justify-center cursor-pointer"
+                                    >
+                                      <TrashBinMinimalisticBold size={15} />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleToggleChecklistItem(
+                                        item.source,
+                                        item.sourceId,
+                                        !item.done
+                                      )
+                                    }
+                                    aria-label={item.done ? "Mark undone" : "Mark complete"}
+                                    className={`size-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                                      item.done
+                                        ? "bg-[#232220] text-white"
+                                        : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
+                                    }`}
+                                  >
+                                    {item.done && <CheckCircleBold size={15} />}
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${theme.chip}`}
+                                >
+                                  {item.done
+                                    ? "Completed"
+                                    : item.priority === "urgent"
+                                    ? "Urgent"
+                                    : item.source === "custom"
+                                    ? "Personal"
+                                    : item.source}
+                                </span>
+                                {item.source !== "custom" && (
+                                  <span className="text-[11px] font-semibold text-[#6E6A63]">
+                                    Tap to open →
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
               )}
 
               {/* =============================================================
-                  TAB 4: SCHEDULE (SCREENSHOT 1 RIGHT — WEEK STRIP + VERTICAL HOURLY TIMELINE)
+                  TAB 3: CALENDAR (FULL MONTH GRID + BLOCK OUT + PASTEL TIMELINE)
                  ============================================================= */}
               {activeTab === "schedule" && (
                 <div className="space-y-5">
-                  {/* Month Header + 7-Day Tall Pill Strip (Exact Screenshot 1 Right!) */}
+                  {/* Full Month Interactive Calendar Card (Dedicated Calendar Page!) */}
+                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-base sm:text-lg font-extrabold text-[#232220] tracking-tight">
+                          {monthGridInfo.headerShort}
+                        </span>
+                        <span className="text-sm sm:text-base font-medium text-[#8A857D] truncate">
+                          {monthGridInfo.headerWeekday}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {selectedCalDate && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedCalDate("")}
+                            className="px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8] text-[11px] font-bold cursor-pointer mr-1"
+                          >
+                            All dates
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setCalMonthOffset((m) => m - 1)}
+                          aria-label="Previous month"
+                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer"
+                        >
+                          <AltArrowLeftLinear size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCalMonthOffset((m) => m + 1)}
+                          aria-label="Next month"
+                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer"
+                        >
+                          <AltArrowRightLinear size={16} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-7 text-center">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
+                        <span
+                          key={wd}
+                          className="text-xs font-medium text-[#9A958C] py-1 select-none"
+                        >
+                          {wd}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-y-1.5 text-center">
+                      {monthGridInfo.cells.map((cell, idx) => {
+                        if (!cell) return <div key={`empty_${idx}`} className="h-10" />;
+                        const isSelected = selectedCalDate === cell.iso;
+                        const isTodayCell = baseTodayIso === cell.iso;
+                        const hasCall = data.bookings.some(
+                          (b) => b.status === "confirmed" && b.date === cell.iso
+                        );
+                        const isBlocked = data.blackoutDates.includes(cell.iso);
+
+                        return (
+                          <button
+                            key={cell.iso}
+                            type="button"
+                            onClick={() =>
+                              setSelectedCalDate((prev) => (prev === cell.iso ? "" : cell.iso))
+                            }
+                            className="h-10 flex flex-col items-center justify-center relative cursor-pointer group"
+                          >
+                            <span
+                              className={`size-9 rounded-full flex items-center justify-center text-sm transition-all ${
+                                isSelected
+                                  ? "bg-[#232220] text-white font-extrabold shadow-xs"
+                                  : isTodayCell
+                                  ? "bg-[#FFF3BF] text-[#232220] font-extrabold"
+                                  : "text-[#232220] font-semibold group-hover:bg-[#F2F0EC]"
+                              }`}
+                            >
+                              {cell.day}
+                            </span>
+                            {(hasCall || isBlocked) && (
+                              <span
+                                className={`absolute bottom-0 size-1.5 rounded-full ${
+                                  isBlocked ? "bg-[#E05243]" : "bg-[#2C8D5B]"
+                                }`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Block Out Dates Strip */}
+                  <div className="bg-[#FBFaf8] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] rounded-[24px] p-4 space-y-2.5">
+                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                      Block Out Weekdays
+                    </h3>
+                    <div className="flex flex-wrap gap-2">
+                      {upcomingWeekdays.map((day) => {
+                        const isBlocked = data.blackoutDates.includes(day.iso);
+                        return (
+                          <button
+                            key={day.iso}
+                            type="button"
+                            onClick={() => handleToggleBlackout(day.iso)}
+                            className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                              isBlocked
+                                ? "bg-[#FDEEEB] border border-[#F5C6BF] text-[#C93B2B] line-through"
+                                : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
+                            }`}
+                          >
+                            {day.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Filter Pills + Pastel Hourly Timeline (Screenshot 2 Right Style!) */}
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                      <h2 className="text-base sm:text-lg font-extrabold text-[#232220]">
-                        {monthGridInfo.monthYearLabel || "Schedule"}
-                      </h2>
+                    <div className="flex items-center justify-between gap-2 px-1">
+                      <h3 className="text-base font-extrabold text-[#232220]">Consultations</h3>
                       <div className="flex items-center gap-1.5">
                         {(["all", "confirmed", "completed", "cancelled"] as const).map((f) => (
                           <button
                             key={f}
                             type="button"
                             onClick={() => setBookingFilter(f)}
-                            className={`px-3 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer transition-colors ${
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
                               bookingFilter === f
                                 ? "bg-[#232220] text-white"
                                 : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
@@ -2887,83 +3221,6 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {calendarStrip.map((d) => {
-                        const isSelected = selectedCalDate === d.iso;
-                        const hasCall = data.bookings.some(
-                          (b) => b.status !== "cancelled" && b.date === d.iso
-                        );
-                        return (
-                          <button
-                            key={d.iso}
-                            type="button"
-                            onClick={() =>
-                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
-                            }
-                            className={`py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
-                              isSelected
-                                ? "bg-white border border-white shadow-[0_6px_18px_rgba(32,29,24,0.07)] text-[#232220]"
-                                : "text-[#8A857D] hover:bg-[#F8F7F4]/70"
-                            }`}
-                          >
-                            <span className="text-[11px] font-medium">{d.dayName}</span>
-                            <span
-                              className={`text-sm ${
-                                isSelected ? "font-extrabold text-[#232220]" : "font-bold text-[#232220]/80"
-                              }`}
-                            >
-                              {d.dayNum}
-                            </span>
-                            <span
-                              className={`size-1 rounded-full ${
-                                hasCall ? "bg-[#232220]" : "bg-transparent"
-                              }`}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Compact Blackout Dates Quick-Block Card */}
-                  <div className="bg-[#FBFaf8] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] rounded-[24px] p-4 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
-                        Block Out Dates
-                      </h3>
-                      {selectedCalDate && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCalDate("")}
-                          className="text-[11px] font-bold text-[#232220] cursor-pointer"
-                        >
-                          Show all dates
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {upcomingWeekdays.map((day) => {
-                        const isBlocked = data.blackoutDates.includes(day.iso);
-                        return (
-                          <button
-                            key={day.iso}
-                            type="button"
-                            onClick={() => handleToggleBlackout(day.iso)}
-                            className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                              isBlocked
-                                ? "bg-[#E05243] text-white line-through"
-                                : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
-                            }`}
-                          >
-                            {day.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Vertical Hourly Schedule Timeline (Screenshot 1 Right Layout!) */}
-                  <div className="space-y-3">
                     {(() => {
                       const dayFiltered = filteredBookings.filter((b) =>
                         selectedCalDate ? b.date === selectedCalDate : true
@@ -2978,11 +3235,23 @@ export default function AdminPwaConsole() {
                         );
                       }
 
-                      return listToShow.map((b) => {
+                      const pastelCycle = [
+                        { card: "bg-[#E7F4FD] border-[#D3EAFA]", bar: "bg-[#3B8AD9]" },
+                        { card: "bg-[#EAF6EE] border-[#D5ECDD]", bar: "bg-[#2C8D5B]" },
+                        { card: "bg-[#FDF1E4] border-[#FAE0C6]", bar: "bg-[#D97A38]" },
+                      ];
+
+                      return listToShow.map((b, idx) => {
                         const isDone = b.status === "completed";
+                        const p =
+                          b.status === "cancelled"
+                            ? { card: "bg-[#FDEEEB] border-[#FBD9D4]", bar: "bg-[#E05243]" }
+                            : isDone
+                            ? { card: "bg-[#F6F5F2] border-white", bar: "bg-[#CFCBC3]" }
+                            : pastelCycle[idx % pastelCycle.length];
+
                         return (
                           <div key={b.id} className="flex items-start gap-3 sm:gap-4">
-                            {/* Left Hourly Column Label */}
                             <div className="w-14 pt-3 text-right shrink-0">
                               <p className="text-xs font-extrabold text-[#232220] leading-tight">
                                 {b.time}
@@ -2992,17 +3261,10 @@ export default function AdminPwaConsole() {
                               </p>
                             </div>
 
-                            {/* Right Consultation Card with Vertical Left Accent Bar */}
-                            <div className="flex-1 min-w-0 bg-[#FBFaf8] border border-white shadow-[0_6px_22px_rgba(32,29,24,0.04)] rounded-[24px] p-4 flex items-stretch gap-3.5">
-                              <span
-                                className={`w-1 rounded-full shrink-0 ${
-                                  b.status === "cancelled"
-                                    ? "bg-[#E05243]"
-                                    : isDone
-                                    ? "bg-[#CFCBC3]"
-                                    : "bg-[#232220]"
-                                }`}
-                              />
+                            <div
+                              className={`flex-1 min-w-0 ${p.card} border shadow-[0_4px_18px_rgba(32,29,24,0.03)] rounded-[24px] p-4 flex items-stretch gap-3.5`}
+                            >
+                              <span className={`w-1 rounded-full shrink-0 ${p.bar}`} />
 
                               <div className="flex-1 min-w-0 space-y-3">
                                 <div className="flex items-start justify-between gap-2">
@@ -3014,8 +3276,8 @@ export default function AdminPwaConsole() {
                                     >
                                       {b.name} · {b.organization}
                                     </p>
-                                    <p className="text-xs font-medium text-[#8A857D] capitalize mt-0.5">
-                                      {b.status === "confirmed" ? "Upcoming" : b.status}
+                                    <p className="text-xs font-medium text-[#6E6A63] capitalize mt-0.5">
+                                      {b.status === "confirmed" ? "Consultation" : b.status}
                                     </p>
                                   </div>
 
@@ -3031,7 +3293,7 @@ export default function AdminPwaConsole() {
                                       className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                         isDone
                                           ? "bg-[#232220] text-white"
-                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                          : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
                                       }`}
                                     >
                                       {isDone && <CheckCircleBold size={14} />}
@@ -3041,16 +3303,16 @@ export default function AdminPwaConsole() {
 
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex items-center -space-x-1.5">
-                                    <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-[#FBFaf8]">
+                                    <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-white">
                                       {b.name.slice(0, 2).toUpperCase()}
                                     </span>
                                     <img
                                       src={imgScreenshotTrent}
                                       alt="Trent"
-                                      className="size-6 rounded-full object-cover object-top ring-2 ring-[#FBFaf8]"
+                                      className="size-6 rounded-full object-cover object-top ring-2 ring-white"
                                     />
                                   </div>
-                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#8A857D]">
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6A63]">
                                     <ClockCircleLinear size={13} />
                                     <span>
                                       {b.date} · {b.time}
@@ -3059,7 +3321,7 @@ export default function AdminPwaConsole() {
                                 </div>
 
                                 {(b.notes || b.venueType) && (
-                                  <div className="bg-white rounded-2xl p-3 text-xs text-[#4A4742] leading-relaxed border border-[#F0EDE8]">
+                                  <div className="bg-white/85 rounded-2xl p-3 text-xs text-[#4A4742] leading-relaxed border border-white">
                                     {b.notes || b.venueType}
                                   </div>
                                 )}
@@ -3079,7 +3341,7 @@ export default function AdminPwaConsole() {
                                         });
                                         await fetchOverview(true);
                                       }}
-                                      idleLabel="Mark Complete"
+                                      idleLabel="Complete"
                                       successLabel="Done"
                                       variant="primary"
                                       className="!rounded-full !text-xs !min-h-[38px] !px-4"
@@ -3105,7 +3367,7 @@ export default function AdminPwaConsole() {
                                           },
                                         })
                                       }
-                                      className="min-h-[38px] px-4 rounded-full bg-[#F5ECEA] hover:bg-[#EEDCD9] text-[#B83B2E] font-bold text-xs cursor-pointer transition-colors"
+                                      className="min-h-[38px] px-4 rounded-full bg-white/80 hover:bg-[#FDEEEB] text-[#B83B2E] font-bold text-xs cursor-pointer transition-colors"
                                     >
                                       Cancel
                                     </button>
@@ -3122,43 +3384,282 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  TAB 5: FLEET, QUOTES & SITE
+                  TAB 4: BUSINESS HUB (JOBS · PITCH REPORTS · QUOTES · FLEET)
                  ============================================================= */}
-              {activeTab === "site" && (
-                <div className="space-y-4">
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {activeTab === "business" && (
+                <div className="space-y-5">
+                  {/* 4 Gentle Pastel Business Category Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {[
-                      { id: "fleet" as const, label: `Fleet (${data.machinery.length})` },
-                      { id: "quotes" as const, label: `Quotes (${data.quotes.length})` },
-                      { id: "content" as const, label: "Site Edit" },
-                    ].map((st) => (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => setSiteSubTab(st.id)}
-                        className={`px-4 py-2 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                          siteSubTab === st.id ? "bg-[#232220] text-white" : "bg-white text-zinc-700"
-                        }`}
-                      >
-                        {st.label}
-                      </button>
-                    ))}
+                      {
+                        id: "jobs" as const,
+                        label: "Post & Jobs",
+                        count: `${data.fieldJobs.length} live`,
+                        pastel: "bg-[#FFF7DA] border-[#FAEBBA]",
+                        icon: <CameraAddBold size={18} className="text-[#9E710B]" />,
+                      },
+                      {
+                        id: "pitch" as const,
+                        label: "Pitch Logs",
+                        count: `${allPitchReports.length} logs`,
+                        pastel: "bg-[#EAF6EE] border-[#D5ECDD]",
+                        icon: <DocumentTextBold size={18} className="text-[#236B48]" />,
+                      },
+                      {
+                        id: "quotes" as const,
+                        label: "POA Quotes",
+                        count: `${data.counters.newQuotes} new`,
+                        pastel: "bg-[#E7F4FD] border-[#D3EAFA]",
+                        icon: <CaseRoundMinimalisticBold size={18} className="text-[#286DA8]" />,
+                      },
+                      {
+                        id: "fleet" as const,
+                        label: "Machinery",
+                        count: `${data.machinery.length} units`,
+                        pastel: "bg-[#FDF1E4] border-[#FAE0C6]",
+                        icon: <SettingsMinimalisticBold size={18} className="text-[#B55E22]" />,
+                      },
+                    ].map((tab) => {
+                      const active = businessSubTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setBusinessSubTab(tab.id)}
+                          className={`rounded-[22px] p-3.5 text-left border transition-all cursor-pointer ${
+                            active
+                              ? `${tab.pastel} ring-2 ring-[#232220] shadow-xs`
+                              : `${tab.pastel} opacity-80 hover:opacity-100`
+                          }`}
+                        >
+                          <div className="size-9 rounded-xl bg-white/90 flex items-center justify-center mb-2 shadow-2xs">
+                            {tab.icon}
+                          </div>
+                          <p className="text-xs sm:text-sm font-extrabold text-[#232220]">
+                            {tab.label}
+                          </p>
+                          <p className="text-[11px] font-medium text-[#6E6A63] mt-0.5">
+                            {tab.count}
+                          </p>
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {siteSubTab === "fleet" && (
+                  {/* SUB-TAB 1: FIELD JOBS & POST A JOB */}
+                  {businessSubTab === "jobs" && (
+                    <div className="space-y-3.5">
+                      <div className="bg-[#FFF7DA] border border-[#FAEBBA] rounded-[24px] p-4 sm:p-5 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm sm:text-base font-extrabold text-[#232220]">
+                            Publish a Turf Project
+                          </h3>
+                          <p className="text-xs text-[#6E6A63] mt-0.5">
+                            Dictate field notes &amp; let AI write up the case study.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPostJobOpen(true)}
+                          className="min-h-[42px] px-4 rounded-full bg-[#232220] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        >
+                          <AddCircleBold size={16} />
+                          <span>Post a Job</span>
+                        </button>
+                      </div>
+
+                      {data.fieldJobs.length === 0 ? (
+                        <div className="bg-[#FBFaf8] border border-white rounded-[24px] p-6 text-center text-xs text-[#8A857D]">
+                          No published field jobs yet — tap &ldquo;Post a Job&rdquo; above to publish one.
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                          {data.fieldJobs.map((job) => (
+                            <div
+                              key={job.id}
+                              className="bg-[#FBFaf8] border border-white rounded-[24px] p-4 space-y-3 shadow-[0_4px_16px_rgba(32,29,24,0.03)]"
+                            >
+                              <img
+                                src={job.photo}
+                                alt={job.venue}
+                                className="w-full h-36 rounded-2xl object-cover bg-[#EFECE7]"
+                              />
+                              <div>
+                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF7DA] text-[#8F6507]">
+                                  {job.venue} · {job.year}
+                                </span>
+                                <h4 className="text-sm font-extrabold text-[#232220] mt-1.5">
+                                  {job.title}
+                                </h4>
+                                <p className="text-xs text-[#6E6A63] mt-1 line-clamp-2">
+                                  {job.summary}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* SUB-TAB 2: PITCH REPORTS */}
+                  {businessSubTab === "pitch" && (
+                    <div className="space-y-3.5">
+                      <div className="bg-[#EAF6EE] border border-[#D5ECDD] rounded-[24px] p-4 sm:p-5 flex items-center justify-between gap-3">
+                        <div>
+                          <h3 className="text-sm sm:text-base font-extrabold text-[#232220]">
+                            Pitch Testing &amp; Diagnostics
+                          </h3>
+                          <p className="text-xs text-[#4E7A5D] mt-0.5">
+                            Log Moisture %, Clegg CIV, Cut Height &amp; Roller Weight (works offline).
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setPitchReportOpen(true)}
+                          className="min-h-[42px] px-4 rounded-full bg-[#232220] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        >
+                          <AddCircleBold size={16} />
+                          <span>New Report</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {allPitchReports.map((rep) => (
+                          <div
+                            key={rep.id}
+                            className="bg-[#FBFaf8] border border-white rounded-[24px] p-4 space-y-3 shadow-[0_4px_16px_rgba(32,29,24,0.03)]"
+                          >
+                            <div className="flex justify-between gap-2">
+                              <p className="text-sm font-extrabold text-[#232220]">{rep.venue}</p>
+                              <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#EAF6EE] text-[#236B48] font-bold">
+                                {rep.offlinePending ? "Queued" : rep.date}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-4 gap-2 text-center">
+                              <div className="bg-[#E7F4FD] rounded-2xl p-2">
+                                <p className="text-[9px] text-[#4C7394]">Moisture</p>
+                                <p className="text-xs font-extrabold text-[#232220]">
+                                  {rep.moisturePct}
+                                </p>
+                              </div>
+                              <div className="bg-[#EAF6EE] rounded-2xl p-2">
+                                <p className="text-[9px] text-[#4E7A5D]">Clegg</p>
+                                <p className="text-xs font-extrabold text-[#232220]">
+                                  {rep.cleggCiv}
+                                </p>
+                              </div>
+                              <div className="bg-[#FFF7DA] rounded-2xl p-2">
+                                <p className="text-[9px] text-[#8F6507]">Cut</p>
+                                <p className="text-xs font-extrabold text-[#232220]">
+                                  {rep.cutHeightMm}
+                                </p>
+                              </div>
+                              <div className="bg-[#FDF1E4] rounded-2xl p-2">
+                                <p className="text-[9px] text-[#9A5A2B]">Roller</p>
+                                <p className="text-xs font-extrabold text-[#232220] truncate">
+                                  {rep.rollingWeight}
+                                </p>
+                              </div>
+                            </div>
+                            {rep.notes && (
+                              <p className="text-xs text-[#6E6A63] leading-relaxed">{rep.notes}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SUB-TAB 3: EQUIPMENT POA QUOTES */}
+                  {businessSubTab === "quotes" && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      {data.quotes.map((q) => (
+                        <div
+                          key={q.id}
+                          className="bg-[#FBFaf8] border border-white rounded-[24px] p-4 space-y-3 shadow-[0_4px_16px_rgba(32,29,24,0.03)]"
+                        >
+                          <div className="flex justify-between items-center">
+                            <div>
+                              <p className="text-sm font-extrabold text-[#232220]">{q.name}</p>
+                              <p className="text-xs text-[#6E6A63]">{q.organization}</p>
+                            </div>
+                            <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8]">
+                              {q.status}
+                            </span>
+                          </div>
+                          <p className="text-xs font-medium text-[#4A4742]">
+                            Items: {q.items.join(", ")}
+                          </p>
+                          <input
+                            type="text"
+                            value={quotePrices[q.id] ?? q.quotedPrice ?? ""}
+                            onChange={(e) =>
+                              setQuotePrices((prev) => ({ ...prev, [q.id]: e.target.value }))
+                            }
+                            placeholder="Enter POA price..."
+                            className="w-full min-h-[42px] bg-[#F2F0EC] rounded-full px-4 text-xs outline-none"
+                          />
+                          <div className="grid grid-cols-2 gap-2">
+                            <LoadingButton
+                              onClick={async () => {
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "update_quote",
+                                    quoteId: q.id,
+                                    status: "quoted",
+                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
+                                  }),
+                                });
+                                await fetchOverview(true);
+                              }}
+                              idleLabel="Mark Quoted"
+                              successLabel="Saved"
+                              variant="primary"
+                              className="!rounded-full"
+                            />
+                            <LoadingButton
+                              onClick={async () => {
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "update_quote",
+                                    quoteId: q.id,
+                                    status: "won",
+                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
+                                  }),
+                                });
+                                await fetchOverview(true);
+                              }}
+                              idleLabel="Mark Won"
+                              successLabel="Won!"
+                              variant="gold"
+                              className="!rounded-full"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* SUB-TAB 4: MACHINERY FLEET */}
+                  {businessSubTab === "fleet" && (
                     <div className="space-y-3.5">
                       <div className="flex gap-2">
                         <div className="relative flex-1">
                           <MagniferLinear
                             size={16}
-                            className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-400"
+                            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A857D]"
                           />
                           <input
                             type="text"
                             value={fleetSearch}
                             onChange={(e) => setFleetSearch(e.target.value)}
                             placeholder="Search machinery..."
-                            className="w-full min-h-[44px] bg-white rounded-full pl-10 pr-4 text-xs outline-none"
+                            className="w-full min-h-[44px] bg-[#FBFaf8] border border-white rounded-full pl-10 pr-4 text-xs outline-none"
                           />
                         </div>
                         <button
@@ -3168,7 +3669,7 @@ export default function AdminPwaConsole() {
                             setMachineForm(EMPTY_MACHINE_FORM);
                             setMachineModalOpen(true);
                           }}
-                          className="min-h-[44px] px-4 rounded-full bg-[#FFD23F] text-[#232220] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-4 rounded-full bg-[#232220] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <AddCircleBold size={17} />
                           <span>Add</span>
@@ -3177,7 +3678,10 @@ export default function AdminPwaConsole() {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         {filteredMachinery.map((item) => (
-                          <div key={item.slug} className="bg-white rounded-[24px] p-4 space-y-3">
+                          <div
+                            key={item.slug}
+                            className="bg-[#FBFaf8] border border-white rounded-[24px] p-4 space-y-3 shadow-[0_4px_16px_rgba(32,29,24,0.03)]"
+                          >
                             <div className="flex items-start gap-3">
                               <img
                                 src={item.image}
@@ -3185,10 +3689,15 @@ export default function AdminPwaConsole() {
                                 className="size-16 rounded-2xl object-cover shrink-0 bg-[#F2F0EC]"
                               />
                               <div className="min-w-0">
-                                <span className="text-[10px] font-mono text-zinc-500">
+                                <span className="text-[10px] font-mono text-[#8A857D]">
                                   {item.modelCode}
                                 </span>
-                                <h4 className="text-xs sm:text-sm font-extrabold">{item.name}</h4>
+                                <h4 className="text-xs sm:text-sm font-extrabold text-[#232220]">
+                                  {item.name}
+                                </h4>
+                                <p className="text-[11px] text-[#6E6A63] truncate mt-0.5">
+                                  {item.category}
+                                </p>
                               </div>
                             </div>
                             <div className="flex gap-2">
@@ -3225,7 +3734,7 @@ export default function AdminPwaConsole() {
                                     onConfirm: () => handleDeleteMachine(item.slug),
                                   })
                                 }
-                                className="min-h-[40px] px-4 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer transition-colors"
+                                className="min-h-[40px] px-4 rounded-full bg-[#FDEEEB] hover:bg-[#FADCD6] text-[#B83B2E] text-xs font-bold cursor-pointer transition-colors"
                               >
                                 Delete
                               </button>
@@ -3235,85 +3744,378 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
                   )}
+                </div>
+              )}
 
-                  {siteSubTab === "quotes" && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                      {data.quotes.map((q) => (
-                        <div key={q.id} className="bg-white rounded-[24px] p-4 space-y-3">
-                          <div className="flex justify-between">
-                            <p className="text-sm font-extrabold">{q.name}</p>
-                            <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFD23F]">
-                              {q.status}
-                            </span>
+              {/* =============================================================
+                  TAB 5: SETTINGS (AI SETTINGS & RULES · USER SETTINGS · SUGGEST EDIT)
+                 ============================================================= */}
+              {activeTab === "settings" && (
+                <div className="space-y-5">
+                  {/* 3 Pastel Settings Section Switchers */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        id: "ai" as const,
+                        label: "AI & Rules",
+                        sub: "Categories & bot",
+                        pastel: "bg-[#EAF6EE] border-[#D5ECDD]",
+                        icon: <Tuning2Bold size={17} className="text-[#236B48]" />,
+                      },
+                      {
+                        id: "user" as const,
+                        label: "User Profile",
+                        sub: "Status & contact",
+                        pastel: "bg-[#E7F4FD] border-[#D3EAFA]",
+                        icon: <UserCircleBold size={17} className="text-[#286DA8]" />,
+                      },
+                      {
+                        id: "suggest" as const,
+                        label: "Suggest Edit",
+                        sub: "Method & Motion",
+                        pastel: "bg-[#FFF7DA] border-[#FAEBBA]",
+                        icon: <MagicStick3Bold size={17} className="text-[#9E710B]" />,
+                      },
+                    ].map((st) => {
+                      const active = settingsSubTab === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => setSettingsSubTab(st.id)}
+                          className={`rounded-[22px] p-3.5 text-left border transition-all cursor-pointer ${
+                            active
+                              ? `${st.pastel} ring-2 ring-[#232220] shadow-xs`
+                              : `${st.pastel} opacity-80 hover:opacity-100`
+                          }`}
+                        >
+                          <div className="size-8 rounded-xl bg-white/90 flex items-center justify-center mb-2">
+                            {st.icon}
                           </div>
-                          <p className="text-xs text-zinc-500">{q.organization}</p>
-                          <input
-                            type="text"
-                            value={quotePrices[q.id] ?? q.quotedPrice ?? ""}
-                            onChange={(e) =>
-                              setQuotePrices((prev) => ({ ...prev, [q.id]: e.target.value }))
-                            }
-                            placeholder="POA price..."
-                            className="w-full min-h-[42px] bg-[#F2F0EC] rounded-full px-4 text-xs outline-none"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <LoadingButton
-                              onClick={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_quote",
-                                    quoteId: q.id,
-                                    status: "quoted",
-                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
-                                  }),
-                                });
-                                await fetchOverview(true);
-                              }}
-                              idleLabel="Quoted"
-                              successLabel="Saved"
-                              variant="primary"
-                              className="!rounded-full"
-                            />
-                            <LoadingButton
-                              onClick={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_quote",
-                                    quoteId: q.id,
-                                    status: "won",
-                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
-                                  }),
-                                });
-                                await fetchOverview(true);
-                              }}
-                              idleLabel="Won"
-                              successLabel="Won!"
-                              variant="gold"
-                              className="!rounded-full"
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                          <p className="text-xs sm:text-sm font-extrabold text-[#232220] truncate">
+                            {st.label}
+                          </p>
+                          <p className="text-[10px] font-medium text-[#6E6A63] truncate mt-0.5">
+                            {st.sub}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                  {siteSubTab === "content" && (
+                  {/* SETTINGS 1: AI CATEGORIES & BOT RULES */}
+                  {settingsSubTab === "ai" && (
                     <div className="space-y-4">
-                      <div className="bg-white rounded-[28px] p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
+                      {/* AI Task Categories */}
+                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
                         <div>
-                          <h3 className="text-base font-extrabold text-[#232220]">
-                            Request a Site Edit
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            AI Task &amp; Priority Categories
                           </h3>
-                          <p className="text-xs text-zinc-500 mt-0.5">
-                            Send your change request directly to Method &amp; Motion.
+                          <p className="text-xs text-[#8A857D] mt-0.5">
+                            Categories used by TRENT AI and your To-Do List to organize daily work.
                           </p>
                         </div>
 
-                        {/* Section Pills */}
+                        <div className="flex flex-wrap gap-2">
+                          {(
+                            data.botControls.aiCategories || [
+                              "Urgent Replies",
+                              "Consultations",
+                              "Equipment Quotes",
+                              "Field Operations",
+                            ]
+                          ).map((cat, idx) => (
+                            <span
+                              key={cat}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF6EE] border border-[#D5ECDD] text-xs font-bold text-[#232220]"
+                            >
+                              <span>{cat}</span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const current = data.botControls.aiCategories || [
+                                    "Urgent Replies",
+                                    "Consultations",
+                                    "Equipment Quotes",
+                                    "Field Operations",
+                                  ];
+                                  const next = current.filter((_, i) => i !== idx);
+                                  await fetch("/api/admin/actions", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      action: "update_bot_controls",
+                                      aiCategories: next,
+                                    }),
+                                  });
+                                  fetchOverview(true);
+                                }}
+                                aria-label={`Remove ${cat}`}
+                                className="text-[#6E6A63] hover:text-[#C93B2B] cursor-pointer"
+                              >
+                                <CloseCircleLinear size={14} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newCategoryText}
+                            onChange={(e) => setNewCategoryText(e.target.value)}
+                            placeholder="Add new category (e.g. Tournament Prep)..."
+                            className="flex-1 min-h-[42px] bg-[#F2F0EC] rounded-full px-4 text-xs outline-none"
+                          />
+                          <LoadingButton
+                            onClick={async () => {
+                              if (!newCategoryText.trim()) return;
+                              const current = data.botControls.aiCategories || [
+                                "Urgent Replies",
+                                "Consultations",
+                                "Equipment Quotes",
+                                "Field Operations",
+                              ];
+                              await fetch("/api/admin/actions", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "update_bot_controls",
+                                  aiCategories: [...current, newCategoryText.trim()],
+                                }),
+                              });
+                              setNewCategoryText("");
+                              await fetchOverview(true);
+                            }}
+                            idleLabel="Add"
+                            successLabel="Added"
+                            variant="primary"
+                            disabled={!newCategoryText.trim()}
+                            className="!rounded-full"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Approved Answers & Blocked Topics */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            AI Approved Rules &amp; Answers
+                          </h3>
+                          <ul className="space-y-2">
+                            {data.botControls.approvedAnswers.map((ans, idx) => (
+                              <li
+                                key={idx}
+                                className="p-3 rounded-2xl bg-[#E7F4FD]/65 border border-[#D3EAFA] text-xs text-[#232220] flex justify-between gap-2"
+                              >
+                                <span>{ans}</span>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const next = data.botControls.approvedAnswers.filter(
+                                      (_, i) => i !== idx
+                                    );
+                                    await fetch("/api/admin/actions", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        action: "update_bot_controls",
+                                        approvedAnswers: next,
+                                      }),
+                                    });
+                                    fetchOverview(true);
+                                  }}
+                                  className="text-[#6E6A63] hover:text-[#C93B2B] cursor-pointer shrink-0"
+                                >
+                                  <CloseCircleLinear size={16} />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newRuleText}
+                              onChange={(e) => setNewRuleText(e.target.value)}
+                              placeholder="Add approved AI rule..."
+                              className="flex-1 bg-[#F2F0EC] rounded-full px-4 py-2.5 text-xs outline-none"
+                            />
+                            <LoadingButton
+                              onClick={async () => {
+                                if (!newRuleText.trim()) return;
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "update_bot_controls",
+                                    approvedAnswers: [
+                                      ...data.botControls.approvedAnswers,
+                                      newRuleText.trim(),
+                                    ],
+                                  }),
+                                });
+                                setNewRuleText("");
+                                await fetchOverview(true);
+                              }}
+                              idleLabel="Add"
+                              successLabel="Added"
+                              variant="primary"
+                              disabled={!newRuleText.trim()}
+                              className="!rounded-full"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            Restricted / Blocked Topics
+                          </h3>
+                          <ul className="space-y-2">
+                            {data.botControls.blockedTopics.map((topic, idx) => (
+                              <li
+                                key={idx}
+                                className="p-3 rounded-2xl bg-[#FDEEEB] border border-[#FBD9D4] text-xs font-medium text-[#9E2B1F]"
+                              >
+                                {topic}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SETTINGS 2: USER PROFILE & STATUS */}
+                  {settingsSubTab === "user" && (
+                    <div className="space-y-4">
+                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                        <h3 className="text-sm font-extrabold text-[#232220]">
+                          Live Availability Status
+                        </h3>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          {TRENT_STATUS_PRESETS.map((preset) => {
+                            const active = data.trentStatus.id === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => handleSetTrentStatus(preset)}
+                                className={`p-3.5 rounded-2xl text-left border transition-all cursor-pointer ${
+                                  active
+                                    ? "bg-[#EAF6EE] border-[#2C8D5B] shadow-2xs"
+                                    : "bg-[#F2F0EC] border-transparent hover:bg-[#EAE7E1]"
+                                }`}
+                              >
+                                <p className="text-xs font-extrabold text-[#232220]">
+                                  {preset.label}
+                                </p>
+                                <p className="text-[11px] text-[#6E6A63] mt-0.5">{preset.detail}</p>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                        <div className="flex items-center justify-between">
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            User &amp; Contact Settings
+                          </h3>
+                          <Link
+                            href="/"
+                            className="text-xs font-bold text-[#286DA8] hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>View Public Site</span>
+                            <ArrowRightLinear size={13} />
+                          </Link>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold text-[#6E6A63] px-1">
+                              Contact Email
+                            </label>
+                            <input
+                              type="email"
+                              value={profileForm.contactEmail}
+                              onChange={(e) =>
+                                setProfileForm({ ...profileForm, contactEmail: e.target.value })
+                              }
+                              className="w-full min-h-[42px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold text-[#6E6A63] px-1">
+                              Base Location
+                            </label>
+                            <input
+                              type="text"
+                              value={profileForm.contactLocation}
+                              onChange={(e) =>
+                                setProfileForm({
+                                  ...profileForm,
+                                  contactLocation: e.target.value,
+                                })
+                              }
+                              className="w-full min-h-[42px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-[#6E6A63] px-1">
+                            Tagline
+                          </label>
+                          <input
+                            type="text"
+                            value={profileForm.heroTagline}
+                            onChange={(e) =>
+                              setProfileForm({ ...profileForm, heroTagline: e.target.value })
+                            }
+                            className="w-full min-h-[42px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold text-[#6E6A63] px-1">
+                            Advisory Bio
+                          </label>
+                          <textarea
+                            rows={3}
+                            value={profileForm.bio}
+                            onChange={(e) =>
+                              setProfileForm({ ...profileForm, bio: e.target.value })
+                            }
+                            className="w-full bg-[#F2F0EC] rounded-2xl p-3.5 text-xs outline-none resize-none"
+                          />
+                        </div>
+
+                        <LoadingButton
+                          onClick={handleSaveProfileSettings}
+                          idleLabel="Save User Settings"
+                          loadingLabel="Saving..."
+                          successLabel="Saved!"
+                          variant="primary"
+                          className="w-full sm:w-auto !rounded-full !px-6"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* SETTINGS 3: SUGGEST SITE EDIT (SENT STRICTLY TO METHOD & MOTION) */}
+                  {settingsSubTab === "suggest" && (
+                    <div className="space-y-4">
+                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 shadow-[0_6px_24px_rgba(32,29,24,0.04)] space-y-4">
+                        <div>
+                          <h3 className="text-base font-extrabold text-[#232220]">
+                            Suggest a Website Edit
+                          </h3>
+                          <p className="text-xs text-[#8A857D] mt-0.5">
+                            Submit your request directly to Method &amp; Motion for implementation.
+                          </p>
+                        </div>
+
                         <div className="flex flex-wrap gap-1.5">
                           {["Homepage", "Bio & Career", "Machinery", "Contact", "Other"].map(
                             (sec) => (
@@ -3324,7 +4126,7 @@ export default function AdminPwaConsole() {
                                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                                   siteEditSection === sec
                                     ? "bg-[#232220] text-white"
-                                    : "bg-[#F2F0EC] text-zinc-700 hover:bg-zinc-200"
+                                    : "bg-[#F2F0EC] text-[#6E6A63] hover:bg-[#E7E4DE]"
                                 }`}
                               >
                                 {sec}
@@ -3333,14 +4135,13 @@ export default function AdminPwaConsole() {
                           )}
                         </div>
 
-                        {/* Request Input + Speak Button */}
                         <div className="relative">
                           <textarea
                             rows={4}
                             value={siteEditRequest}
                             onChange={(e) => setSiteEditRequest(e.target.value)}
                             placeholder="Describe what you'd like Method & Motion to update..."
-                            className="w-full bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#121212] rounded-2xl p-4 pr-14 text-xs sm:text-sm outline-none resize-none"
+                            className="w-full bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl p-4 pr-14 text-xs sm:text-sm outline-none resize-none"
                           />
                           <button
                             type="button"
@@ -3352,8 +4153,8 @@ export default function AdminPwaConsole() {
                             aria-label="Speak request"
                             className={`absolute right-3 top-3 size-10 rounded-full flex items-center justify-center cursor-pointer ${
                               isListeningVoice
-                                ? "bg-red-500 text-white"
-                                : "bg-[#FFD23F] text-[#232220]"
+                                ? "bg-[#E05243] text-white"
+                                : "bg-[#FFF3BF] text-[#232220]"
                             }`}
                           >
                             <MicrophoneBold size={18} />
@@ -3372,22 +4173,21 @@ export default function AdminPwaConsole() {
                         />
                       </div>
 
-                      {/* Submitted Requests Log */}
                       {(data.siteEditRequests || []).length > 0 && (
                         <div className="space-y-2.5">
-                          <p className="text-xs font-extrabold text-zinc-500 uppercase tracking-wider px-1">
+                          <p className="text-xs font-extrabold text-[#8A857D] uppercase tracking-wider px-1">
                             Sent to Method &amp; Motion ({data.siteEditRequests.length})
                           </p>
                           {data.siteEditRequests.map((req) => (
                             <div
                               key={req.id}
-                              className="bg-white rounded-[22px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-1.5"
+                              className="bg-[#FBFaf8] border border-white rounded-[22px] p-4 shadow-[0_2px_12px_rgba(32,29,24,0.03)] space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#ECE9E3] text-[#1E3A1E]">
+                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF7DA] text-[#8F6507]">
                                   {req.section} · Sent
                                 </span>
-                                <span className="text-[10px] font-mono text-zinc-400">
+                                <span className="text-[10px] font-mono text-[#8A857D]">
                                   {timeAgo(req.createdAt)}
                                 </span>
                               </div>

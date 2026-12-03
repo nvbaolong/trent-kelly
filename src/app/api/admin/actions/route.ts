@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  createCustomTodo,
   createPitchReport,
   createQuote,
   createSiteEditRequest,
+  deleteCustomTodo,
   publishFieldJob,
   replyEmailThread,
   replyLinkedInThread,
@@ -82,7 +84,8 @@ export async function POST(req: NextRequest) {
         | "email"
         | "linkedin"
         | "booking"
-        | "quote";
+        | "quote"
+        | "custom";
       const sourceId = String(body.sourceId || "");
       const done = Boolean(body.done);
       const ok = await toggleChecklistItem(source, sourceId, done);
@@ -90,6 +93,23 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Checklist item not found" }, { status: 404 });
       }
       return NextResponse.json({ ok: true, source, sourceId, done });
+    }
+
+    if (action === "create_custom_todo") {
+      if (!body.title || !String(body.title).trim()) {
+        return NextResponse.json({ error: "Task title is required" }, { status: 400 });
+      }
+      const todo = await createCustomTodo({
+        title: String(body.title),
+        category: body.category ? String(body.category) : undefined,
+        priority: body.priority === "urgent" ? "urgent" : "later",
+      });
+      return NextResponse.json({ ok: true, todo }, { status: 201 });
+    }
+
+    if (action === "delete_custom_todo") {
+      const ok = await deleteCustomTodo(String(body.todoId || ""));
+      return NextResponse.json({ ok });
     }
 
     if (action === "publish_job") {
@@ -130,6 +150,7 @@ export async function POST(req: NextRequest) {
         flaggedMessageIds: Array.isArray(body.flaggedMessageIds)
           ? body.flaggedMessageIds
           : undefined,
+        aiCategories: Array.isArray(body.aiCategories) ? body.aiCategories : undefined,
       });
       return NextResponse.json({ ok: true, botControls });
     }
