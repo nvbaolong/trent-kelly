@@ -440,6 +440,8 @@ export default function AdminPwaConsole() {
   const [siteEditRequest, setSiteEditRequest] = useState("");
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [timeGreeting, setTimeGreeting] = useState<string>("Morning, Trent");
   const [upcomingWeekdays, setUpcomingWeekdays] = useState<Array<{ iso: string; label: string }>>([]);
   const [calendarStrip, setCalendarStrip] = useState<
     Array<{ iso: string; dayName: string; dayNum: string; isToday: boolean }>
@@ -462,6 +464,10 @@ export default function AdminPwaConsole() {
     setUpcomingWeekdays(getNextWeekdays(8));
     const strip: Array<{ iso: string; dayName: string; dayNum: string; isToday: boolean }> = [];
     const cur = new Date();
+    const hour = cur.getHours();
+    setTimeGreeting(
+      hour < 12 ? "Morning, Trent" : hour < 18 ? "Afternoon, Trent" : "Evening, Trent"
+    );
     setTodayDateHeading(
       cur.toLocaleDateString("en-AU", { weekday: "long", month: "short", day: "numeric" })
     );
@@ -1641,24 +1647,23 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE — DOCKET LIGHT MODE
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Top Header: Left = Hi Trent + Status w/ Alt Down (no avatar), Right = White Pill [Red Bell + Count + Avatar] */}
+        {/* Clean Top Header: Left = Small Avatar + Time Greeting + Short Status & Change ->, Right = Inbox Icon + Count */}
         <header className="sticky top-0 z-30 bg-[#F7F7F5]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
-          {/* Left: Hi Trent + Status with Alt Arrow Down */}
-          <div className="relative min-w-0">
-            <h1 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#141414] leading-tight truncate">
-              {activeTab === "home"
-                ? "Hi Trent"
-                : activeTab === "site"
-                ? "Fleet & Quotes"
-                : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
-            </h1>
+          {/* Left: Small Avatar + Morning/Afternoon/Evening Trent + Short Status + Change w/ Right Icon */}
+          <div className="relative flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setStatusMenuOpen((v) => !v)}
-              className="mt-0.5 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-500 hover:text-[#141414] transition-colors cursor-pointer"
+              aria-label="Change status"
+              className="relative size-9 rounded-full shrink-0 cursor-pointer group"
             >
+              <img
+                src={imgScreenshotTrent}
+                alt="Trent Kelly"
+                className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs group-hover:ring-[#FFD23F] transition-all"
+              />
               <span
-                className={`size-2 rounded-full shrink-0 ${
+                className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-white ${
                   data?.trentStatus.tone === "busy"
                     ? "bg-[#FFD23F]"
                     : data?.trentStatus.tone === "regional"
@@ -1668,16 +1673,30 @@ export default function AdminPwaConsole() {
                     : "bg-emerald-500"
                 }`}
               />
-              <span className="truncate">
-                {data?.trentStatus.label || "Adelaide"} · {data?.trentStatus.detail || "Available"}
-              </span>
-              <AltArrowDownLinear
-                size={14}
-                className={`text-zinc-500 transition-transform shrink-0 ${
-                  statusMenuOpen ? "rotate-180" : ""
-                }`}
-              />
             </button>
+
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold tracking-tight text-[#141414] leading-tight truncate">
+                {activeTab === "home"
+                  ? timeGreeting
+                  : activeTab === "site"
+                  ? "Fleet & Quotes"
+                  : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+              </p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span className="text-[11px] font-semibold text-zinc-500 truncate">
+                  {data?.trentStatus.label || "Adelaide"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStatusMenuOpen((v) => !v)}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white hover:bg-[#FFF3B8] border border-zinc-200/80 text-[10px] font-bold text-[#141414] transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Change</span>
+                  <ArrowRightLinear size={10} />
+                </button>
+              </div>
+            </div>
 
             <AnimatePresence>
               {statusMenuOpen && (
@@ -1718,59 +1737,25 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          {/* Right: Combined White Pill [Red Notification Bell + Count + Trent Avatar] */}
-          <div className="flex items-center gap-2 shrink-0">
-            {installPrompt && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await installPrompt.prompt();
-                  await installPrompt.userChoice;
-                  setInstallPrompt(null);
-                }}
-                className="px-3 py-2 rounded-full bg-[#FFD23F] text-[#141414] text-[11px] font-bold cursor-pointer"
+          {/* Right: Inbox Icon with Notification Count */}
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab("inbox")}
+              aria-label="Open Inbox notifications"
+              className="relative h-10 px-3.5 rounded-full bg-white hover:bg-[#F5F5F3] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.04)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <InboxUnreadBold size={18} className="text-[#141414]" />
+              <span
+                className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
+                  (data?.counters.needsReply || 0) > 0
+                    ? "bg-[#EA2027] text-white"
+                    : "bg-[#F2F2F0] text-zinc-500"
+                }`}
               >
-                Install
-              </button>
-            )}
-
-            <div className="inline-flex items-center gap-2.5 bg-white rounded-full p-1 pl-3.5 border border-zinc-200/75 shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
-              <button
-                type="button"
-                onClick={() => setActiveTab("inbox")}
-                aria-label="Notifications"
-                className="inline-flex items-center gap-1.5 cursor-pointer group"
-              >
-                <BellBingBold
-                  size={20}
-                  className={
-                    (data?.counters.needsReply || 0) > 0
-                      ? "text-[#EA2027] group-hover:scale-105 transition-transform"
-                      : "text-zinc-400 group-hover:text-[#141414] transition-colors"
-                  }
-                />
-                <span
-                  className={`text-base font-extrabold tabular-nums leading-none ${
-                    (data?.counters.needsReply || 0) > 0 ? "text-[#EA2027]" : "text-zinc-500"
-                  }`}
-                >
-                  {data?.counters.needsReply || 0}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusMenuOpen((v) => !v)}
-                aria-label="Trent Profile"
-                className="size-10 rounded-full overflow-hidden ring-1 ring-zinc-200/70 shrink-0 cursor-pointer"
-              >
-                <img
-                  src={imgScreenshotTrent}
-                  alt="Trent Kelly"
-                  className="size-full object-cover object-top"
-                />
-              </button>
-            </div>
+                {data?.counters.needsReply || 0}
+              </span>
+            </button>
           </div>
         </header>
 
@@ -3256,6 +3241,49 @@ export default function AdminPwaConsole() {
           )}
         </main>
       </div>
+
+      {/* =====================================================================
+          DISMISSIBLE FLOATING PWA INSTALL BAR (Above Bottom Dock)
+         ===================================================================== */}
+      <AnimatePresence>
+        {installPrompt && !installBannerDismissed && !aiModalOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="fixed bottom-[86px] inset-x-0 z-30 px-4 flex justify-center pointer-events-none"
+          >
+            <div className="pointer-events-auto w-full max-w-[380px] bg-[#141414] text-white rounded-full pl-4 pr-2 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.24)] flex items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">Install Trent Admin App</p>
+                <p className="text-[10px] text-zinc-400 truncate">Add to Home Screen for quick access</p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await installPrompt.prompt();
+                    await installPrompt.userChoice;
+                    setInstallPrompt(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#141414] text-xs font-extrabold cursor-pointer transition-colors"
+                >
+                  Install
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInstallBannerDismissed(true)}
+                  aria-label="Hide install banner"
+                  className="size-8 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <CloseCircleLinear size={18} />
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* =====================================================================
           FLOATING DARK PILL BOTTOM DOCK (DOCKET STYLE!) + AI AVATAR BUTTON
