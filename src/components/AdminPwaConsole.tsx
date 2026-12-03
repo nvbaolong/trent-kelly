@@ -1693,7 +1693,10 @@ export default function AdminPwaConsole() {
                   className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white hover:bg-[#FFF3B8] border border-zinc-200/80 text-[10px] font-bold text-[#141414] transition-colors cursor-pointer shrink-0"
                 >
                   <span>Change</span>
-                  <ArrowRightLinear size={10} />
+                  <AltArrowDownLinear
+                    size={11}
+                    className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
+                  />
                 </button>
               </div>
             </div>
@@ -1737,7 +1740,7 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          {/* Right: Inbox Icon with Notification Count */}
+          {/* Right: Notification Count + Inbox Icon */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
@@ -1745,7 +1748,6 @@ export default function AdminPwaConsole() {
               aria-label="Open Inbox notifications"
               className="relative h-10 px-3.5 rounded-full bg-white hover:bg-[#F5F5F3] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.04)] inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
-              <InboxUnreadBold size={18} className="text-[#141414]" />
               <span
                 className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
                   (data?.counters.needsReply || 0) > 0
@@ -1755,6 +1757,7 @@ export default function AdminPwaConsole() {
               >
                 {data?.counters.needsReply || 0}
               </span>
+              <InboxUnreadBold size={18} className="text-[#141414]" />
             </button>
           </div>
         </header>
@@ -3286,105 +3289,48 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING DARK PILL BOTTOM DOCK (DOCKET STYLE!) + AI AVATAR BUTTON
+          FLOATING DARK PILL BOTTOM DOCK (DOCKET STYLE — CLEAN, NO AI AVATAR)
          ===================================================================== */}
-      <div className="fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center lg:justify-end lg:px-7 pointer-events-none">
-        <div className="flex items-center gap-2.5 w-full max-w-[420px] lg:w-auto pointer-events-auto">
-          {/* Signature Docket Dark Obsidian Floating Pill Bottom Nav */}
-          <nav
-            aria-label="Mobile Navigation"
-            className="lg:hidden flex-1 bg-[#18181B] text-white rounded-full px-1.5 py-1.5 shadow-[0_14px_38px_-6px_rgba(0,0,0,0.28)] flex items-center justify-between gap-1"
-          >
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(item.id);
-                    setOpenThreadId(null);
-                  }}
-                  aria-label={item.label}
-                  className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    active ? "px-3.5 text-[#141414]" : "flex-1 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="mobile-docket-nav-pill"
-                      transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                      className="absolute inset-0 rounded-full bg-white shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-1.5">
-                    {item.icon}
-                    {active && <span className="text-xs font-extrabold">{item.label}</span>}
+      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+        <nav
+          aria-label="Mobile Navigation"
+          className="pointer-events-auto w-full max-w-[390px] bg-[#18181B] text-white rounded-full px-1.5 py-1.5 shadow-[0_14px_38px_-6px_rgba(0,0,0,0.28)] flex items-center justify-between gap-1"
+        >
+          {navItems.map((item) => {
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  setOpenThreadId(null);
+                }}
+                aria-label={item.label}
+                className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                  active ? "px-3.5 text-[#141414]" : "flex-1 text-zinc-400 hover:text-white"
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="mobile-docket-nav-pill"
+                    transition={{ type: "spring", stiffness: 500, damping: 35 }}
+                    className="absolute inset-0 rounded-full bg-white shadow-xs"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-1.5">
+                  {item.icon}
+                  {active && <span className="text-xs font-extrabold">{item.label}</span>}
+                </span>
+                {item.badge && !active ? (
+                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#FFD23F] text-[#141414] text-[9px] font-mono font-bold flex items-center justify-center">
+                    {item.badge}
                   </span>
-                  {item.badge && !active ? (
-                    <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#FFD23F] text-[#141414] text-[9px] font-mono font-bold flex items-center justify-center">
-                      {item.badge}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Prominent Floating AI Assistant Avatar Button + Greeting Chat Bubble */}
-          <div className="relative shrink-0 flex items-center">
-            <AnimatePresence>
-              {!aiModalOpen && !aiBubbleDismissed && aiSuggestedTodos.length > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.94 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 8, scale: 0.94 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 30 }}
-                  className="absolute bottom-[68px] right-0 w-[236px] sm:w-[260px] bg-white rounded-2xl rounded-br-sm p-3 pr-7 shadow-[0_14px_36px_rgba(0,0,0,0.14)] border border-zinc-200/80 text-left"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setAiBubbleDismissed(true)}
-                    aria-label="Dismiss greeting"
-                    className="absolute top-2 right-2 text-zinc-400 hover:text-black cursor-pointer"
-                  >
-                    <CloseCircleLinear size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAiModalOpen(true)}
-                    className="w-full text-left space-y-1 cursor-pointer"
-                  >
-                    <p className="text-xs font-extrabold text-[#141414] leading-snug">
-                      Hi Trent! {aiSuggestedTodos.length} tasks today
-                    </p>
-                    <p className="text-[11px] text-zinc-500 leading-snug">
-                      <span className="font-bold text-red-600">{urgentCount} urgent</span> ·{" "}
-                      <span className="font-medium text-zinc-500">{laterCount} can wait</span>
-                    </p>
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <motion.button
-              type="button"
-              whileHover={{ scale: 1.06 }}
-              whileTap={{ scale: 0.93 }}
-              onClick={() => setAiModalOpen(true)}
-              aria-label="Open Personal AI Assistant"
-              className="relative size-14 rounded-full p-0.5 bg-[#FFD23F] shadow-[0_12px_28px_-4px_rgba(20,20,20,0.28),0_0_0_3px_rgba(255,255,255,0.95)] cursor-pointer"
-            >
-              <span className="block size-full rounded-full overflow-hidden bg-white">
-                <img
-                  src={imgAiAvatar}
-                  alt="Trent AI Assistant"
-                  className="size-full object-cover"
-                />
-              </span>
-            </motion.button>
-          </div>
-        </div>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
       </div>
 
       {/* Persistent PWA-safe HTMLAudio elements (always mounted so iOS/Android gesture unlock persists) */}
