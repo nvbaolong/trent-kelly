@@ -18,6 +18,8 @@ import {
   AddCircleBold,
   Pen2Linear,
   AltArrowLeftLinear,
+  AltArrowRightLinear,
+  MenuDotsBold,
   CameraAddBold,
   MicrophoneBold,
   MagicStick3Bold,
@@ -452,6 +454,9 @@ export default function AdminPwaConsole() {
   >([]);
   const [todayLabel, setTodayLabel] = useState<string>("");
   const [selectedCalDate, setSelectedCalDate] = useState<string>("");
+  const [baseTodayIso, setBaseTodayIso] = useState<string>("");
+  const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
+  const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -468,6 +473,12 @@ export default function AdminPwaConsole() {
     setUpcomingWeekdays(getNextWeekdays(8));
     const strip: Array<{ iso: string; dayName: string; dayNum: string; isToday: boolean }> = [];
     const cur = new Date();
+    const todayIsoStr = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(cur.getDate()).padStart(2, "0")}`;
+    setBaseTodayIso(todayIsoStr);
+    setSelectedCalDate((prev) => prev || todayIsoStr);
     const hour = cur.getHours();
     setTimeGreeting(
       hour < 12 ? "Morning, Trent" : hour < 18 ? "Afternoon, Trent" : "Evening, Trent"
@@ -1497,42 +1508,89 @@ export default function AdminPwaConsole() {
     },
   ];
 
+  // Derive full month calendar grid safely from client-hydrated baseTodayIso + calMonthOffset
+  const monthGridInfo = (() => {
+    if (!baseTodayIso) {
+      return {
+        headerShort: "Today",
+        headerWeekday: "",
+        monthYearLabel: "",
+        cells: [] as Array<{ iso: string; day: number } | null>,
+      };
+    }
+    const [by, bm, bd] = baseTodayIso.split("-").map(Number);
+    const viewFirst = new Date(by, bm - 1 + calMonthOffset, 1);
+    const viewYear = viewFirst.getFullYear();
+    const viewMonth = viewFirst.getMonth();
+    const firstWeekday = viewFirst.getDay(); // 0 = Sun .. 6 = Sat
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    const cells: Array<{ iso: string; day: number } | null> = [];
+    for (let i = 0; i < firstWeekday; i++) cells.push(null);
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(d).padStart(
+        2,
+        "0"
+      )}`;
+      cells.push({ iso, day: d });
+    }
+
+    const activeIso = selectedCalDate || baseTodayIso;
+    const [ay, am, ad] = activeIso.split("-").map(Number);
+    const activeDateObj = new Date(ay || by, (am || bm) - 1, ad || bd);
+    const dd = String(activeDateObj.getDate()).padStart(2, "0");
+    const monShort = activeDateObj.toLocaleDateString("en-AU", { month: "short" });
+    const yy = String(activeDateObj.getFullYear()).slice(-2);
+    const weekdayFull = activeDateObj.toLocaleDateString("en-AU", { weekday: "long" });
+    const monthYearLabel = viewFirst.toLocaleDateString("en-AU", {
+      month: "long",
+      year: "numeric",
+    });
+
+    return {
+      headerShort: `${dd} ${monShort}, ${yy}`,
+      headerWeekday: weekdayFull,
+      monthYearLabel,
+      cells,
+    };
+  })();
+
   return (
-    <div className="min-h-dvh bg-[#F7F7F5] text-[#141414] flex flex-col lg:flex-row">
+    <div className="min-h-dvh bg-[#EFEDE9] text-[#232220] flex flex-col lg:flex-row">
       {/* =====================================================================
-          DESKTOP MINIMAL SIDEBAR (>= 1024px) — DOCKET LIGHT MODE
+          DESKTOP MINIMAL SIDEBAR (>= 1024px) — WARM SOFT STONE STYLE
          ===================================================================== */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-white border-r border-zinc-200/80 sticky top-0 h-screen p-5 justify-between shrink-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 sticky top-0 h-screen p-5 justify-between shrink-0">
         <div className="space-y-6">
-          {/* Avatar + Date + Greeting + Change Status Dropdown */}
+          {/* Avatar + Time Greeting + Change Status Dropdown */}
           <div className="relative space-y-2.5">
             <div className="flex items-center gap-3">
               <div className="relative shrink-0">
                 <img
                   src={imgScreenshotTrent}
                   alt="Trent Kelly"
-                  className="size-11 rounded-full object-cover object-top ring-2 ring-[#F2F2F0]"
+                  className="size-11 rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
                 />
                 <span
                   className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-white ${
                     data?.trentStatus.tone === "busy"
-                      ? "bg-[#FFD23F]"
+                      ? "bg-[#DF6D2D]"
                       : data?.trentStatus.tone === "regional"
-                      ? "bg-zinc-400"
+                      ? "bg-[#8A857D]"
                       : data?.trentStatus.tone === "onsite"
-                      ? "bg-[#141414]"
+                      ? "bg-[#232220]"
                       : "bg-emerald-500"
                   }`}
                 />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-medium text-zinc-400 leading-none truncate">
+                <p className="text-[11px] font-medium text-[#8A857D] leading-none truncate">
                   {todayDateHeading}
                 </p>
-                <p className="text-sm font-extrabold text-[#141414] leading-tight truncate mt-1">
-                  Good morning, Trent
+                <p className="text-sm font-extrabold text-[#232220] leading-tight truncate mt-1">
+                  {timeGreeting}
                 </p>
-                <p className="text-[11px] font-medium text-zinc-500 truncate mt-0.5">
+                <p className="text-[11px] font-medium text-[#8A857D] truncate mt-0.5">
                   {data?.trentStatus.label || "Adelaide"} · {data?.trentStatus.detail || "Available"}
                 </p>
               </div>
@@ -1541,12 +1599,12 @@ export default function AdminPwaConsole() {
             <button
               type="button"
               onClick={() => setStatusMenuOpen((v) => !v)}
-              className="w-full min-h-[36px] px-3.5 rounded-full bg-[#F5F5F3] hover:bg-[#EAEAE6] border border-zinc-200/70 text-xs font-bold text-[#141414] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              className="w-full min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-white text-xs font-bold text-[#232220] shadow-[0_2px_8px_rgba(32,29,24,0.04)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
             >
               <span>Change status</span>
               <AltArrowDownLinear
                 size={14}
-                className={`text-[#141414] transition-transform ${
+                className={`text-[#232220] transition-transform ${
                   statusMenuOpen ? "rotate-180" : ""
                 }`}
               />
@@ -1559,9 +1617,9 @@ export default function AdminPwaConsole() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute left-0 right-0 mt-2 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.12)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
+                  className="absolute left-0 right-0 mt-2 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.12)] border border-white p-1.5 z-50 space-y-1"
                 >
-                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-zinc-400">
+                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
                     Website Live Status
                   </p>
                   {TRENT_STATUS_PRESETS.map((preset) => {
@@ -1575,14 +1633,14 @@ export default function AdminPwaConsole() {
                           await handleSetTrentStatus(preset);
                         }}
                         className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                          active ? "bg-[#FFF3B8] text-[#141414]" : "hover:bg-[#F5F5F3] text-zinc-700"
+                          active ? "bg-[#E9E6E0] text-[#232220]" : "hover:bg-[#F2F0EC] text-[#6E6A63]"
                         }`}
                       >
                         <div className="min-w-0">
                           <p className="text-xs font-bold truncate">{preset.label}</p>
-                          <p className="text-[10px] opacity-70 truncate">{preset.detail}</p>
+                          <p className="text-[10px] opacity-75 truncate">{preset.detail}</p>
                         </div>
-                        {active && <CheckCircleBold size={15} className="text-[#141414] shrink-0" />}
+                        {active && <CheckCircleBold size={15} className="text-[#232220] shrink-0" />}
                       </button>
                     );
                   })}
@@ -1599,15 +1657,15 @@ export default function AdminPwaConsole() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
-                    active ? "text-white" : "text-zinc-600 hover:bg-[#F5F5F3] hover:text-[#141414]"
+                  className={`relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-colors cursor-pointer ${
+                    active ? "text-white" : "text-[#6E6A63] hover:bg-[#EFECE7] hover:text-[#232220]"
                   }`}
                 >
                   {active && (
                     <motion.span
-                      layoutId="desktop-bento-nav"
+                      layoutId="desktop-stone-nav"
                       transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                      className="absolute inset-0 rounded-xl bg-[#141414]"
+                      className="absolute inset-0 rounded-2xl bg-[#232220]"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-3">
@@ -1617,7 +1675,7 @@ export default function AdminPwaConsole() {
                   {item.badge ? (
                     <span
                       className={`relative z-10 text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                        active ? "bg-[#FFD23F] text-[#141414]" : "bg-[#F2F2F0] text-[#141414]"
+                        active ? "bg-white text-[#232220]" : "bg-[#E7E4DE] text-[#232220]"
                       }`}
                     >
                       {item.badge}
@@ -1637,7 +1695,7 @@ export default function AdminPwaConsole() {
           />
           <Link
             href="/"
-            className="w-full py-2.5 px-4 rounded-xl bg-[#F5F5F3] hover:bg-[#EAEAE6] text-xs font-semibold text-[#141414] flex items-center justify-between"
+            className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white text-xs font-semibold text-[#232220] flex items-center justify-between shadow-2xs"
           >
             <span>Website</span>
             <ArrowRightLinear size={14} />
@@ -1646,12 +1704,11 @@ export default function AdminPwaConsole() {
       </aside>
 
       {/* =====================================================================
-          MAIN VISUAL WORKSPACE — DOCKET LIGHT MODE
+          MAIN VISUAL WORKSPACE — WARM SOFT STONE MINIMALISM
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Top Header: Left = Small Avatar + Time Greeting + Short Status & Change ->, Right = Inbox Icon + Count */}
-        <header className="sticky top-0 z-30 bg-[#F7F7F5]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
-          {/* Left: Small Avatar + Morning/Afternoon/Evening Trent + Short Status + Change w/ Right Icon */}
+        {/* Clean Top Header: Left = Small Avatar + Time Greeting + Short Status & Change v, Right = Count + Inbox Icon */}
+        <header className="sticky top-0 z-30 bg-[#EFEDE9]/92 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
           <div className="relative flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -1662,23 +1719,23 @@ export default function AdminPwaConsole() {
               <img
                 src={imgScreenshotTrent}
                 alt="Trent Kelly"
-                className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs group-hover:ring-[#FFD23F] transition-all"
+                className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
               />
               <span
                 className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-white ${
                   data?.trentStatus.tone === "busy"
-                    ? "bg-[#FFD23F]"
+                    ? "bg-[#DF6D2D]"
                     : data?.trentStatus.tone === "regional"
-                    ? "bg-zinc-400"
+                    ? "bg-[#8A857D]"
                     : data?.trentStatus.tone === "onsite"
-                    ? "bg-[#141414]"
+                    ? "bg-[#232220]"
                     : "bg-emerald-500"
                 }`}
               />
             </button>
 
             <div className="min-w-0">
-              <p className="text-sm font-extrabold tracking-tight text-[#141414] leading-tight truncate">
+              <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
                 {activeTab === "home"
                   ? timeGreeting
                   : activeTab === "site"
@@ -1686,13 +1743,13 @@ export default function AdminPwaConsole() {
                   : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
               </p>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-[11px] font-semibold text-zinc-500 truncate">
+                <span className="text-[11px] font-medium text-[#8A857D] truncate">
                   {data?.trentStatus.label || "Adelaide"}
                 </span>
                 <button
                   type="button"
                   onClick={() => setStatusMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white hover:bg-[#FFF3B8] border border-zinc-200/80 text-[10px] font-bold text-[#141414] transition-colors cursor-pointer shrink-0"
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white text-[10px] font-bold text-[#232220] shadow-2xs transition-colors cursor-pointer shrink-0"
                 >
                   <span>Change</span>
                   <AltArrowDownLinear
@@ -1710,9 +1767,9 @@ export default function AdminPwaConsole() {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute left-0 top-full mt-2 w-60 bg-white rounded-2xl shadow-[0_16px_40px_rgba(0,0,0,0.14)] border border-zinc-200/80 p-1.5 z-50 space-y-1"
+                  className="absolute left-0 top-full mt-2 w-60 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.14)] border border-white p-1.5 z-50 space-y-1"
                 >
-                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-zinc-400">
+                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
                     Website Live Status
                   </p>
                   {TRENT_STATUS_PRESETS.map((preset) => {
@@ -1726,14 +1783,14 @@ export default function AdminPwaConsole() {
                           await handleSetTrentStatus(preset);
                         }}
                         className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
-                          active ? "bg-[#FFF3B8] text-[#141414]" : "hover:bg-[#F5F5F3] text-zinc-700"
+                          active ? "bg-[#E9E6E0] text-[#232220]" : "hover:bg-[#F2F0EC] text-[#6E6A63]"
                         }`}
                       >
                         <div>
                           <p className="text-xs font-bold">{preset.label}</p>
-                          <p className="text-[10px] opacity-70">{preset.detail}</p>
+                          <p className="text-[10px] opacity-75">{preset.detail}</p>
                         </div>
-                        {active && <CheckCircleBold size={15} className="text-[#141414] shrink-0" />}
+                        {active && <CheckCircleBold size={15} className="text-[#232220] shrink-0" />}
                       </button>
                     );
                   })}
@@ -1742,39 +1799,39 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          {/* Right: Notification Count + Inbox Icon */}
+          {/* Right: Notification Count + Inbox Icon inside Frosted Stone Pill */}
           <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab("inbox")}
               aria-label="Open Inbox notifications"
-              className="relative h-10 px-3.5 rounded-full bg-white hover:bg-[#F5F5F3] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.04)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+              className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
             >
               <span
                 className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
                   (data?.counters.needsReply || 0) > 0
-                    ? "bg-[#EA2027] text-white"
-                    : "bg-[#F2F2F0] text-zinc-500"
+                    ? "bg-[#E05243] text-white"
+                    : "bg-[#E7E4DE] text-[#6E6A63]"
                 }`}
               >
                 {data?.counters.needsReply || 0}
               </span>
-              <InboxUnreadBold size={18} className="text-[#141414]" />
+              <InboxUnreadBold size={18} className="text-[#232220]" />
             </button>
           </div>
         </header>
 
         <main className="flex-1 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-24 pt-1 max-w-[1120px] w-full mx-auto">
           {isLoading || !data ? (
-            <div className="py-24 text-center text-xs text-zinc-400">Loading...</div>
+            <div className="py-24 text-center text-xs text-[#8A857D]">Loading...</div>
           ) : (
             <>
               {/* =============================================================
-                  TAB 1: HOME (AI TODAY SUMMARY CARD -> CALENDAR -> TOP TASKS)
+                  TAB 1: HOME (WARM SOFT STONE — AI SUMMARY -> MONTH CALENDAR -> TODAY'S TASK)
                  ============================================================= */}
               {activeTab === "home" && bucket && (
-                <div className="space-y-4">
-                  {/* AI Today Summary Card (Between Top Header & Calendar — Docket Light Mode Style) */}
+                <div className="space-y-5">
+                  {/* 1. AI Today Summary Card (Between Top Header & Calendar — Warm Stone Style) */}
                   {(() => {
                     const summary = data.checklistSummary || {
                       total: aiSuggestedTodos.length,
@@ -1785,23 +1842,22 @@ export default function AdminPwaConsole() {
                     };
                     const clampedPct = Math.max(0, Math.min(100, summary.pct));
                     return (
-                      <div className="bg-white rounded-[24px] border border-zinc-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] p-4 sm:p-5 space-y-4">
-                        {/* Inner Soft Panel: AI Cricket Avatar + Today Summary Text */}
+                      <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
                         <button
                           type="button"
                           onClick={() => setAiModalOpen(true)}
-                          className="w-full text-left bg-[#F7F7F5] hover:bg-[#F2F2EE] rounded-[18px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
+                          className="w-full text-left bg-[#F2F0EC] hover:bg-[#ECE9E3] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
                         >
-                          <div className="size-14 sm:size-15 rounded-full bg-white ring-2 ring-[#FFD23F] shadow-xs overflow-hidden shrink-0">
+                          <div className="size-14 rounded-2xl bg-white/90 border border-white shadow-2xs overflow-hidden shrink-0 flex items-center justify-center">
                             <img
                               src={imgAiAvatar}
                               alt="Trent AI"
-                              className="size-full object-contain p-1"
+                              className="size-12 object-contain"
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-semibold text-zinc-400">Today Summary</p>
-                            <p className="text-sm sm:text-base font-extrabold text-[#141414] leading-snug">
+                            <p className="text-xs font-semibold text-[#8A857D]">Today Summary</p>
+                            <p className="text-sm sm:text-base font-extrabold text-[#232220] leading-snug">
                               {summary.remaining > 0 ? (
                                 <>
                                   {summary.remaining}{" "}
@@ -1809,14 +1865,14 @@ export default function AdminPwaConsole() {
                                   {summary.urgentRemaining > 0 ? (
                                     <>
                                       {" "}
-                                      —{" "}
-                                      <span className="text-red-600">
+                                      ·{" "}
+                                      <span className="text-[#E05243]">
                                         {summary.urgentRemaining} urgent
                                       </span>{" "}
-                                      to handle.
+                                      need attention
                                     </>
                                   ) : (
-                                    " — nothing urgent right now."
+                                    " · nothing urgent"
                                   )}
                                 </>
                               ) : (
@@ -1826,30 +1882,29 @@ export default function AdminPwaConsole() {
                           </div>
                         </button>
 
-                        {/* Striped Progress Status Bar with Obsidian Handle */}
+                        {/* Striped Progress Bar with Warm Charcoal Handle */}
                         <div className="space-y-2 px-0.5">
-                          <div className="relative h-6 rounded-xl bg-[#EFEFEB] flex items-center">
+                          <div className="relative h-5 rounded-xl bg-[#E7E4DE] flex items-center">
                             <div
                               className="h-full rounded-xl transition-all duration-500 ease-out"
                               style={{
                                 width: `${clampedPct}%`,
                                 backgroundImage:
-                                  "repeating-linear-gradient(-45deg, #FFD23F, #FFD23F 7px, #FFE88A 7px, #FFE88A 13px)",
+                                  "repeating-linear-gradient(-45deg, #232220, #232220 6px, #45433E 6px, #45433E 12px)",
                               }}
                             />
-                            {/* Vertical Pill Indicator Handle */}
                             <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-8 rounded-full bg-[#141414] ring-2 ring-white shadow-xs transition-all duration-500 ease-out"
+                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-7 rounded-full bg-[#232220] ring-2 ring-[#FBFaf8] shadow-xs transition-all duration-500 ease-out"
                               style={{
                                 left: `${Math.max(2, Math.min(98, clampedPct))}%`,
                               }}
                             />
                           </div>
-                          <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
+                          <div className="flex items-center justify-between text-xs font-semibold text-[#8A857D]">
                             <span>
                               {summary.done} of {summary.total} done
                             </span>
-                            <span className="font-mono font-bold text-[#141414]">
+                            <span className="font-mono font-bold text-[#232220]">
                               {clampedPct}%
                             </span>
                           </div>
@@ -1858,380 +1913,352 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* "Your day" Docket Timeline Bar + Interactive 7-Day Calendar Card */}
-                  <div className="bg-white rounded-[22px] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] p-4 sm:p-5 space-y-4">
+                  {/* 2. Full Month Interactive Calendar Card (Screenshot 2 Left Style in Warm Stone) */}
+                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
+                    {/* Calendar Header: "03 Dec, 26 Thursday" + < > arrows */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-zinc-500">Your day</span>
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-semibold text-[#141414]">
-                          {data.counters.activeBookings} calls · {Math.max(0, 5 - data.blackoutDates.length)} open days
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-base sm:text-lg font-extrabold text-[#232220] tracking-tight">
+                          {monthGridInfo.headerShort}
                         </span>
+                        <span className="text-sm sm:text-base font-medium text-[#8A857D] truncate">
+                          {monthGridInfo.headerWeekday}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          onClick={() => setActiveTab("schedule")}
-                          className="text-[11px] font-bold text-zinc-400 hover:text-[#141414] cursor-pointer"
+                          onClick={() => setCalMonthOffset((m) => m - 1)}
+                          aria-label="Previous month"
+                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer transition-colors"
                         >
-                          Manage
+                          <AltArrowLeftLinear size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCalMonthOffset((m) => m + 1)}
+                          aria-label="Next month"
+                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer transition-colors"
+                        >
+                          <AltArrowRightLinear size={16} />
                         </button>
                       </div>
                     </div>
 
-                    {/* Docket Horizontal Time-Block Track (8 .. 6) */}
-                    <div className="space-y-2">
-                      <div className="relative h-9 rounded-xl bg-[#F4F4F1] p-1 grid grid-cols-12 gap-1 items-center">
-                        <div className="col-span-2 h-full rounded-lg bg-[#E4E4DF]" title="Morning calls" />
-                        <div className="col-span-3 h-full rounded-lg bg-[#FFD23F]" title="Field & turf focus" />
-                        <div className="col-span-1" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#141414]" title="Priority tasks" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#E4E4DF]" title="Afternoon slots" />
-                        <div className="col-span-2" />
-                        {/* Live vertical time needle */}
-                        <div className="pointer-events-none absolute top-[-3px] bottom-[-3px] left-[36%] w-[2px] bg-[#141414] flex flex-col items-center">
-                          <span className="size-2 rounded-full bg-[#141414] -mt-1" />
-                        </div>
-                      </div>
-                      <div className="flex justify-between px-1 text-[10px] font-mono text-zinc-400">
-                        <span>8</span>
-                        <span>10</span>
-                        <span>12</span>
-                        <span>2</span>
-                        <span>4</span>
-                        <span>6</span>
-                        <span>8</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-4 pt-0.5 text-[11px] font-medium text-zinc-500">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-xs bg-[#D4D4CE]" />
-                          {data.counters.activeBookings} calls
+                    {/* 7-Column Weekday Labels */}
+                    <div className="grid grid-cols-7 text-center">
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
+                        <span
+                          key={wd}
+                          className="text-xs font-medium text-[#9A958C] py-1 select-none"
+                        >
+                          {wd}
                         </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-xs bg-[#FFD23F]" />
-                          Field focus
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2 rounded-xs bg-[#141414]" />
-                          {aiSuggestedTodos.length} tasks
-                        </span>
-                      </div>
+                      ))}
                     </div>
 
-                    {/* Interactive 7-Day Strip */}
-                    <div className="grid grid-cols-7 gap-1.5 pt-1 border-t border-zinc-100">
-                      {calendarStrip.map((d) => {
+                    {/* Full Month Days Grid with Dark Selected Circle & Indicator Dots */}
+                    <div className="grid grid-cols-7 gap-y-1.5 text-center">
+                      {monthGridInfo.cells.map((cell, idx) => {
+                        if (!cell) {
+                          return <div key={`empty_${idx}`} className="h-10" />;
+                        }
+                        const isSelected = (selectedCalDate || baseTodayIso) === cell.iso;
+                        const isTodayCell = baseTodayIso === cell.iso;
                         const hasCall = data.bookings.some(
-                          (b) => b.status === "confirmed" && b.date === d.iso
+                          (b) => b.status === "confirmed" && b.date === cell.iso
                         );
-                        const isBlackout = data.blackoutDates.includes(d.iso);
-                        const isSelected = selectedCalDate === d.iso;
+                        const isBlocked = data.blackoutDates.includes(cell.iso);
+
                         return (
                           <button
-                            key={d.iso}
+                            key={cell.iso}
                             type="button"
-                            onClick={() =>
-                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
-                            }
-                            className={`py-2 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                              isSelected
-                                ? "bg-[#141414] text-white"
-                                : d.isToday
-                                ? "bg-[#FFD23F] text-[#141414]"
-                                : "bg-[#F7F7F5] text-[#141414] hover:bg-[#EFEFEB]"
-                            }`}
+                            onClick={() => setSelectedCalDate(cell.iso)}
+                            className="h-10 flex flex-col items-center justify-center relative cursor-pointer group"
                           >
-                            <span className="text-[9px] font-semibold opacity-70">
-                              {d.dayName}
-                            </span>
-                            <span className="text-xs font-extrabold">{d.dayNum}</span>
                             <span
-                              className={`size-1.5 rounded-full ${
-                                isBlackout
-                                  ? "bg-red-500"
-                                  : hasCall
-                                  ? isSelected
-                                    ? "bg-[#FFD23F]"
-                                    : "bg-[#141414]"
-                                  : "bg-transparent"
+                              className={`size-9 rounded-full flex items-center justify-center text-sm transition-all ${
+                                isSelected
+                                  ? "bg-[#232220] text-white font-extrabold shadow-xs"
+                                  : isTodayCell
+                                  ? "bg-[#E9E6E0] text-[#232220] font-extrabold"
+                                  : "text-[#232220] font-semibold group-hover:bg-[#F2F0EC]"
                               }`}
-                            />
+                            >
+                              {cell.day}
+                            </span>
+                            {(hasCall || isBlocked) && (
+                              <span
+                                className={`absolute bottom-0 size-1 rounded-full ${
+                                  isBlocked
+                                    ? "bg-[#E05243]"
+                                    : isSelected
+                                    ? "bg-emerald-400"
+                                    : "bg-emerald-500"
+                                }`}
+                              />
+                            )}
                           </button>
                         );
                       })}
                     </div>
 
-                    {/* Booked Calls for Selected Day */}
+                    {/* Selected Day Quick Call Strip (if calls exist on selected date) */}
                     {data.bookings.filter(
                       (b) =>
-                        b.status === "confirmed" &&
-                        (!selectedCalDate || b.date === selectedCalDate)
+                        b.status !== "cancelled" &&
+                        b.date === (selectedCalDate || baseTodayIso)
                     ).length > 0 && (
-                      <div className="space-y-1.5">
+                      <div className="pt-2 border-t border-[#ECE9E3] space-y-2">
                         {data.bookings
                           .filter(
                             (b) =>
-                              b.status === "confirmed" &&
-                              (!selectedCalDate || b.date === selectedCalDate)
+                              b.status !== "cancelled" &&
+                              b.date === (selectedCalDate || baseTodayIso)
                           )
-                          .slice(0, 3)
                           .map((b) => (
                             <div
                               key={b.id}
-                              className="px-3 py-2.5 rounded-xl bg-[#F7F7F5] flex items-center justify-between gap-2"
+                              onClick={() => setActiveTab("schedule")}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
+                              }}
+                              className="px-3.5 py-2.5 rounded-2xl bg-[#F2F0EC] hover:bg-[#EAE7E1] flex items-center justify-between gap-2 cursor-pointer transition-colors"
                             >
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold text-[#141414] truncate">{b.name}</p>
-                                <p className="text-[11px] text-zinc-500 truncate">{b.organization}</p>
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span className="w-1 h-7 rounded-full bg-[#232220] shrink-0" />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-extrabold text-[#232220] truncate">
+                                    {b.name} · {b.organization}
+                                  </p>
+                                  <p className="text-[11px] text-[#8A857D]">{b.time}</p>
+                                </div>
                               </div>
-                              <div className="text-right shrink-0">
-                                <p className="text-[11px] font-mono font-bold text-[#141414]">{b.date}</p>
-                                <p className="text-[10px] font-mono text-zinc-500">{b.time}</p>
-                              </div>
+                              <span className="text-[11px] font-bold text-[#6E6A63] shrink-0">
+                                View →
+                              </span>
                             </div>
                           ))}
                       </div>
                     )}
                   </div>
 
-                  {/* Signature Docket "Top 3 that move the day" Priority Task List */}
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between px-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-md bg-[#141414] text-white text-[11px] font-extrabold">
-                          Top {Math.max(1, Math.min(3, aiSuggestedTodos.length || 3))}
-                        </span>
-                        <span className="text-xs font-medium text-zinc-500">
-                          that move the day
-                        </span>
-                      </div>
+                  {/* 3. "Today's Task" Section (Screenshot 1 Vertical-Bar Cards + Screenshot 2 Checkable Header) */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between px-1">
                       <button
                         type="button"
-                        onClick={() => setAiModalOpen(true)}
-                        className="text-xs font-bold text-zinc-500 hover:text-[#141414] cursor-pointer"
+                        onClick={() => setTasksExpanded((v) => !v)}
+                        className="inline-flex items-center gap-2 cursor-pointer"
                       >
-                        Open AI
+                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220]">
+                          Today&apos;s Task
+                        </h2>
+                        <AltArrowDownLinear
+                          size={16}
+                          className={`text-[#6E6A63] transition-transform ${
+                            tasksExpanded ? "" : "-rotate-90"
+                          }`}
+                        />
                       </button>
-                    </div>
 
-                    {(data.dailyChecklist && data.dailyChecklist.length > 0) ? (
-                      <div className="space-y-2">
-                        {data.dailyChecklist.slice(0, 5).map((item, idx) => (
-                          <div
-                            key={item.id}
-                            className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 shadow-[0_2px_8px_rgba(0,0,0,0.02)] px-4 py-3.5 flex items-center justify-between gap-3 transition-colors"
-                          >
-                            <div className="flex items-start gap-3 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleToggleChecklistItem(item.source, item.sourceId, !item.done)
-                                }
-                                aria-label={item.done ? "Mark undone" : "Mark done"}
-                                className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                  item.done
-                                    ? "bg-[#141414] text-white"
-                                    : "border-2 border-zinc-300 hover:border-[#141414]"
-                                }`}
-                              >
-                                {item.done && <CheckCircleBold size={14} />}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (item.source === "chat" || item.source === "email" || item.source === "linkedin") {
-                                    setActiveTab("inbox");
-                                    setInboxChannel(item.source);
-                                    setOpenThreadId(item.sourceId);
-                                  } else if (item.source === "booking") {
-                                    setActiveTab("schedule");
-                                  } else if (item.source === "quote") {
-                                    setActiveTab("site");
-                                    setSiteSubTab("quotes");
-                                  }
-                                }}
-                                className="min-w-0 flex-1 text-left space-y-1 cursor-pointer"
-                              >
-                                <p
-                                  className={`text-sm font-bold leading-snug ${
-                                    item.done ? "line-through text-zinc-400" : "text-[#141414]"
-                                  }`}
-                                >
-                                  {idx === 0 && !item.done ? (
-                                    <span className="bg-[#FFE266] px-1.5 py-0.5 rounded-md box-decoration-clone">
-                                      {item.title}
-                                    </span>
-                                  ) : (
-                                    item.title
-                                  )}
-                                </p>
-                                <p className="text-[11px] text-zinc-500 flex items-center gap-1.5 truncate">
-                                  <ClockCircleLinear size={12} className="shrink-0" />
-                                  <span
-                                    className={`size-1.5 rounded-full shrink-0 ${
-                                      item.done
-                                        ? "bg-emerald-500"
-                                        : item.priority === "urgent"
-                                        ? "bg-red-500"
-                                        : "bg-[#FFD23F]"
-                                    }`}
-                                  />
-                                  <span className="font-semibold text-zinc-600 capitalize">
-                                    {item.source}
-                                  </span>
-                                  <span>·</span>
-                                  <span className="truncate">{item.subtitle}</span>
-                                </p>
-                              </button>
-                            </div>
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold shrink-0 ${
-                                item.done
-                                  ? "bg-[#F2F2F0] text-zinc-400"
-                                  : item.priority === "urgent"
-                                  ? "bg-[#141414] text-white"
-                                  : "bg-[#F2F2F0] text-zinc-600"
-                              }`}
-                            >
-                              {item.done ? "Done" : item.priority === "urgent" ? "P1" : "P2"}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="bg-white rounded-[20px] border border-zinc-200/80 px-4 py-4 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <CheckCircleBold size={20} className="text-[#141414]" />
-                          <p className="text-sm font-bold text-[#141414]">
-                            All caught up — no urgent tasks right now
-                          </p>
-                        </div>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab("inbox")}
+                          className="text-xs font-semibold text-[#6E6A63] hover:text-[#232220] cursor-pointer"
+                        >
+                          See all
+                        </button>
                         <button
                           type="button"
                           onClick={() => setAiModalOpen(true)}
-                          className="text-xs font-bold text-zinc-500 hover:text-[#141414] cursor-pointer"
+                          aria-label="Ask AI or add task"
+                          className="size-8 rounded-xl bg-[#232220] hover:bg-black text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
                         >
-                          Ask AI
+                          <AddCircleBold size={16} />
                         </button>
                       </div>
+                    </div>
+
+                    {tasksExpanded && (
+                      <>
+                        {data.dailyChecklist && data.dailyChecklist.length > 0 ? (
+                          <div className="space-y-2.5">
+                            {data.dailyChecklist.slice(0, 6).map((item) => (
+                              <div
+                                key={item.id}
+                                className="bg-[#FBFaf8] hover:bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 flex items-stretch gap-3.5 transition-colors"
+                              >
+                                {/* Signature Left Vertical Accent Bar (from Screenshot 1!) */}
+                                <span
+                                  className={`w-1 rounded-full shrink-0 ${
+                                    item.done
+                                      ? "bg-[#CFCBC3]"
+                                      : item.priority === "urgent"
+                                      ? "bg-[#E05243]"
+                                      : "bg-[#232220]"
+                                  }`}
+                                />
+
+                                <div className="flex-1 min-w-0 space-y-2.5">
+                                  {/* Top Row: Title + Subtitle + Checkable Circle */}
+                                  <div className="flex items-start justify-between gap-3">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (
+                                          item.source === "chat" ||
+                                          item.source === "email" ||
+                                          item.source === "linkedin"
+                                        ) {
+                                          setActiveTab("inbox");
+                                          setInboxChannel(item.source);
+                                          setOpenThreadId(item.sourceId);
+                                        } else if (item.source === "booking") {
+                                          setActiveTab("schedule");
+                                        } else if (item.source === "quote") {
+                                          setActiveTab("site");
+                                          setSiteSubTab("quotes");
+                                        }
+                                      }}
+                                      className="min-w-0 flex-1 text-left cursor-pointer"
+                                    >
+                                      <p
+                                        className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                          item.done
+                                            ? "line-through text-[#9A958C]"
+                                            : "text-[#232220]"
+                                        }`}
+                                      >
+                                        {item.title}
+                                      </p>
+                                      <p className="text-xs font-medium text-[#8A857D] mt-0.5 line-clamp-1">
+                                        {item.done
+                                          ? "Complete"
+                                          : item.priority === "urgent"
+                                          ? "Urgent · Needs Action"
+                                          : "Upcoming"}
+                                        {" · "}
+                                        {item.subtitle}
+                                      </p>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleToggleChecklistItem(
+                                          item.source,
+                                          item.sourceId,
+                                          !item.done
+                                        )
+                                      }
+                                      aria-label={item.done ? "Mark undone" : "Mark complete"}
+                                      className={`mt-0.5 size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                        item.done
+                                          ? "bg-[#232220] text-white"
+                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                      }`}
+                                    >
+                                      {item.done && <CheckCircleBold size={15} />}
+                                    </button>
+                                  </div>
+
+                                  {/* Bottom Row: Avatar/Channel Chip + Timestamp (Screenshot 1 Bottom-Left Style) */}
+                                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                                    <div className="flex items-center -space-x-1.5">
+                                      <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-[#FBFaf8] uppercase">
+                                        {item.source.slice(0, 2)}
+                                      </span>
+                                      <img
+                                        src={imgScreenshotTrent}
+                                        alt="Trent"
+                                        className="size-6 rounded-full object-cover object-top ring-2 ring-[#FBFaf8]"
+                                      />
+                                    </div>
+                                    <span className="text-[11px] font-medium text-[#8A857D] inline-flex items-center gap-1">
+                                      <ClockCircleLinear size={12} />
+                                      <span className="capitalize">{item.source}</span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="bg-[#FBFaf8] rounded-[24px] border border-white px-5 py-5 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <CheckCircleBold size={20} className="text-[#232220]" />
+                              <p className="text-sm font-bold text-[#232220]">
+                                All caught up — no tasks remaining
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
 
-                  {/* Quick Field Actions — Clean White/Gold/Obsidian Docket Pills */}
-                  <div className="grid grid-cols-2 gap-2.5">
+                  {/* 4. Quick Field Tools Row (Warm Soft Stone Frosted Pills) */}
+                  <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => setPostJobOpen(true)}
-                      className="bg-white hover:border-zinc-300 border border-zinc-200/80 rounded-2xl p-2.5 pr-3.5 flex items-center justify-between gap-2 shadow-[0_2px_8px_rgba(0,0,0,0.02)] active:scale-[0.98] transition-all cursor-pointer"
+                      className="bg-[#FBFaf8] hover:bg-white border border-white rounded-[22px] p-3 pr-4 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(32,29,24,0.035)] active:scale-[0.98] transition-all cursor-pointer"
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="size-9 rounded-xl bg-[#FFD23F] text-[#141414] flex items-center justify-center shrink-0">
+                        <span className="size-9 rounded-xl bg-[#232220] text-white flex items-center justify-center shrink-0">
                           <CameraAddBold size={17} />
                         </span>
-                        <span className="text-xs sm:text-sm font-bold text-[#141414] truncate">
+                        <span className="text-xs sm:text-sm font-bold text-[#232220] truncate">
                           Post a Job
                         </span>
                       </span>
-                      <ArrowRightLinear size={15} className="text-zinc-400 shrink-0" />
+                      <ArrowRightLinear size={15} className="text-[#8A857D] shrink-0" />
                     </button>
 
                     <button
                       type="button"
                       onClick={() => setPitchReportOpen(true)}
-                      className="bg-white hover:border-zinc-300 border border-zinc-200/80 rounded-2xl p-2.5 pr-3.5 flex items-center justify-between gap-2 shadow-[0_2px_8px_rgba(0,0,0,0.02)] active:scale-[0.98] transition-all cursor-pointer"
+                      className="bg-[#FBFaf8] hover:bg-white border border-white rounded-[22px] p-3 pr-4 flex items-center justify-between gap-2 shadow-[0_4px_16px_rgba(32,29,24,0.035)] active:scale-[0.98] transition-all cursor-pointer"
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="size-9 rounded-xl bg-[#141414] text-white flex items-center justify-center shrink-0">
+                        <span className="size-9 rounded-xl bg-[#E7E4DE] text-[#232220] flex items-center justify-center shrink-0">
                           <DocumentTextBold size={17} />
                         </span>
-                        <span className="text-xs sm:text-sm font-bold text-[#141414] truncate">
+                        <span className="text-xs sm:text-sm font-bold text-[#232220] truncate">
                           Pitch Report
                         </span>
                       </span>
-                      <ArrowRightLinear size={15} className="text-zinc-400 shrink-0" />
+                      <ArrowRightLinear size={15} className="text-[#8A857D] shrink-0" />
                     </button>
                   </div>
 
-                  {/* Clean Docket Metric Tiles */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("inbox")}
-                      className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 p-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.02)] cursor-pointer transition-colors"
-                    >
-                      <p className="text-[11px] font-semibold text-zinc-500">Unread Messages</p>
-                      <p className="text-2xl font-extrabold text-[#141414] mt-1">
-                        {data.counters.needsReply}
-                      </p>
-                      <p className="text-[10px] text-zinc-400 mt-1">
-                        {data.counters.unreadChats} chat · {data.counters.unreadEmails} mail ·{" "}
-                        {data.counters.unreadLinkedIn} LI
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("schedule")}
-                      className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 p-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.02)] cursor-pointer transition-colors"
-                    >
-                      <p className="text-[11px] font-semibold text-zinc-500">Upcoming Calls</p>
-                      <p className="text-2xl font-extrabold text-[#141414] mt-1">
-                        {data.counters.activeBookings}
-                      </p>
-                      <p className="text-[10px] text-zinc-400 mt-1">30-min consultations</p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveTab("site");
-                        setSiteSubTab("quotes");
-                      }}
-                      className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 p-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.02)] cursor-pointer transition-colors"
-                    >
-                      <p className="text-[11px] font-semibold text-zinc-500">Equipment Quotes</p>
-                      <p className="text-2xl font-extrabold text-[#141414] mt-1">
-                        {data.counters.newQuotes}
-                      </p>
-                      <p className="text-[10px] text-zinc-400 mt-1">
-                        {data.machinery.length} models in fleet
-                      </p>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("field")}
-                      className="bg-white hover:border-zinc-300 rounded-[20px] border border-zinc-200/80 p-4 text-left shadow-[0_2px_8px_rgba(0,0,0,0.02)] cursor-pointer transition-colors"
-                    >
-                      <p className="text-[11px] font-semibold text-zinc-500">Latest Pitch Test</p>
-                      <p className="text-2xl font-extrabold text-[#141414] mt-1">
-                        {latestReport?.cleggCiv.replace(/\D/g, "") || "285"}{" "}
-                        <span className="text-xs font-medium text-zinc-400">CIV</span>
-                      </p>
-                      <p className="text-[10px] text-zinc-400 mt-1">
-                        Moisture {latestReport?.moisturePct || "24.5%"}
-                      </p>
-                    </button>
-                  </div>
-
-                  {/* Analytics Row — Docket Monochrome Bar Charts */}
+                  {/* 5. Performance & Website Visitors (Screenshot 1 "See your performance" & "Projects" Style!) */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {/* Website Visitors Card (Docket "Tasks by day" Monochrome Bar Style) */}
-                    <div className="bg-white rounded-[22px] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] p-5 flex flex-col justify-between gap-4">
+                    {/* Website Visitors Card with Dark Peak Column & Mint Badge */}
+                    <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-xs font-bold text-[#141414]">Website Visitors</p>
-                          <p className="text-[11px] text-zinc-400">
-                            {bucket.pageViews} page views
+                          <p className="text-sm font-extrabold text-[#232220]">Website Visitors</p>
+                          <p className="text-xs text-[#8A857D]">
+                            {bucket.uniqueVisitors} unique · {bucket.pageViews} views
                           </p>
                         </div>
-                        <div className="inline-flex p-0.5 rounded-full bg-[#F4F4F1]">
+                        <div className="inline-flex p-0.5 rounded-full bg-[#ECE9E3]">
                           {(["today", "week"] as const).map((r) => (
                             <button
                               key={r}
                               type="button"
                               onClick={() => setAnalyticsRange(r)}
-                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                              className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
                                 analyticsRange === r
-                                  ? "bg-[#141414] text-white"
-                                  : "text-zinc-500"
+                                  ? "bg-[#232220] text-white"
+                                  : "text-[#6E6A63]"
                               }`}
                             >
                               {r === "today" ? "24h" : "7d"}
@@ -2240,20 +2267,17 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
 
-                      <div className="flex items-baseline gap-2">
-                        <span className="text-4xl font-extrabold tracking-tight text-[#141414]">
-                          {bucket.uniqueVisitors}
-                        </span>
-                        <span className="text-xs font-semibold text-zinc-400">
-                          unique visitors
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                          Top Regions
-                        </p>
-                        <div className="grid grid-cols-5 items-end gap-2.5 h-16">
+                      {/* Inner Soft Stone Chart Box (Exact Screenshot 1 "Decision making" Chart Aesthetic!) */}
+                      <div className="bg-[#F2F0EC] rounded-[20px] p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-2xl font-extrabold tracking-tight text-[#232220]">
+                            {bucket.uniqueVisitors}
+                          </span>
+                          <span className="px-2.5 py-1 rounded-full bg-[#E1F1E8] text-[#1F7A50] text-[11px] font-extrabold">
+                            ▲ {bucket.pageViews} views
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-5 items-end gap-3 h-20 pt-1">
                           {(bucket.topLocations.length > 0
                             ? bucket.topLocations.slice(0, 5)
                             : [{ label: "SA", count: 1 }]
@@ -2264,15 +2288,21 @@ export default function AdminPwaConsole() {
                                 key={loc.label}
                                 className="flex flex-col items-center gap-1.5 h-full justify-end"
                               >
+                                <span className="text-[9px] font-bold text-[#6E6A63]">
+                                  {loc.count}
+                                </span>
                                 <div
-                                  className={`w-full rounded-lg ${
-                                    isPeak ? "bg-[#141414]" : "bg-[#E8E8E4]"
+                                  className={`w-full rounded-xl ${
+                                    isPeak ? "bg-[#232220]" : "bg-[#DFDCD5]"
                                   }`}
                                   style={{
                                     height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%`,
+                                    backgroundImage: isPeak
+                                      ? undefined
+                                      : "repeating-linear-gradient(-45deg, #DFDCD5, #DFDCD5 5px, #D4D0C8 5px, #D4D0C8 10px)",
                                   }}
                                 />
-                                <span className="text-[9px] font-mono text-zinc-500 truncate w-full text-center">
+                                <span className="text-[9px] font-mono text-[#8A857D] truncate w-full text-center">
                                   {loc.label.split("·")[1]?.trim().slice(0, 6) ||
                                     loc.label.slice(0, 6)}
                                 </span>
@@ -2283,35 +2313,37 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
 
-                    {/* Most Visited Pages — Clean Docket Progress Bars */}
-                    <div className="bg-white rounded-[22px] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] p-5 space-y-3">
+                    {/* Most Visited Pages — Clean Warm Stone Progress Lines */}
+                    <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 flex flex-col justify-between space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          <h3 className="text-xs font-bold text-[#141414]">Most Visited Pages</h3>
-                          <p className="text-[11px] text-zinc-400">
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            Most Visited Pages
+                          </h3>
+                          <p className="text-xs text-[#8A857D]">
                             {analyticsRange === "today" ? "Today (24h)" : "Past 7 days"}
                           </p>
                         </div>
-                        <span className="px-2 py-0.5 rounded-md bg-[#FFF3B8] text-[#141414] text-[10px] font-bold">
+                        <span className="px-2.5 py-1 rounded-full bg-[#ECE9E3] text-[#232220] text-[10px] font-bold">
                           Live
                         </span>
                       </div>
-                      {bucket.topPages.slice(0, 5).map((pg, idx) => (
-                        <div key={pg.label} className="space-y-1">
-                          <div className="flex justify-between text-xs gap-2">
-                            <span className="font-mono text-zinc-700 truncate">{pg.label}</span>
-                            <span className="font-mono font-bold text-[#141414]">{pg.count}</span>
+                      <div className="space-y-3">
+                        {bucket.topPages.slice(0, 5).map((pg) => (
+                          <div key={pg.label} className="space-y-1.5">
+                            <div className="flex justify-between text-xs gap-2">
+                              <span className="font-mono text-[#6E6A63] truncate">{pg.label}</span>
+                              <span className="font-mono font-bold text-[#232220]">{pg.count}</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-[#E7E4DE] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#232220]"
+                                style={{ width: `${(pg.count / maxPageCount) * 100}%` }}
+                              />
+                            </div>
                           </div>
-                          <div className="h-2 rounded-full bg-[#F4F4F1] overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                idx === 0 ? "bg-[#FFD23F]" : "bg-[#141414]"
-                              }`}
-                              style={{ width: `${(pg.count / maxPageCount) * 100}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2338,7 +2370,7 @@ export default function AdminPwaConsole() {
                           setDraftReply("");
                         }}
                         className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                          inboxChannel === ch.id ? "bg-[#121212] text-white" : "bg-white text-zinc-700"
+                          inboxChannel === ch.id ? "bg-[#232220] text-white" : "bg-white text-zinc-700"
                         }`}
                       >
                         {ch.label}
@@ -2348,7 +2380,7 @@ export default function AdminPwaConsole() {
 
                   {inboxChannel === "bot" ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="bg-white border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] rounded-[22px] p-5 space-y-3">
+                      <div className="bg-[#FBFaf8] border border-white shadow-[0_2px_10px_rgba(0,0,0,0.025)] rounded-[22px] p-5 space-y-3">
                         <h3 className="text-sm font-extrabold">Approved Answers</h3>
                         <ul className="space-y-2">
                           {data.botControls.approvedAnswers.map((ans, idx) => (
@@ -2446,8 +2478,8 @@ export default function AdminPwaConsole() {
                                   key={c.id}
                                   className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
                                     openThreadId === c.id
-                                      ? "bg-[#FFF3B8] border border-[#FFD23F]"
-                                      : "bg-white border border-zinc-200/75"
+                                      ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
+                                      : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
                                   }`}
                                 >
                                   <button
@@ -2458,7 +2490,7 @@ export default function AdminPwaConsole() {
                                     aria-label={isDone ? "Mark chat unread" : "Mark chat done"}
                                     className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                       isDone
-                                        ? "bg-[#141414] text-white"
+                                        ? "bg-[#232220] text-white"
                                         : "border-2 border-zinc-300 hover:border-[#141414]"
                                     }`}
                                   >
@@ -2474,7 +2506,7 @@ export default function AdminPwaConsole() {
                                     <div className="flex justify-between gap-2">
                                       <span
                                         className={`text-xs font-bold truncate ${
-                                          isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                          isDone ? "line-through text-zinc-400" : "text-[#232220]"
                                         }`}
                                       >
                                         {name}
@@ -2500,8 +2532,8 @@ export default function AdminPwaConsole() {
                                 key={em.id}
                                 className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
                                   openThreadId === em.id
-                                    ? "bg-[#FFF3B8] border border-[#FFD23F]"
-                                    : "bg-white border border-zinc-200/75"
+                                    ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
+                                    : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
                                 }`}
                               >
                                 <button
@@ -2512,7 +2544,7 @@ export default function AdminPwaConsole() {
                                   aria-label={isDone ? "Mark email unread" : "Mark email done"}
                                   className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                     isDone
-                                      ? "bg-[#141414] text-white"
+                                      ? "bg-[#232220] text-white"
                                       : "border-2 border-zinc-300 hover:border-[#141414]"
                                   }`}
                                 >
@@ -2533,7 +2565,7 @@ export default function AdminPwaConsole() {
                                   <div className="flex justify-between gap-2">
                                     <span
                                       className={`text-xs font-bold truncate ${
-                                        isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                        isDone ? "line-through text-zinc-400" : "text-[#232220]"
                                       }`}
                                     >
                                       {em.fromName}
@@ -2558,8 +2590,8 @@ export default function AdminPwaConsole() {
                                 key={li.id}
                                 className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
                                   openThreadId === li.id
-                                    ? "bg-[#FFF3B8] border border-[#FFD23F]"
-                                    : "bg-white border border-zinc-200/75"
+                                    ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
+                                    : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
                                 }`}
                               >
                                 <button
@@ -2570,7 +2602,7 @@ export default function AdminPwaConsole() {
                                   aria-label={isDone ? "Mark LinkedIn unread" : "Mark LinkedIn done"}
                                   className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                     isDone
-                                      ? "bg-[#141414] text-white"
+                                      ? "bg-[#232220] text-white"
                                       : "border-2 border-zinc-300 hover:border-[#141414]"
                                   }`}
                                 >
@@ -2591,7 +2623,7 @@ export default function AdminPwaConsole() {
                                   <div className="flex justify-between gap-2">
                                     <span
                                       className={`text-xs font-bold truncate ${
-                                        isDone ? "line-through text-zinc-400" : "text-[#141414]"
+                                        isDone ? "line-through text-zinc-400" : "text-[#232220]"
                                       }`}
                                     >
                                       {li.senderName}
@@ -2624,7 +2656,7 @@ export default function AdminPwaConsole() {
                               <button
                                 type="button"
                                 onClick={() => setOpenThreadId(null)}
-                                className="md:hidden size-9 rounded-full bg-[#F3F4F6] flex items-center justify-center cursor-pointer"
+                                className="md:hidden size-9 rounded-full bg-[#F2F0EC] flex items-center justify-center cursor-pointer"
                               >
                                 <AltArrowLeftLinear size={18} />
                               </button>
@@ -2644,8 +2676,8 @@ export default function AdminPwaConsole() {
                                     m.role === "user"
                                       ? "bg-white mr-8"
                                       : m.role === "trent"
-                                      ? "bg-[#121212] text-white ml-8"
-                                      : "bg-[#FFF3B8] ml-8"
+                                      ? "bg-[#232220] text-white ml-8"
+                                      : "bg-[#ECE9E3] ml-8"
                                   }`}
                                 >
                                   {m.content}
@@ -2657,7 +2689,7 @@ export default function AdminPwaConsole() {
                                   className={`p-3 rounded-2xl text-xs ${
                                     m.sender === "client"
                                       ? "bg-white mr-6"
-                                      : "bg-[#121212] text-white ml-6"
+                                      : "bg-[#232220] text-white ml-6"
                                   }`}
                                 >
                                   {m.body}
@@ -2669,7 +2701,7 @@ export default function AdminPwaConsole() {
                                   className={`p-3 rounded-2xl text-xs ${
                                     m.sender === "contact"
                                       ? "bg-white mr-6"
-                                      : "bg-[#121212] text-white ml-6"
+                                      : "bg-[#232220] text-white ml-6"
                                   }`}
                                 >
                                   {m.body}
@@ -2773,7 +2805,7 @@ export default function AdminPwaConsole() {
                     <button
                       type="button"
                       onClick={() => setPostJobOpen(true)}
-                      className="bg-white border border-zinc-200/80 hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
+                      className="bg-[#FBFaf8] border border-white hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
                     >
                       <div className="size-10 rounded-full bg-white flex items-center justify-center">
                         <CameraAddBold size={19} />
@@ -2784,7 +2816,7 @@ export default function AdminPwaConsole() {
                     <button
                       type="button"
                       onClick={() => setPitchReportOpen(true)}
-                      className="bg-white border border-zinc-200/80 hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
+                      className="bg-[#FBFaf8] border border-white hover:border-[#141414] shadow-[0_2px_8px_rgba(0,0,0,0.02)] rounded-[20px] p-4 text-left space-y-2 cursor-pointer transition-colors"
                     >
                       <div className="size-10 rounded-full bg-white flex items-center justify-center">
                         <DocumentTextBold size={19} />
@@ -2803,19 +2835,19 @@ export default function AdminPwaConsole() {
                           </span>
                         </div>
                         <div className="grid grid-cols-4 gap-2 text-center">
-                          <div className="bg-[#F3F4F6] rounded-2xl p-2">
+                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
                             <p className="text-[9px] text-zinc-500">Moisture</p>
                             <p className="text-xs font-extrabold">{rep.moisturePct}</p>
                           </div>
-                          <div className="bg-[#F3F4F6] rounded-2xl p-2">
+                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
                             <p className="text-[9px] text-zinc-500">Clegg</p>
                             <p className="text-xs font-extrabold">{rep.cleggCiv}</p>
                           </div>
-                          <div className="bg-[#F3F4F6] rounded-2xl p-2">
+                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
                             <p className="text-[9px] text-zinc-500">Cut</p>
                             <p className="text-xs font-extrabold">{rep.cutHeightMm}</p>
                           </div>
-                          <div className="bg-[#F3F4F6] rounded-2xl p-2">
+                          <div className="bg-[#F2F0EC] rounded-2xl p-2">
                             <p className="text-[9px] text-zinc-500">Roller</p>
                             <p className="text-xs font-extrabold truncate">{rep.rollingWeight}</p>
                           </div>
@@ -2827,12 +2859,88 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  TAB 4: SCHEDULE
+                  TAB 4: SCHEDULE (SCREENSHOT 1 RIGHT — WEEK STRIP + VERTICAL HOURLY TIMELINE)
                  ============================================================= */}
               {activeTab === "schedule" && (
-                <div className="space-y-4">
-                  <div className="bg-white border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] rounded-[22px] p-5 space-y-3">
-                    <h3 className="text-sm font-extrabold">Blackout Dates</h3>
+                <div className="space-y-5">
+                  {/* Month Header + 7-Day Tall Pill Strip (Exact Screenshot 1 Right!) */}
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between px-1">
+                      <h2 className="text-base sm:text-lg font-extrabold text-[#232220]">
+                        {monthGridInfo.monthYearLabel || "Schedule"}
+                      </h2>
+                      <div className="flex items-center gap-1.5">
+                        {(["all", "confirmed", "completed", "cancelled"] as const).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setBookingFilter(f)}
+                            className={`px-3 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer transition-colors ${
+                              bookingFilter === f
+                                ? "bg-[#232220] text-white"
+                                : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
+                            }`}
+                          >
+                            {f}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {calendarStrip.map((d) => {
+                        const isSelected = selectedCalDate === d.iso;
+                        const hasCall = data.bookings.some(
+                          (b) => b.status !== "cancelled" && b.date === d.iso
+                        );
+                        return (
+                          <button
+                            key={d.iso}
+                            type="button"
+                            onClick={() =>
+                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
+                            }
+                            className={`py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-white border border-white shadow-[0_6px_18px_rgba(32,29,24,0.07)] text-[#232220]"
+                                : "text-[#8A857D] hover:bg-[#F8F7F4]/70"
+                            }`}
+                          >
+                            <span className="text-[11px] font-medium">{d.dayName}</span>
+                            <span
+                              className={`text-sm ${
+                                isSelected ? "font-extrabold text-[#232220]" : "font-bold text-[#232220]/80"
+                              }`}
+                            >
+                              {d.dayNum}
+                            </span>
+                            <span
+                              className={`size-1 rounded-full ${
+                                hasCall ? "bg-[#232220]" : "bg-transparent"
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Compact Blackout Dates Quick-Block Card */}
+                  <div className="bg-[#FBFaf8] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] rounded-[24px] p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                        Block Out Dates
+                      </h3>
+                      {selectedCalDate && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCalDate("")}
+                          className="text-[11px] font-bold text-[#232220] cursor-pointer"
+                        >
+                          Show all dates
+                        </button>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-2">
                       {upcomingWeekdays.map((day) => {
                         const isBlocked = data.blackoutDates.includes(day.iso);
@@ -2841,10 +2949,10 @@ export default function AdminPwaConsole() {
                             key={day.iso}
                             type="button"
                             onClick={() => handleToggleBlackout(day.iso)}
-                            className={`min-h-[38px] px-3.5 rounded-full text-xs font-bold cursor-pointer ${
+                            className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                               isBlocked
-                                ? "bg-red-600 text-white line-through"
-                                : "bg-white text-[#121212]"
+                                ? "bg-[#E05243] text-white line-through"
+                                : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
                             }`}
                           >
                             {day.label}
@@ -2854,109 +2962,161 @@ export default function AdminPwaConsole() {
                     </div>
                   </div>
 
-                  <div className="flex gap-1.5 overflow-x-auto pb-1">
-                    {(["all", "confirmed", "completed", "cancelled"] as const).map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => setBookingFilter(f)}
-                        className={`px-4 py-2 rounded-full text-xs font-bold capitalize cursor-pointer ${
-                          bookingFilter === f ? "bg-[#121212] text-white" : "bg-white text-zinc-600"
-                        }`}
-                      >
-                        {f}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    {filteredBookings.map((b) => {
-                      const isDone = b.status === "completed";
-                      return (
-                      <div key={b.id} className="bg-white border border-zinc-200/80 rounded-[22px] p-4 space-y-3">
-                        <div className="flex justify-between items-center gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {b.status !== "cancelled" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleToggleChecklistItem("booking", b.id, !isDone)
-                                }
-                                aria-label={isDone ? "Mark call confirmed" : "Mark call completed"}
-                                className={`size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                  isDone
-                                    ? "bg-[#141414] text-white"
-                                    : "border-2 border-zinc-300 hover:border-[#141414]"
-                                }`}
-                              >
-                                {isDone && <CheckCircleBold size={13} />}
-                              </button>
-                            )}
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5F5F3] text-xs font-mono font-bold truncate">
-                              <ClockCircleLinear size={13} />
-                              {b.date} · {b.time}
-                            </span>
-                          </div>
-                          <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-[#FFF3B8] shrink-0">
-                            {b.status}
-                          </span>
-                        </div>
-                        <div>
-                          <p className={`text-sm font-extrabold ${isDone ? "line-through text-zinc-400" : "text-[#141414]"}`}>
-                            {b.name}
-                          </p>
-                          <p className="text-xs text-zinc-500">{b.organization}</p>
-                        </div>
-                        {b.status === "confirmed" && (
-                          <div className="grid grid-cols-2 gap-2">
-                            <LoadingButton
-                              onClick={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_booking",
-                                    bookingId: b.id,
-                                    status: "completed",
-                                  }),
-                                });
-                                await fetchOverview(true);
-                              }}
-                              idleLabel="Complete"
-                              successLabel="Done"
-                              variant="primary"
-                              className="!rounded-full"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmDialog({
-                                  title: "Cancel Booking?",
-                                  message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
-                                  confirmLabel: "Yes, Cancel",
-                                  onConfirm: async () => {
-                                    await fetch("/api/admin/actions", {
-                                      method: "POST",
-                                      headers: { "Content-Type": "application/json" },
-                                      body: JSON.stringify({
-                                        action: "update_booking",
-                                        bookingId: b.id,
-                                        status: "cancelled",
-                                      }),
-                                    });
-                                    await fetchOverview(true);
-                                  },
-                                })
-                              }
-                              className="min-h-[46px] px-4 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-semibold text-xs sm:text-sm cursor-pointer transition-colors"
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                  {/* Vertical Hourly Schedule Timeline (Screenshot 1 Right Layout!) */}
+                  <div className="space-y-3">
+                    {(() => {
+                      const dayFiltered = filteredBookings.filter((b) =>
+                        selectedCalDate ? b.date === selectedCalDate : true
                       );
-                    })}
+                      const listToShow = dayFiltered.length > 0 ? dayFiltered : filteredBookings;
+
+                      if (listToShow.length === 0) {
+                        return (
+                          <div className="bg-[#FBFaf8] border border-white rounded-[24px] p-8 text-center text-xs font-medium text-[#8A857D]">
+                            No consultations matching this filter.
+                          </div>
+                        );
+                      }
+
+                      return listToShow.map((b) => {
+                        const isDone = b.status === "completed";
+                        return (
+                          <div key={b.id} className="flex items-start gap-3 sm:gap-4">
+                            {/* Left Hourly Column Label */}
+                            <div className="w-14 pt-3 text-right shrink-0">
+                              <p className="text-xs font-extrabold text-[#232220] leading-tight">
+                                {b.time}
+                              </p>
+                              <p className="text-[10px] font-medium text-[#9A958C] mt-0.5">
+                                {b.date.slice(5)}
+                              </p>
+                            </div>
+
+                            {/* Right Consultation Card with Vertical Left Accent Bar */}
+                            <div className="flex-1 min-w-0 bg-[#FBFaf8] border border-white shadow-[0_6px_22px_rgba(32,29,24,0.04)] rounded-[24px] p-4 flex items-stretch gap-3.5">
+                              <span
+                                className={`w-1 rounded-full shrink-0 ${
+                                  b.status === "cancelled"
+                                    ? "bg-[#E05243]"
+                                    : isDone
+                                    ? "bg-[#CFCBC3]"
+                                    : "bg-[#232220]"
+                                }`}
+                              />
+
+                              <div className="flex-1 min-w-0 space-y-3">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p
+                                      className={`text-sm sm:text-base font-extrabold leading-snug ${
+                                        isDone ? "line-through text-[#9A958C]" : "text-[#232220]"
+                                      }`}
+                                    >
+                                      {b.name} · {b.organization}
+                                    </p>
+                                    <p className="text-xs font-medium text-[#8A857D] capitalize mt-0.5">
+                                      {b.status === "confirmed" ? "Upcoming" : b.status}
+                                    </p>
+                                  </div>
+
+                                  {b.status !== "cancelled" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleToggleChecklistItem("booking", b.id, !isDone)
+                                      }
+                                      aria-label={
+                                        isDone ? "Mark call confirmed" : "Mark call completed"
+                                      }
+                                      className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                        isDone
+                                          ? "bg-[#232220] text-white"
+                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                      }`}
+                                    >
+                                      {isDone && <CheckCircleBold size={14} />}
+                                    </button>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center -space-x-1.5">
+                                    <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-[#FBFaf8]">
+                                      {b.name.slice(0, 2).toUpperCase()}
+                                    </span>
+                                    <img
+                                      src={imgScreenshotTrent}
+                                      alt="Trent"
+                                      className="size-6 rounded-full object-cover object-top ring-2 ring-[#FBFaf8]"
+                                    />
+                                  </div>
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#8A857D]">
+                                    <ClockCircleLinear size={13} />
+                                    <span>
+                                      {b.date} · {b.time}
+                                    </span>
+                                  </span>
+                                </div>
+
+                                {(b.notes || b.venueType) && (
+                                  <div className="bg-white rounded-2xl p-3 text-xs text-[#4A4742] leading-relaxed border border-[#F0EDE8]">
+                                    {b.notes || b.venueType}
+                                  </div>
+                                )}
+
+                                {b.status === "confirmed" && (
+                                  <div className="flex items-center gap-2 pt-0.5">
+                                    <LoadingButton
+                                      onClick={async () => {
+                                        await fetch("/api/admin/actions", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({
+                                            action: "update_booking",
+                                            bookingId: b.id,
+                                            status: "completed",
+                                          }),
+                                        });
+                                        await fetchOverview(true);
+                                      }}
+                                      idleLabel="Mark Complete"
+                                      successLabel="Done"
+                                      variant="primary"
+                                      className="!rounded-full !text-xs !min-h-[38px] !px-4"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setConfirmDialog({
+                                          title: "Cancel Booking?",
+                                          message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
+                                          confirmLabel: "Yes, Cancel",
+                                          onConfirm: async () => {
+                                            await fetch("/api/admin/actions", {
+                                              method: "POST",
+                                              headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({
+                                                action: "update_booking",
+                                                bookingId: b.id,
+                                                status: "cancelled",
+                                              }),
+                                            });
+                                            await fetchOverview(true);
+                                          },
+                                        })
+                                      }
+                                      className="min-h-[38px] px-4 rounded-full bg-[#F5ECEA] hover:bg-[#EEDCD9] text-[#B83B2E] font-bold text-xs cursor-pointer transition-colors"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 </div>
               )}
@@ -2977,7 +3137,7 @@ export default function AdminPwaConsole() {
                         type="button"
                         onClick={() => setSiteSubTab(st.id)}
                         className={`px-4 py-2 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                          siteSubTab === st.id ? "bg-[#121212] text-white" : "bg-white text-zinc-700"
+                          siteSubTab === st.id ? "bg-[#232220] text-white" : "bg-white text-zinc-700"
                         }`}
                       >
                         {st.label}
@@ -3008,7 +3168,7 @@ export default function AdminPwaConsole() {
                             setMachineForm(EMPTY_MACHINE_FORM);
                             setMachineModalOpen(true);
                           }}
-                          className="min-h-[44px] px-4 rounded-full bg-[#FFD23F] text-[#121212] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[44px] px-4 rounded-full bg-[#FFD23F] text-[#232220] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <AddCircleBold size={17} />
                           <span>Add</span>
@@ -3022,7 +3182,7 @@ export default function AdminPwaConsole() {
                               <img
                                 src={item.image}
                                 alt={item.name}
-                                className="size-16 rounded-2xl object-cover shrink-0 bg-[#F3F4F6]"
+                                className="size-16 rounded-2xl object-cover shrink-0 bg-[#F2F0EC]"
                               />
                               <div className="min-w-0">
                                 <span className="text-[10px] font-mono text-zinc-500">
@@ -3050,7 +3210,7 @@ export default function AdminPwaConsole() {
                                   });
                                   setMachineModalOpen(true);
                                 }}
-                                className="min-h-[40px] flex-1 rounded-full bg-[#F3F4F6] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="min-h-[40px] flex-1 rounded-full bg-[#F2F0EC] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                               >
                                 <Pen2Linear size={14} />
                                 <span>Edit</span>
@@ -3094,7 +3254,7 @@ export default function AdminPwaConsole() {
                               setQuotePrices((prev) => ({ ...prev, [q.id]: e.target.value }))
                             }
                             placeholder="POA price..."
-                            className="w-full min-h-[42px] bg-[#F3F4F6] rounded-full px-4 text-xs outline-none"
+                            className="w-full min-h-[42px] bg-[#F2F0EC] rounded-full px-4 text-xs outline-none"
                           />
                           <div className="grid grid-cols-2 gap-2">
                             <LoadingButton
@@ -3145,7 +3305,7 @@ export default function AdminPwaConsole() {
                     <div className="space-y-4">
                       <div className="bg-white rounded-[28px] p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)] space-y-4">
                         <div>
-                          <h3 className="text-base font-extrabold text-[#121212]">
+                          <h3 className="text-base font-extrabold text-[#232220]">
                             Request a Site Edit
                           </h3>
                           <p className="text-xs text-zinc-500 mt-0.5">
@@ -3163,8 +3323,8 @@ export default function AdminPwaConsole() {
                                 onClick={() => setSiteEditSection(sec)}
                                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
                                   siteEditSection === sec
-                                    ? "bg-[#121212] text-white"
-                                    : "bg-[#F3F4F6] text-zinc-700 hover:bg-zinc-200"
+                                    ? "bg-[#232220] text-white"
+                                    : "bg-[#F2F0EC] text-zinc-700 hover:bg-zinc-200"
                                 }`}
                               >
                                 {sec}
@@ -3180,7 +3340,7 @@ export default function AdminPwaConsole() {
                             value={siteEditRequest}
                             onChange={(e) => setSiteEditRequest(e.target.value)}
                             placeholder="Describe what you'd like Method & Motion to update..."
-                            className="w-full bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-2xl p-4 pr-14 text-xs sm:text-sm outline-none resize-none"
+                            className="w-full bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#121212] rounded-2xl p-4 pr-14 text-xs sm:text-sm outline-none resize-none"
                           />
                           <button
                             type="button"
@@ -3193,7 +3353,7 @@ export default function AdminPwaConsole() {
                             className={`absolute right-3 top-3 size-10 rounded-full flex items-center justify-center cursor-pointer ${
                               isListeningVoice
                                 ? "bg-red-500 text-white"
-                                : "bg-[#FFD23F] text-[#121212]"
+                                : "bg-[#FFD23F] text-[#232220]"
                             }`}
                           >
                             <MicrophoneBold size={18} />
@@ -3224,14 +3384,14 @@ export default function AdminPwaConsole() {
                               className="bg-white rounded-[22px] p-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF3B8] text-[#1E3A1E]">
+                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#ECE9E3] text-[#1E3A1E]">
                                   {req.section} · Sent
                                 </span>
                                 <span className="text-[10px] font-mono text-zinc-400">
                                   {timeAgo(req.createdAt)}
                                 </span>
                               </div>
-                              <p className="text-xs sm:text-sm text-[#121212] leading-relaxed">
+                              <p className="text-xs sm:text-sm text-[#232220] leading-relaxed">
                                 {req.request}
                               </p>
                             </div>
@@ -3259,7 +3419,7 @@ export default function AdminPwaConsole() {
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             className="fixed bottom-[86px] inset-x-0 z-30 px-4 flex justify-center pointer-events-none"
           >
-            <div className="pointer-events-auto w-full max-w-[380px] bg-[#141414] text-white rounded-full pl-4 pr-2 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.24)] flex items-center justify-between gap-2.5">
+            <div className="pointer-events-auto w-full max-w-[380px] bg-[#232220] text-white rounded-full pl-4 pr-2 py-2 shadow-[0_12px_30px_rgba(0,0,0,0.24)] flex items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <p className="text-xs font-extrabold truncate">Install Trent Admin App</p>
                 <p className="text-[10px] text-zinc-400 truncate">Add to Home Screen for quick access</p>
@@ -3272,7 +3432,7 @@ export default function AdminPwaConsole() {
                     await installPrompt.userChoice;
                     setInstallPrompt(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#141414] text-xs font-extrabold cursor-pointer transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220] text-xs font-extrabold cursor-pointer transition-colors"
                 >
                   Install
                 </button>
@@ -3291,12 +3451,12 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING DARK PILL BOTTOM DOCK (DOCKET STYLE — CLEAN, NO AI AVATAR)
+          FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
       <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[390px] bg-[#18181B] text-white rounded-full px-1.5 py-1.5 shadow-[0_14px_38px_-6px_rgba(0,0,0,0.28)] flex items-center justify-between gap-1"
+          className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -3310,14 +3470,14 @@ export default function AdminPwaConsole() {
                 }}
                 aria-label={item.label}
                 className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  active ? "px-3.5 text-[#141414]" : "flex-1 text-zinc-400 hover:text-white"
+                  active ? "px-3.5 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
                 }`}
               >
                 {active && (
                   <motion.span
-                    layoutId="mobile-docket-nav-pill"
+                    layoutId="mobile-stone-nav-pill"
                     transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                    className="absolute inset-0 rounded-full bg-white shadow-xs"
+                    className="absolute inset-0 rounded-full bg-[#232220] shadow-xs"
                   />
                 )}
                 <span className="relative z-10 flex items-center gap-1.5">
@@ -3325,7 +3485,7 @@ export default function AdminPwaConsole() {
                   {active && <span className="text-xs font-extrabold">{item.label}</span>}
                 </span>
                 {item.badge && !active ? (
-                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#FFD23F] text-[#141414] text-[9px] font-mono font-bold flex items-center justify-center">
+                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-bold flex items-center justify-center">
                     {item.badge}
                   </span>
                 ) : null}
@@ -3346,8 +3506,7 @@ export default function AdminPwaConsole() {
       />
 
       {/* =====================================================================
-          FULL-SCREEN PERSONAL AI ASSISTANT (DOCKET LIGHT MODE — OPENS FIRST!)
-          Centered Cricket Avatar + Horizontal Swipe Cards + Neural Aussie Voice
+          FULL-SCREEN PERSONAL AI ASSISTANT (WARM SOFT STONE — OPENS FIRST!)
          ===================================================================== */}
       <AnimatePresence>
         {aiModalOpen && (
@@ -3358,7 +3517,7 @@ export default function AdminPwaConsole() {
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#F7F7F5] flex flex-col"
+            className="fixed inset-0 z-50 bg-[#EFEDE9] flex flex-col"
           >
             {/* Top Bar: Home Button on Left (Speak On/Off removed) */}
             <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
@@ -3371,7 +3530,7 @@ export default function AdminPwaConsole() {
                   setAiModalOpen(false);
                 }}
                 aria-label="Go to Home"
-                className="size-10 rounded-full bg-white hover:bg-zinc-100 border border-zinc-200/80 shadow-2xs flex items-center justify-center text-[#141414] cursor-pointer transition-colors"
+                className="size-10 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.06)] flex items-center justify-center text-[#232220] cursor-pointer transition-colors"
               >
                 <Home2Bold size={20} />
               </button>
@@ -3381,7 +3540,7 @@ export default function AdminPwaConsole() {
             <div className="flex-1 overflow-y-auto flex flex-col">
               {/* Centered Hero Title, Transparent Floating Cricket AI Avatar & Greeting */}
               <div className="flex flex-col items-center text-center px-6 pt-1 pb-3 shrink-0">
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#141414]">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#232220]">
                   TRENT AI
                 </h2>
 
@@ -3410,7 +3569,7 @@ export default function AdminPwaConsole() {
 
                 {/* Greeting directly below Avatar, between Avatar and Cards */}
                 <div className="mt-3 max-w-md space-y-1">
-                  <p className="text-base sm:text-lg font-extrabold text-[#141414] leading-snug">
+                  <p className="text-base sm:text-lg font-extrabold text-[#232220] leading-snug">
                     {isAiThinking
                       ? "Handling that for you, Trent..."
                       : aiSuggestedTodos.length > 0
@@ -3458,7 +3617,7 @@ export default function AdminPwaConsole() {
                             </span>
                           </div>
 
-                          <p className="text-base font-extrabold text-[#121212] leading-snug">
+                          <p className="text-base font-extrabold text-[#232220] leading-snug">
                             {todo.title}
                           </p>
                           <p className="text-xs text-zinc-500 line-clamp-2 leading-relaxed">
@@ -3472,14 +3631,14 @@ export default function AdminPwaConsole() {
                               type="button"
                               onClick={todo.onTap}
                               disabled={isAiThinking}
-                              className="min-h-[42px] px-2.5 rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
+                              className="min-h-[42px] px-2.5 rounded-full bg-[#232220] hover:bg-black disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
                             >
                               {todo.ctaLabel}
                             </button>
                             <button
                               type="button"
                               onClick={todo.onSecondaryTap}
-                              className="min-h-[42px] px-2.5 rounded-full bg-white hover:bg-[#F3F4F6] border border-[#121212]/25 text-[#121212] text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
+                              className="min-h-[42px] px-2.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-[#121212]/25 text-[#232220] text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
                             >
                               {todo.secondaryCtaLabel}
                             </button>
@@ -3489,7 +3648,7 @@ export default function AdminPwaConsole() {
                             type="button"
                             onClick={todo.onTap}
                             disabled={isAiThinking}
-                            className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                            className="mt-4 w-full min-h-[42px] rounded-full bg-[#232220] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
                           >
                             {todo.ctaLabel}
                           </button>
@@ -3510,7 +3669,7 @@ export default function AdminPwaConsole() {
                         type="button"
                         disabled={isAiThinking}
                         onClick={() => runPersonalAiCommand(item.prompt)}
-                        className="px-3.5 py-2 rounded-full bg-white border border-zinc-200 hover:border-[#121212] text-xs font-semibold text-[#121212] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                        className="px-3.5 py-2 rounded-full bg-white border border-zinc-200 hover:border-[#121212] text-xs font-semibold text-[#232220] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
                       >
                         {item.label}
                       </button>
@@ -3527,8 +3686,8 @@ export default function AdminPwaConsole() {
                       key={m.id}
                       className={`max-w-[88%] rounded-[22px] px-4 py-3 text-xs sm:text-sm leading-relaxed ${
                         m.role === "trent"
-                          ? "bg-[#121212] text-white ml-auto"
-                          : "bg-white text-[#121212] shadow-2xs border border-zinc-200/70 space-y-2"
+                          ? "bg-[#232220] text-white ml-auto"
+                          : "bg-white text-[#232220] shadow-2xs border border-zinc-200/70 space-y-2"
                       }`}
                     >
                       {m.actions && m.actions.length > 0 && (
@@ -3536,7 +3695,7 @@ export default function AdminPwaConsole() {
                           {m.actions.map((act, i) => (
                             <span
                               key={i}
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFF3B8] text-[#1E3A1E] text-[10px] font-extrabold"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ECE9E3] text-[#1E3A1E] text-[10px] font-extrabold"
                             >
                               <CheckCircleBold size={12} />
                               <span>{act}</span>
@@ -3548,7 +3707,7 @@ export default function AdminPwaConsole() {
                       {m.handoff && (
                         <div className="pt-1">
                           {m.handoff.handled ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FFF3B8] text-[#1E3A1E] text-[10px] font-extrabold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ECE9E3] text-[#1E3A1E] text-[10px] font-extrabold">
                               <CheckCircleBold size={12} />
                               <span>
                                 {m.handoff.handled === "ai"
@@ -3574,7 +3733,7 @@ export default function AdminPwaConsole() {
                                     `Continue replying politely and concisely to website visitor ${h.visitorName} (session ${h.sessionId}) about: "${h.lastMsg}".`
                                   );
                                 }}
-                                className="min-h-[36px] px-3.5 rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors"
+                                className="min-h-[36px] px-3.5 rounded-full bg-[#232220] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors"
                               >
                                 Let AI Reply
                               </button>
@@ -3591,7 +3750,7 @@ export default function AdminPwaConsole() {
                                   );
                                   openThreadWithDraft("chat", h.sessionId, h.visitorName, h.lastMsg);
                                 }}
-                                className="min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F3F4F6] border border-[#121212]/25 text-[#121212] text-xs font-bold cursor-pointer transition-colors"
+                                className="min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-[#121212]/25 text-[#232220] text-xs font-bold cursor-pointer transition-colors"
                               >
                                 Reply Myself
                               </button>
@@ -3613,7 +3772,7 @@ export default function AdminPwaConsole() {
                                 void speakText(m.text, true, m.id);
                               }
                             }}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#141414] cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#232220] cursor-pointer transition-colors"
                           >
                             {speakingMsgId === m.id && isAiSpeaking ? (
                               <>
@@ -3622,8 +3781,8 @@ export default function AdminPwaConsole() {
                               </>
                             ) : speakingMsgId === m.id && isGeneratingVoice ? (
                               <>
-                                <VolumeLoudBold size={13} className="animate-pulse text-[#141414]" />
-                                <span className="text-[#141414]">Loading...</span>
+                                <VolumeLoudBold size={13} className="animate-pulse text-[#232220]" />
+                                <span className="text-[#232220]">Loading...</span>
                               </>
                             ) : (
                               <>
@@ -3646,7 +3805,7 @@ export default function AdminPwaConsole() {
                                 // ignore clipboard error
                               }
                             }}
-                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#141414] cursor-pointer transition-colors"
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#232220] cursor-pointer transition-colors"
                           >
                             {copiedMsgId === m.id ? (
                               <>
@@ -3694,14 +3853,14 @@ export default function AdminPwaConsole() {
                       value={aiCommandInput}
                       onChange={(e) => setAiCommandInput(e.target.value)}
                       placeholder="Tell AI to reply, block Friday, set status..."
-                      className="flex-1 min-h-[48px] bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
+                      className="flex-1 min-h-[48px] bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
                     />
                     <button
                       type="button"
                       onClick={startSlackRecording}
                       disabled={isAiThinking}
                       aria-label="Record voice message"
-                      className="size-12 rounded-full bg-[#FFD23F] hover:bg-[#f9db63] disabled:opacity-40 text-[#121212] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                      className="size-12 rounded-full bg-[#FFD23F] hover:bg-[#f9db63] disabled:opacity-40 text-[#232220] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                     >
                       <MicrophoneBold size={20} />
                     </button>
@@ -3709,7 +3868,7 @@ export default function AdminPwaConsole() {
                       type="submit"
                       disabled={!aiCommandInput.trim() || isAiThinking}
                       aria-label="Send"
-                      className="size-12 rounded-full bg-[#121212] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                      className="size-12 rounded-full bg-[#232220] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
                     >
                       <PlainBold size={19} />
                     </button>
@@ -3759,7 +3918,7 @@ export default function AdminPwaConsole() {
                 )}
 
                 {recordPhase === "review" && (
-                  <div className="min-h-[52px] rounded-full bg-[#F3F4F6] border border-zinc-200 px-2.5 py-1.5 flex items-center gap-2.5">
+                  <div className="min-h-[52px] rounded-full bg-[#F2F0EC] border border-zinc-200 px-2.5 py-1.5 flex items-center gap-2.5">
                     {/* Cancel / discard recorded clip */}
                     <button
                       type="button"
@@ -3778,11 +3937,11 @@ export default function AdminPwaConsole() {
                       disabled={isTranscribingVoice}
                       className="flex-1 min-w-0 h-10 px-3 rounded-full bg-white border border-zinc-200/70 flex items-center gap-2.5 text-left cursor-pointer disabled:opacity-50"
                     >
-                      <span className="size-7 rounded-full bg-[#121212] text-white flex items-center justify-center shrink-0">
+                      <span className="size-7 rounded-full bg-[#232220] text-white flex items-center justify-center shrink-0">
                         {isPreviewPlaying ? <PauseBold size={13} /> : <PlayBold size={13} />}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#121212] truncate">
+                        <p className="text-xs font-bold text-[#232220] truncate">
                           {isTranscribingVoice
                             ? "Transcribing voice..."
                             : isPreviewPlaying
@@ -3801,7 +3960,7 @@ export default function AdminPwaConsole() {
                       onClick={sendSlackRecording}
                       disabled={isTranscribingVoice || isAiThinking}
                       aria-label="Send voice note"
-                      className="h-10 px-4 rounded-full bg-[#121212] hover:bg-black disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                      className="h-10 px-4 rounded-full bg-[#232220] hover:bg-black disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                     >
                       <PlainBold size={15} />
                       <span>{isTranscribingVoice ? "Sending..." : "Send"}</span>
@@ -3826,7 +3985,7 @@ export default function AdminPwaConsole() {
                 type="button"
                 onClick={() => setJobForm({ ...jobForm, photo: p.url })}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer ${
-                  jobForm.photo === p.url ? "bg-[#121212] text-white" : "bg-[#F3F4F6] text-zinc-700"
+                  jobForm.photo === p.url ? "bg-[#232220] text-white" : "bg-[#F2F0EC] text-zinc-700"
                 }`}
               >
                 {p.label}
@@ -3838,7 +3997,7 @@ export default function AdminPwaConsole() {
             value={jobForm.venue}
             onChange={(e) => setJobForm({ ...jobForm, venue: e.target.value })}
             placeholder="Venue Name *"
-            className="w-full min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+            className="w-full min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
           />
           <div className="relative">
             <textarea
@@ -3846,7 +4005,7 @@ export default function AdminPwaConsole() {
               value={jobForm.voiceNotes}
               onChange={(e) => setJobForm({ ...jobForm, voiceNotes: e.target.value })}
               placeholder="Field notes..."
-              className="w-full bg-[#F3F4F6] rounded-2xl p-3.5 pr-12 text-xs outline-none resize-none"
+              className="w-full bg-[#F2F0EC] rounded-2xl p-3.5 pr-12 text-xs outline-none resize-none"
             />
             <button
               type="button"
@@ -3888,7 +4047,7 @@ export default function AdminPwaConsole() {
               />
             </div>
           )}
-          <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#FFF3B8]/70 cursor-pointer">
+          <label className="flex items-center gap-3 p-3.5 rounded-2xl bg-[#ECE9E3]/70 cursor-pointer">
             <input
               type="checkbox"
               checked={jobForm.venuePermissionConfirmed}
@@ -3935,7 +4094,7 @@ export default function AdminPwaConsole() {
               className="w-full max-w-sm bg-white rounded-[28px] p-6 shadow-2xl border border-zinc-200/80 space-y-4"
             >
               <div className="space-y-1.5">
-                <h3 className="text-base font-extrabold text-[#121212]">
+                <h3 className="text-base font-extrabold text-[#232220]">
                   {confirmDialog.title}
                 </h3>
                 <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed">
@@ -3946,7 +4105,7 @@ export default function AdminPwaConsole() {
                 <button
                   type="button"
                   onClick={() => setConfirmDialog(null)}
-                  className="min-h-[46px] rounded-full bg-[#F3F4F6] hover:bg-zinc-200 text-xs sm:text-sm font-bold text-[#121212] cursor-pointer transition-colors"
+                  className="min-h-[46px] rounded-full bg-[#F2F0EC] hover:bg-zinc-200 text-xs sm:text-sm font-bold text-[#232220] cursor-pointer transition-colors"
                 >
                   Back
                 </button>
@@ -3974,7 +4133,7 @@ export default function AdminPwaConsole() {
             value={reportForm.venue}
             onChange={(e) => setReportForm({ ...reportForm, venue: e.target.value })}
             placeholder="Venue / Square *"
-            className="w-full min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+            className="w-full min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
           />
           <div className="grid grid-cols-2 gap-2.5">
             <input
@@ -3982,28 +4141,28 @@ export default function AdminPwaConsole() {
               value={reportForm.moisturePct}
               onChange={(e) => setReportForm({ ...reportForm, moisturePct: e.target.value })}
               placeholder="Moisture %"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
             <input
               type="text"
               value={reportForm.cleggCiv}
               onChange={(e) => setReportForm({ ...reportForm, cleggCiv: e.target.value })}
               placeholder="Clegg CIV"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
             <input
               type="text"
               value={reportForm.cutHeightMm}
               onChange={(e) => setReportForm({ ...reportForm, cutHeightMm: e.target.value })}
               placeholder="Cut Height"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
             <input
               type="text"
               value={reportForm.rollingWeight}
               onChange={(e) => setReportForm({ ...reportForm, rollingWeight: e.target.value })}
               placeholder="Roller Weight"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
           </div>
           <textarea
@@ -4011,7 +4170,7 @@ export default function AdminPwaConsole() {
             value={reportForm.notes}
             onChange={(e) => setReportForm({ ...reportForm, notes: e.target.value })}
             placeholder="Notes..."
-            className="w-full bg-[#F3F4F6] rounded-2xl p-3.5 text-xs outline-none resize-none"
+            className="w-full bg-[#F2F0EC] rounded-2xl p-3.5 text-xs outline-none resize-none"
           />
           <LoadingButton
             onClick={handleSavePitchReport}
@@ -4036,7 +4195,7 @@ export default function AdminPwaConsole() {
             value={machineForm.name}
             onChange={(e) => setMachineForm({ ...machineForm, name: e.target.value })}
             placeholder="Machine Name *"
-            className="w-full min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+            className="w-full min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
           />
           <div className="grid grid-cols-2 gap-2.5">
             <input
@@ -4044,14 +4203,14 @@ export default function AdminPwaConsole() {
               value={machineForm.modelCode}
               onChange={(e) => setMachineForm({ ...machineForm, modelCode: e.target.value })}
               placeholder="Model Code *"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
             <input
               type="text"
               value={machineForm.badge}
               onChange={(e) => setMachineForm({ ...machineForm, badge: e.target.value })}
               placeholder="Badge"
-              className="min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+              className="min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
             />
           </div>
           <select
@@ -4062,7 +4221,7 @@ export default function AdminPwaConsole() {
                 category: e.target.value as MachineryItem["category"],
               })
             }
-            className="w-full min-h-[44px] bg-[#F3F4F6] rounded-2xl px-4 text-xs outline-none"
+            className="w-full min-h-[44px] bg-[#F2F0EC] rounded-2xl px-4 text-xs outline-none"
           >
             {MACHINERY_CATEGORY_OPTIONS.map((c) => (
               <option key={c} value={c}>
@@ -4077,7 +4236,7 @@ export default function AdminPwaConsole() {
                 type="button"
                 onClick={() => setMachineForm({ ...machineForm, image: p.url })}
                 className={`px-3 py-1 rounded-full text-[10px] font-bold shrink-0 cursor-pointer ${
-                  machineForm.image === p.url ? "bg-[#121212] text-white" : "bg-[#F3F4F6] text-zinc-700"
+                  machineForm.image === p.url ? "bg-[#232220] text-white" : "bg-[#F2F0EC] text-zinc-700"
                 }`}
               >
                 {p.label}
@@ -4089,7 +4248,7 @@ export default function AdminPwaConsole() {
             value={machineForm.shortDescription}
             onChange={(e) => setMachineForm({ ...machineForm, shortDescription: e.target.value })}
             placeholder="Short description *"
-            className="w-full bg-[#F3F4F6] rounded-2xl p-3.5 text-xs outline-none resize-none"
+            className="w-full bg-[#F2F0EC] rounded-2xl p-3.5 text-xs outline-none resize-none"
           />
           <LoadingButton
             onClick={handleSaveMachine}
