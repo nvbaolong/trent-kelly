@@ -39,8 +39,7 @@ async function synthesizeWithGemini(
 ): Promise<{ audio: Buffer; mimeType: string } | null> {
   const url = `${GEMINI_API_BASE}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const prompt = `Speak the following text naturally in a warm, relaxed, realistic Australian English accent, like a real Aussie personal assistant talking to a mate. Do not add extra words or sound effects:\n\n${text}`;
-
+  // Pass ONLY the clean spoken text (Gemini TTS reads user text verbatim) and set en-AU in speechConfig
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -48,12 +47,13 @@ async function synthesizeWithGemini(
       contents: [
         {
           role: "user",
-          parts: [{ text: prompt }],
+          parts: [{ text }],
         },
       ],
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: {
+          languageCode: "en-AU",
           voiceConfig: {
             prebuiltVoiceConfig: {
               voiceName,
