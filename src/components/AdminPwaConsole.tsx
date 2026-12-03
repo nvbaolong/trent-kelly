@@ -39,7 +39,8 @@ import {
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
-const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=3";
+const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=4";
+const imgAiAvatarLookingDown = "/images/trent-ai-avatar-down.jpg?v=4";
 
 const MACHINERY_CATEGORY_OPTIONS: MachineryItem["category"][] = [
   "Wicket Cylinder Mowers",
@@ -892,11 +893,12 @@ export default function AdminPwaConsole() {
 
   const allPitchReports = [...offlineReports, ...(data?.pitchReports || [])];
   const latestReport = allPitchReports[0];
+  const nextUnreadChat = data?.conversations.find((c) => c.unreadByTrent > 0);
   const nextUnreadEmail = data?.emails.find((e) => e.status === "unread") || data?.emails[0];
   const nextBooking = data?.bookings.find((b) => b.status === "confirmed");
   const nextQuote = data?.quotes.find((q) => q.status === "new");
 
-  // Live smart to-do carousel cards with matching label + border stroke + agentic AI prompt
+  // Live smart to-do carousel cards: white fill + thin 1px matching stroke + agentic AI prompt
   const aiSuggestedTodos: Array<{
     id: string;
     tag: string;
@@ -909,6 +911,25 @@ export default function AdminPwaConsole() {
     onTap: () => void;
   }> = [];
 
+  if (nextUnreadChat) {
+    const lastVisitorMsg =
+      [...nextUnreadChat.messages].reverse().find((m) => m.role === "user")?.content ||
+      "New website enquiry";
+    aiSuggestedTodos.push({
+      id: "todo_chat",
+      tag: "Live Chat",
+      priority: "urgent",
+      title: `Reply to ${nextUnreadChat.visitorName || "Website Visitor"}`,
+      subtitle: lastVisitorMsg,
+      cardStyle: "bg-white border border-red-400",
+      ctaLabel: "Let AI Reply",
+      aiPrompt: `Reply politely and concisely to website visitor ${nextUnreadChat.visitorName || "Visitor"} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`,
+      onTap: () =>
+        runPersonalAiCommand(
+          `Reply politely and concisely to website visitor ${nextUnreadChat.visitorName || "Visitor"} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`
+        ),
+    });
+  }
   if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
     aiSuggestedTodos.push({
       id: "todo_email",
@@ -916,7 +937,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Reply to ${nextUnreadEmail.fromName}`,
       subtitle: nextUnreadEmail.organization,
-      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      cardStyle: "bg-white border border-red-400",
       ctaLabel: "Let AI Reply",
       aiPrompt: `Draft and send a friendly, concise email reply to ${nextUnreadEmail.fromName} (thread ${nextUnreadEmail.id}) about "${nextUnreadEmail.subject}" offering a 30-min call this week.`,
       onTap: () =>
@@ -933,7 +954,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Reply to ${li.senderName}`,
       subtitle: li.company,
-      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      cardStyle: "bg-white border border-red-400",
       ctaLabel: "Draft Reply",
       aiPrompt: `Draft a short LinkedIn reply I can copy for ${li.senderName} from ${li.company}.`,
       onTap: () =>
@@ -949,7 +970,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Call with ${nextBooking.name}`,
       subtitle: `${nextBooking.date} · ${nextBooking.time}`,
-      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      cardStyle: "bg-white border border-red-400",
       ctaLabel: "Brief Me",
       aiPrompt: `Give me a quick 2-sentence prep brief for my upcoming call with ${nextBooking.name} from ${nextBooking.organization}.`,
       onTap: () =>
@@ -965,7 +986,7 @@ export default function AdminPwaConsole() {
       priority: "later",
       title: `POA Quote: ${nextQuote.organization}`,
       subtitle: nextQuote.items.join(", "),
-      cardStyle: "bg-gradient-to-b from-white to-sky-50/80 border-2 border-sky-400",
+      cardStyle: "bg-white border border-sky-400",
       ctaLabel: "Review Quote",
       aiPrompt: `Summarize the equipment quote request from ${nextQuote.name} at ${nextQuote.organization}.`,
       onTap: () =>
@@ -974,17 +995,21 @@ export default function AdminPwaConsole() {
         ),
     });
   }
-  aiSuggestedTodos.push({
-    id: "todo_status",
-    tag: "Status",
-    priority: "later",
-    title: "Switch status to On-Site",
-    subtitle: "Updates homepage banner",
-    cardStyle: "bg-gradient-to-b from-white to-emerald-50/80 border-2 border-emerald-500",
-    ctaLabel: "Set On-Site",
-    aiPrompt: "Set my live website status to On-Site (Replies evening).",
-    onTap: () => runPersonalAiCommand("Set my live website status to On-Site (Replies evening)."),
-  });
+
+  const aiIdleQuickSuggestions = [
+    {
+      label: "Switch status to On-Site",
+      prompt: "Set my live website status to On-Site (Replies evening).",
+    },
+    {
+      label: "Check this week's schedule",
+      prompt: "Give me a quick summary of my schedule and blocked dates this week.",
+    },
+    {
+      label: "Request a site update",
+      prompt: "Send a website update request to Method & Motion for the homepage banner.",
+    },
+  ];
 
   const urgentCount = aiSuggestedTodos.filter((t) => t.priority === "urgent").length;
   const laterCount = aiSuggestedTodos.filter((t) => t.priority === "later").length;
@@ -2614,20 +2639,13 @@ export default function AdminPwaConsole() {
 
             {/* Scrollable Center Body */}
             <div className="flex-1 overflow-y-auto flex flex-col">
-              {/* JAMIE-Style Centered Hero Title & Large AI Avatar */}
-              <div className="flex flex-col items-center text-center px-6 pt-2 pb-4 shrink-0">
+              {/* JAMIE-Style Centered Hero Title, Looking-Down Cricket AI Avatar & Greeting */}
+              <div className="flex flex-col items-center text-center px-6 pt-1 pb-3 shrink-0">
                 <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#121212]">
                   TRENT AI
                 </h2>
-                <p className="text-xs sm:text-sm font-medium text-zinc-500 mt-0.5">
-                  {isAiThinking
-                    ? "Working on it..."
-                    : isAiSpeaking
-                    ? "Speaking to you..."
-                    : `${urgentCount} urgent · ${laterCount} can wait`}
-                </p>
 
-                {/* Big Centered Avatar with Soft Sage Organic Halo (pulses when speaking!) */}
+                {/* Big Centered Cricket Player Avatar (Eyes Looking Down Toward Cards) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -2636,20 +2654,25 @@ export default function AdminPwaConsole() {
                     } else if (aiMessages.length > 0) {
                       const lastAi = [...aiMessages].reverse().find((m) => m.role === "ai");
                       if (lastAi) speakText(lastAi.text, true);
+                    } else if (aiSuggestedTodos.length > 0) {
+                      speakText(
+                        `Hi Trent, you have ${aiSuggestedTodos.length} ${aiSuggestedTodos.length === 1 ? "task" : "tasks"} today, including ${urgentCount} urgent. Tap any card below or tell me what to handle.`,
+                        true
+                      );
                     } else {
                       speakText(
-                        `Hi Trent! You have ${aiSuggestedTodos.length} tasks today, including ${urgentCount} urgent items. Tap any card or tell me what to handle.`,
+                        `Hi Trent, you have no urgent tasks today. Tell me if you want to update your status or check your schedule.`,
                         true
                       );
                     }
                   }}
                   aria-label="Tap to hear AI voice"
-                  className="relative mt-4 cursor-pointer group"
+                  className="relative mt-3 cursor-pointer group"
                 >
                   <motion.div
                     animate={
                       isAiSpeaking
-                        ? { scale: [1, 1.12, 1], opacity: [0.85, 1, 0.85] }
+                        ? { scale: [1, 1.1, 1], opacity: [0.88, 1, 0.88] }
                         : { scale: 1, opacity: 1 }
                     }
                     transition={
@@ -2658,58 +2681,103 @@ export default function AdminPwaConsole() {
                     className="size-32 sm:size-36 rounded-[44%_56%_52%_48%/48%_44%_56%_52%] bg-[#D7EBC8] flex items-center justify-center p-2.5 shadow-[0_14px_34px_-10px_rgba(34,197,94,0.35)]"
                   >
                     <img
-                      src={imgAiAvatar}
-                      alt="Trent AI"
-                      className="size-full rounded-full object-cover ring-4 ring-white shadow-md group-hover:scale-105 transition-transform"
+                      src={imgAiAvatarLookingDown}
+                      alt="Trent AI Cricket Assistant"
+                      className="size-full rounded-full object-cover bg-white ring-4 ring-white shadow-md group-hover:scale-105 transition-transform"
                     />
                   </motion.div>
                 </button>
-              </div>
 
-              {/* HORIZONTAL SWIPEABLE TASK CAROUSEL (matching Jamie peeking cards!) */}
-              <div className="w-full max-w-4xl mx-auto pb-3">
-                <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory px-6 sm:px-10 py-2 scrollbar-none">
-                  {aiSuggestedTodos.map((todo) => (
-                    <div
-                      key={todo.id}
-                      className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[28px] p-5 flex flex-col justify-between min-h-[190px] shadow-[0_10px_28px_-10px_rgba(0,0,0,0.08)] ${todo.cardStyle}`}
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
-                              todo.priority === "urgent"
-                                ? "bg-red-600 text-white"
-                                : todo.tag === "Quote"
-                                ? "bg-sky-600 text-white"
-                                : "bg-emerald-600 text-white"
-                            }`}
-                          >
-                            {todo.priority === "urgent" ? "Urgent" : "Can Wait"}
-                          </span>
-                          <span className="text-[10px] font-bold uppercase text-zinc-500">
-                            {todo.tag}
-                          </span>
-                        </div>
-
-                        <p className="text-base font-extrabold text-[#121212] leading-snug">
-                          {todo.title}
-                        </p>
-                        <p className="text-xs text-zinc-500 line-clamp-1">{todo.subtitle}</p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={todo.onTap}
-                        disabled={isAiThinking}
-                        className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
-                      >
-                        {todo.ctaLabel}
-                      </button>
-                    </div>
-                  ))}
+                {/* Greeting directly below Avatar, between Avatar and Cards */}
+                <div className="mt-4 max-w-md space-y-1">
+                  <p className="text-base sm:text-lg font-extrabold text-[#121212] leading-snug">
+                    {isAiThinking
+                      ? "Handling that for you, Trent..."
+                      : isAiSpeaking
+                      ? "Speaking to you..."
+                      : aiSuggestedTodos.length > 0
+                      ? `Hi Trent, you have ${aiSuggestedTodos.length} ${
+                          aiSuggestedTodos.length === 1 ? "item" : "items"
+                        } today`
+                      : "Hi Trent, you have no tasks today"}
+                  </p>
+                  {!isAiThinking && !isAiSpeaking && aiSuggestedTodos.length > 0 && (
+                    <p className="text-xs font-semibold text-zinc-500">
+                      {urgentCount > 0 && (
+                        <span className="text-red-600 font-bold">{urgentCount} urgent</span>
+                      )}
+                      {urgentCount > 0 && laterCount > 0 && " · "}
+                      {laterCount > 0 && <span>{laterCount} can wait</span>}
+                    </p>
+                  )}
                 </div>
               </div>
+
+              {/* HORIZONTAL SWIPEABLE TASK CAROUSEL (White Fill + Thin Colored Stroke) OR Compact Empty Suggestions */}
+              {aiSuggestedTodos.length > 0 ? (
+                <div className="w-full max-w-4xl mx-auto pb-3">
+                  <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory px-6 sm:px-10 py-2 scrollbar-none">
+                    {aiSuggestedTodos.map((todo) => (
+                      <div
+                        key={todo.id}
+                        className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[26px] p-5 flex flex-col justify-between min-h-[186px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.08)] ${todo.cardStyle}`}
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
+                                todo.priority === "urgent"
+                                  ? "bg-red-600 text-white"
+                                  : todo.tag === "Quote"
+                                  ? "bg-sky-600 text-white"
+                                  : "bg-emerald-600 text-white"
+                              }`}
+                            >
+                              {todo.priority === "urgent" ? "Urgent" : "Can Wait"}
+                            </span>
+                            <span className="text-[10px] font-bold uppercase text-zinc-500">
+                              {todo.tag}
+                            </span>
+                          </div>
+
+                          <p className="text-base font-extrabold text-[#121212] leading-snug">
+                            {todo.title}
+                          </p>
+                          <p className="text-xs text-zinc-500 line-clamp-1">{todo.subtitle}</p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={todo.onTap}
+                          disabled={isAiThinking}
+                          className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                        >
+                          {todo.ctaLabel}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full max-w-md mx-auto px-6 pb-4 text-center space-y-2">
+                  <p className="text-[11px] font-semibold text-zinc-400">
+                    Nothing urgent right now — a few quick things we can do:
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {aiIdleQuickSuggestions.map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        disabled={isAiThinking}
+                        onClick={() => runPersonalAiCommand(item.prompt)}
+                        className="px-3.5 py-2 rounded-full bg-white border border-zinc-200 hover:border-[#121212] text-xs font-semibold text-[#121212] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Agentic Chat Conversation & Voice Replay Bubbles */}
               {aiMessages.length > 0 && (
