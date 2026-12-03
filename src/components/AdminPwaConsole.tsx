@@ -27,6 +27,8 @@ import {
   DocumentTextBold,
   ArrowRightLinear,
   CloseCircleLinear,
+  VolumeLoudBold,
+  VolumeCrossLinear,
 } from "solar-icon-set";
 import { MachineryItem } from "@/data/machinery";
 import {
@@ -325,13 +327,15 @@ export default function AdminPwaConsole() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  // Full-Screen Floating AI Assistant state
-  const [aiModalOpen, setAiModalOpen] = useState(false);
+  // Full-Screen Floating AI Assistant state (opens FIRST on entering /admin!)
+  const [aiModalOpen, setAiModalOpen] = useState(true);
   const [aiBubbleDismissed, setAiBubbleDismissed] = useState(false);
   const [aiCommandInput, setAiCommandInput] = useState("");
   const [isAiThinking, setIsAiThinking] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [aiMessages, setAiMessages] = useState<
-    Array<{ id: string; role: "trent" | "ai"; text: string }>
+    Array<{ id: string; role: "trent" | "ai"; text: string; actions?: string[] }>
   >([]);
 
   // Inbox state
@@ -547,9 +551,50 @@ export default function AdminPwaConsole() {
     recognition.start();
   };
 
+  const speakText = useCallback(
+    (text: string, force = false) => {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      if (!voiceEnabled && !force) return;
+      try {
+        window.speechSynthesis.cancel();
+        const clean = text.replace(/[*_`#]/g, "").trim();
+        if (!clean) return;
+        const utter = new SpeechSynthesisUtterance(clean);
+        const voices = window.speechSynthesis.getVoices();
+        const preferred =
+          voices.find((v) => v.lang === "en-AU") ||
+          voices.find((v) => v.lang.startsWith("en-GB")) ||
+          voices.find((v) => v.lang.startsWith("en"));
+        if (preferred) utter.voice = preferred;
+        utter.lang = preferred?.lang || "en-AU";
+        utter.rate = 1.02;
+        utter.onstart = () => setIsAiSpeaking(true);
+        utter.onend = () => setIsAiSpeaking(false);
+        utter.onerror = () => setIsAiSpeaking(false);
+        window.speechSynthesis.speak(utter);
+      } catch {
+        setIsAiSpeaking(false);
+      }
+    },
+    [voiceEnabled]
+  );
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsAiSpeaking(false);
+  }, []);
+
+  useEffect(() => {
+    if (!aiModalOpen) stopSpeaking();
+  }, [aiModalOpen, stopSpeaking]);
+
   const runPersonalAiCommand = async (overrideText?: string) => {
     const cmd = (overrideText ?? aiCommandInput).trim();
     if (!cmd || isAiThinking) return;
+    stopSpeaking();
+    const historySnapshot = aiMessages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setAiMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "trent", text: cmd }]);
     if (!overrideText) setAiCommandInput("");
     setIsAiThinking(true);
@@ -557,22 +602,27 @@ export default function AdminPwaConsole() {
       const res = await fetch("/api/admin/ai-assist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "assistant_command", command: cmd }),
+        body: JSON.stringify({
+          mode: "assistant_command",
+          command: cmd,
+          history: historySnapshot,
+        }),
       });
       const json = await res.json();
+      const replyText = json?.reply || "All sorted for you, Trent.";
+      const actions: string[] = Array.isArray(json?.actionsExecuted) ? json.actionsExecuted : [];
       setAiMessages((prev) => [
         ...prev,
-        {
-          id: `a_${Date.now()}`,
-          role: "ai",
-          text: json?.reply || "All synced. Tap any task above to handle it.",
-        },
+        { id: `a_${Date.now()}`, role: "ai", text: replyText, actions },
       ]);
+      speakText(replyText);
+      if (actions.length > 0) {
+        fetchOverview(true);
+      }
     } catch {
-      setAiMessages((prev) => [
-        ...prev,
-        { id: `e_${Date.now()}`, role: "ai", text: "Offline right now — changes will sync automatically." },
-      ]);
+      const fallback = "Signal is patchy right now — I'll sync as soon as you're back online.";
+      setAiMessages((prev) => [...prev, { id: `e_${Date.now()}`, role: "ai", text: fallback }]);
+      speakText(fallback);
     } finally {
       setIsAiThinking(false);
     }
@@ -846,13 +896,16 @@ export default function AdminPwaConsole() {
   const nextBooking = data?.bookings.find((b) => b.status === "confirmed");
   const nextQuote = data?.quotes.find((q) => q.status === "new");
 
-  // Live smart to-do items with priority (Urgent vs Can Wait)
+  // Live smart to-do carousel cards with matching label + border stroke + agentic AI prompt
   const aiSuggestedTodos: Array<{
     id: string;
     tag: string;
     priority: "urgent" | "later";
     title: string;
-    color: string;
+    subtitle: string;
+    cardStyle: string;
+    ctaLabel: string;
+    aiPrompt: string;
     onTap: () => void;
   }> = [];
 
@@ -862,13 +915,13 @@ export default function AdminPwaConsole() {
       tag: "Email",
       priority: "urgent",
       title: `Reply to ${nextUnreadEmail.fromName}`,
-      color: "bg-[#FCE588]",
+      subtitle: nextUnreadEmail.organization,
+      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      ctaLabel: "Let AI Reply",
+      aiPrompt: `Draft and send a friendly, concise email reply to ${nextUnreadEmail.fromName} (thread ${nextUnreadEmail.id}) about "${nextUnreadEmail.subject}" offering a 30-min call this week.`,
       onTap: () =>
-        openThreadWithDraft(
-          "email",
-          nextUnreadEmail.id,
-          nextUnreadEmail.fromName,
-          nextUnreadEmail.messages[0]?.body || nextUnreadEmail.subject
+        runPersonalAiCommand(
+          `Draft and send a friendly, concise email reply to ${nextUnreadEmail.fromName} (thread ${nextUnreadEmail.id}) about "${nextUnreadEmail.subject}" offering a 30-min call this week.`
         ),
     });
   }
@@ -878,22 +931,31 @@ export default function AdminPwaConsole() {
       id: "todo_li",
       tag: "LinkedIn",
       priority: "urgent",
-      title: `Copy & reply to ${li.senderName}`,
-      color: "bg-[#C6E7F5]",
-      onTap: () => openThreadWithDraft("linkedin", li.id, li.senderName, li.messages[0]?.body || ""),
+      title: `Reply to ${li.senderName}`,
+      subtitle: li.company,
+      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      ctaLabel: "Draft Reply",
+      aiPrompt: `Draft a short LinkedIn reply I can copy for ${li.senderName} from ${li.company}.`,
+      onTap: () =>
+        runPersonalAiCommand(
+          `Draft a short LinkedIn reply I can copy for ${li.senderName} from ${li.company}.`
+        ),
     });
   }
   if (nextBooking) {
     aiSuggestedTodos.push({
       id: "todo_call",
-      tag: "Call",
+      tag: "Schedule",
       priority: "urgent",
-      title: `Prep call with ${nextBooking.name} (${nextBooking.date})`,
-      color: "bg-[#D7EBC8]",
-      onTap: () => {
-        setAiModalOpen(false);
-        setActiveTab("schedule");
-      },
+      title: `Call with ${nextBooking.name}`,
+      subtitle: `${nextBooking.date} · ${nextBooking.time}`,
+      cardStyle: "bg-gradient-to-b from-white to-red-50/70 border-2 border-red-500",
+      ctaLabel: "Brief Me",
+      aiPrompt: `Give me a quick 2-sentence prep brief for my upcoming call with ${nextBooking.name} from ${nextBooking.organization}.`,
+      onTap: () =>
+        runPersonalAiCommand(
+          `Give me a quick 2-sentence prep brief for my upcoming call with ${nextBooking.name} from ${nextBooking.organization}.`
+        ),
     });
   }
   if (nextQuote) {
@@ -901,25 +963,27 @@ export default function AdminPwaConsole() {
       id: "todo_quote",
       tag: "Quote",
       priority: "later",
-      title: `Send POA quote to ${nextQuote.organization}`,
-      color: "bg-[#F3F4F6]",
-      onTap: () => {
-        setAiModalOpen(false);
-        setActiveTab("site");
-        setSiteSubTab("quotes");
-      },
+      title: `POA Quote: ${nextQuote.organization}`,
+      subtitle: nextQuote.items.join(", "),
+      cardStyle: "bg-gradient-to-b from-white to-sky-50/80 border-2 border-sky-400",
+      ctaLabel: "Review Quote",
+      aiPrompt: `Summarize the equipment quote request from ${nextQuote.name} at ${nextQuote.organization}.`,
+      onTap: () =>
+        runPersonalAiCommand(
+          `Summarize the equipment quote request from ${nextQuote.name} at ${nextQuote.organization}.`
+        ),
     });
   }
   aiSuggestedTodos.push({
-    id: "todo_job",
-    tag: "Field",
+    id: "todo_status",
+    tag: "Status",
     priority: "later",
-    title: "Post today's field job",
-    color: "bg-[#F3F4F6]",
-    onTap: () => {
-      setAiModalOpen(false);
-      setPostJobOpen(true);
-    },
+    title: "Switch status to On-Site",
+    subtitle: "Updates homepage banner",
+    cardStyle: "bg-gradient-to-b from-white to-emerald-50/80 border-2 border-emerald-500",
+    ctaLabel: "Set On-Site",
+    aiPrompt: "Set my live website status to On-Site (Replies evening).",
+    onTap: () => runPersonalAiCommand("Set my live website status to On-Site (Replies evening)."),
   });
 
   const urgentCount = aiSuggestedTodos.filter((t) => t.priority === "urgent").length;
@@ -2503,104 +2567,191 @@ export default function AdminPwaConsole() {
       </div>
 
       {/* =====================================================================
-          FULL-SCREEN PERSONAL AI ASSISTANT OVERLAY (OPENS WITH TO-DO SUGGESTIONS)
+          FULL-SCREEN PERSONAL AI ASSISTANT (JAMIE STYLE — OPENS FIRST!)
+          Centered Avatar + Horizontal Swipe Cards w/ Colored Strokes + TTS Voice
          ===================================================================== */}
       <AnimatePresence>
         {aiModalOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 24 }}
+            initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
+            exit={{ opacity: 0, y: 18 }}
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
             role="dialog"
             aria-modal="true"
             className="fixed inset-0 z-50 bg-[#F7F8FA] flex flex-col"
           >
-            {/* Top Bar */}
-            <div className="px-4 sm:px-8 py-4 bg-white border-b border-zinc-200/70 flex items-center justify-between max-w-3xl w-full mx-auto lg:rounded-b-3xl">
-              <div className="flex items-center gap-3">
-                <img
-                  src={imgAiAvatar}
-                  alt="Trent AI"
-                  className="size-11 rounded-full object-cover ring-2 ring-[#FCE588]"
-                />
-                <div>
-                  <p className="text-sm font-extrabold text-[#121212]">Trent AI</p>
-                  <p className="text-[11px] text-zinc-500">
-                    {aiSuggestedTodos.length} things to do
-                  </p>
-                </div>
-              </div>
+            {/* Top Bar: Voice TTS Toggle (Left) + Close to Dashboard Button (Right) */}
+            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between max-w-3xl w-full mx-auto shrink-0">
               <button
                 type="button"
-                onClick={() => setAiModalOpen(false)}
-                aria-label="Close AI"
-                className="size-10 rounded-full bg-[#F3F4F6] flex items-center justify-center text-[#121212] cursor-pointer"
+                onClick={() => {
+                  if (voiceEnabled) stopSpeaking();
+                  setVoiceEnabled((v) => !v);
+                }}
+                className={`h-10 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs border transition-colors cursor-pointer ${
+                  voiceEnabled
+                    ? "bg-[#D7EBC8] border-emerald-300 text-[#121212]"
+                    : "bg-white border-zinc-200 text-zinc-500"
+                }`}
+              >
+                {voiceEnabled ? <VolumeLoudBold size={16} /> : <VolumeCrossLinear size={16} />}
+                <span>{voiceEnabled ? (isAiSpeaking ? "Speaking..." : "Voice On") : "Muted"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  stopSpeaking();
+                  setAiModalOpen(false);
+                }}
+                aria-label="Close AI Assistant"
+                className="size-10 rounded-full bg-white hover:bg-zinc-100 border border-zinc-200/80 shadow-2xs flex items-center justify-center text-[#121212] cursor-pointer"
               >
                 <CloseCircleLinear size={22} />
               </button>
             </div>
 
-            {/* Body: Suggested To-Do Cards + Chat Stream */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-5 max-w-3xl w-full mx-auto space-y-5">
-              {/* Immediate Actionable To-Do Suggestions */}
-              <div className="space-y-2.5">
-                <p className="text-xs font-extrabold text-zinc-500 uppercase tracking-wider px-1">
-                  Suggested Next Steps
+            {/* Scrollable Center Body */}
+            <div className="flex-1 overflow-y-auto flex flex-col">
+              {/* JAMIE-Style Centered Hero Title & Large AI Avatar */}
+              <div className="flex flex-col items-center text-center px-6 pt-2 pb-4 shrink-0">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#121212]">
+                  TRENT AI
+                </h2>
+                <p className="text-xs sm:text-sm font-medium text-zinc-500 mt-0.5">
+                  {isAiThinking
+                    ? "Working on it..."
+                    : isAiSpeaking
+                    ? "Speaking to you..."
+                    : `${urgentCount} urgent · ${laterCount} can wait`}
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+
+                {/* Big Centered Avatar with Soft Sage Organic Halo (pulses when speaking!) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isAiSpeaking) {
+                      stopSpeaking();
+                    } else if (aiMessages.length > 0) {
+                      const lastAi = [...aiMessages].reverse().find((m) => m.role === "ai");
+                      if (lastAi) speakText(lastAi.text, true);
+                    } else {
+                      speakText(
+                        `Hi Trent! You have ${aiSuggestedTodos.length} tasks today, including ${urgentCount} urgent items. Tap any card or tell me what to handle.`,
+                        true
+                      );
+                    }
+                  }}
+                  aria-label="Tap to hear AI voice"
+                  className="relative mt-4 cursor-pointer group"
+                >
+                  <motion.div
+                    animate={
+                      isAiSpeaking
+                        ? { scale: [1, 1.12, 1], opacity: [0.85, 1, 0.85] }
+                        : { scale: 1, opacity: 1 }
+                    }
+                    transition={
+                      isAiSpeaking ? { repeat: Infinity, duration: 1.2, ease: "easeInOut" } : {}
+                    }
+                    className="size-32 sm:size-36 rounded-[44%_56%_52%_48%/48%_44%_56%_52%] bg-[#D7EBC8] flex items-center justify-center p-2.5 shadow-[0_14px_34px_-10px_rgba(34,197,94,0.35)]"
+                  >
+                    <img
+                      src={imgAiAvatar}
+                      alt="Trent AI"
+                      className="size-full rounded-full object-cover ring-4 ring-white shadow-md group-hover:scale-105 transition-transform"
+                    />
+                  </motion.div>
+                </button>
+              </div>
+
+              {/* HORIZONTAL SWIPEABLE TASK CAROUSEL (matching Jamie peeking cards!) */}
+              <div className="w-full max-w-4xl mx-auto pb-3">
+                <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory px-6 sm:px-10 py-2 scrollbar-none">
                   {aiSuggestedTodos.map((todo) => (
-                    <button
+                    <div
                       key={todo.id}
-                      type="button"
-                      onClick={todo.onTap}
-                      className={`${todo.color} rounded-[22px] p-4 text-left flex items-center justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer`}
+                      className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[28px] p-5 flex flex-col justify-between min-h-[190px] shadow-[0_10px_28px_-10px_rgba(0,0,0,0.08)] ${todo.cardStyle}`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 mb-1">
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-1.5">
                           <span
-                            className={`text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
+                            className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
                               todo.priority === "urgent"
                                 ? "bg-red-600 text-white"
-                                : "bg-white/80 text-zinc-600"
+                                : todo.tag === "Quote"
+                                ? "bg-sky-600 text-white"
+                                : "bg-emerald-600 text-white"
                             }`}
                           >
                             {todo.priority === "urgent" ? "Urgent" : "Can Wait"}
                           </span>
-                          <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/70 text-[#121212]">
+                          <span className="text-[10px] font-bold uppercase text-zinc-500">
                             {todo.tag}
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm font-extrabold text-[#121212] leading-snug">
+
+                        <p className="text-base font-extrabold text-[#121212] leading-snug">
                           {todo.title}
                         </p>
+                        <p className="text-xs text-zinc-500 line-clamp-1">{todo.subtitle}</p>
                       </div>
-                      <span className="size-9 rounded-full bg-white flex items-center justify-center shrink-0">
-                        <ArrowRightLinear size={16} />
-                      </span>
-                    </button>
+
+                      <button
+                        type="button"
+                        onClick={todo.onTap}
+                        disabled={isAiThinking}
+                        className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                      >
+                        {todo.ctaLabel}
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
 
-              {/* Chat Conversation Bubbles */}
+              {/* Agentic Chat Conversation & Voice Replay Bubbles */}
               {aiMessages.length > 0 && (
-                <div className="space-y-2.5 pt-2">
+                <div className="px-4 sm:px-8 pb-5 max-w-2xl w-full mx-auto space-y-2.5">
                   {aiMessages.map((m) => (
                     <div
                       key={m.id}
-                      className={`max-w-[85%] rounded-[22px] px-4 py-3 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                      className={`max-w-[88%] rounded-[22px] px-4 py-3 text-xs sm:text-sm leading-relaxed ${
                         m.role === "trent"
                           ? "bg-[#121212] text-white ml-auto"
-                          : "bg-white text-[#121212] shadow-2xs"
+                          : "bg-white text-[#121212] shadow-2xs border border-zinc-200/70 space-y-2"
                       }`}
                     >
-                      {m.text}
+                      {m.actions && m.actions.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {m.actions.map((act, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D7EBC8] text-[#1E3A1E] text-[10px] font-extrabold"
+                            >
+                              <CheckCircleBold size={12} />
+                              <span>{act}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="whitespace-pre-wrap">{m.text}</p>
+                      {m.role === "ai" && (
+                        <button
+                          type="button"
+                          onClick={() => speakText(m.text, true)}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-[#121212] cursor-pointer"
+                        >
+                          <VolumeLoudBold size={13} />
+                          <span>Play voice</span>
+                        </button>
+                      )}
                     </div>
                   ))}
                   {isAiThinking && (
                     <div className="inline-block rounded-[22px] px-4 py-3 bg-white text-xs text-zinc-500">
-                      Thinking...
+                      Handling it...
                     </div>
                   )}
                   <div ref={aiScrollRef} />
@@ -2608,28 +2759,28 @@ export default function AdminPwaConsole() {
               )}
             </div>
 
-            {/* Bottom Input Bar */}
-            <div className="p-4 bg-white border-t border-zinc-200/70">
+            {/* Bottom Input Bar: Text + Voice Mic */}
+            <div className="p-4 bg-white border-t border-zinc-200/70 shrink-0">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   runPersonalAiCommand();
                 }}
-                className="max-w-3xl mx-auto flex items-center gap-2"
+                className="max-w-2xl mx-auto flex items-center gap-2"
               >
                 <input
                   type="text"
                   value={aiCommandInput}
                   onChange={(e) => setAiCommandInput(e.target.value)}
-                  placeholder="Ask anything or speak a task..."
+                  placeholder="Tell AI to reply, block Friday, set status..."
                   className="flex-1 min-h-[48px] bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => startVoiceDictation((t) => runPersonalAiCommand(t))}
                   aria-label="Speak"
-                  className={`size-12 rounded-full flex items-center justify-center shrink-0 cursor-pointer ${
-                    isListeningVoice ? "bg-red-500 text-white" : "bg-[#FCE588] text-[#121212]"
+                  className={`size-12 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    isListeningVoice ? "bg-red-500 text-white animate-pulse" : "bg-[#FCE588] text-[#121212]"
                   }`}
                 >
                   <MicrophoneBold size={20} />

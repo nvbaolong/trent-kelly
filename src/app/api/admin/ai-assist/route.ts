@@ -1,30 +1,155 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAnalyticsSummary, listAllConversations, readDb } from "@/lib/store";
+import {
+  appendMessage,
+  createSiteEditRequest,
+  formatDateISO,
+  getAnalyticsSummary,
+  listAllConversations,
+  readDb,
+  replyEmailThread,
+  setHumanTakeover,
+  setTrentStatus,
+  toggleBlackoutDate,
+  updateBookingStatus,
+} from "@/lib/store";
 
 const PRIMARY_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.8-flash";
 
-async function askGemini(prompt: string, maxTokens = 320): Promise<string> {
+interface GeminiPart {
+  text?: string;
+  functionCall?: {
+    name: string;
+    args?: Record<string, unknown>;
+  };
+  functionResponse?: {
+    name: string;
+    response: Record<string, unknown>;
+  };
+}
+
+interface GeminiContent {
+  role: "user" | "model";
+  parts: GeminiPart[];
+}
+
+const ASSISTANT_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: "reply_email",
+        description:
+          "Send a reply to a client email thread in Trent's inbox on Trent's behalf.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            threadId: { type: "STRING", description: "Email thread ID (e.g. em_seed_1)." },
+            body: { type: "STRING", description: "Reply text in concise Australian English." },
+          },
+          required: ["threadId", "body"],
+        },
+      },
+      {
+        name: "reply_website_chat",
+        description:
+          "Reply directly to a website visitor's live chat session as Trent Kelly.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            sessionId: { type: "STRING", description: "Chat session ID." },
+            body: { type: "STRING", description: "Reply text to send to the visitor." },
+          },
+          required: ["sessionId", "body"],
+        },
+      },
+      {
+        name: "update_booking_status",
+        description:
+          "Mark a consultation booking as completed or cancelled.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            bookingId: { type: "STRING", description: "Booking ID (e.g. bk_seed_1)." },
+            status: {
+              type: "STRING",
+              description: "New status: completed or cancelled.",
+            },
+          },
+          required: ["bookingId", "status"],
+        },
+      },
+      {
+        name: "toggle_blackout_date",
+        description:
+          "Block or unblock a weekday on Trent's consultation calendar.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            date: { type: "STRING", description: "Date in YYYY-MM-DD format." },
+          },
+          required: ["date"],
+        },
+      },
+      {
+        name: "set_trent_status",
+        description:
+          "Update Trent's live website status banner (adelaide, onsite, regional, or matchprep).",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            id: { type: "STRING", description: "adelaide | onsite | regional | matchprep" },
+            label: { type: "STRING", description: "Short status label e.g. On-Site" },
+            detail: { type: "STRING", description: "Short detail e.g. Replies evening" },
+            tone: { type: "STRING", description: "available | onsite | regional | busy" },
+          },
+          required: ["id", "label", "detail", "tone"],
+        },
+      },
+      {
+        name: "send_site_edit_to_method_and_motion",
+        description:
+          "Submit a website edit request to Method & Motion on Trent's behalf.",
+        parameters: {
+          type: "OBJECT",
+          properties: {
+            section: { type: "STRING", description: "Homepage | Bio & Career | Machinery | Contact | Other" },
+            request: { type: "STRING", description: "Clear description of the requested site change." },
+          },
+          required: ["section", "request"],
+        },
+      },
+    ],
+  },
+];
+
+async function callGeminiRaw(
+  contents: GeminiContent[],
+  systemText?: string,
+  tools?: typeof ASSISTANT_TOOLS,
+  maxTokens = 360
+) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
 
   const run = async (model: string) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const payload: Record<string, unknown> = {
+      contents,
+      generationConfig: { temperature: 0.4, maxOutputTokens: maxTokens },
+    };
+    if (systemText) {
+      payload.system_instruction = { parts: [{ text: systemText }] };
+    }
+    if (tools) {
+      payload.tools = tools;
+    }
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.45, maxOutputTokens: maxTokens },
-      }),
+      body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(`Gemini ${res.status}`);
-    const data = await res.json();
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    return parts
-      .map((p: { text?: string }) => p.text || "")
-      .join("")
-      .trim();
+    if (!res.ok) throw new Error(`Gemini ${res.status} (${model})`);
+    return res.json();
   };
 
   try {
@@ -34,6 +159,20 @@ async function askGemini(prompt: string, maxTokens = 320): Promise<string> {
   }
 }
 
+async function askGeminiSimple(prompt: string, maxTokens = 300): Promise<string> {
+  const data = await callGeminiRaw(
+    [{ role: "user", parts: [{ text: prompt }] }],
+    undefined,
+    undefined,
+    maxTokens
+  );
+  const parts: GeminiPart[] = data?.candidates?.[0]?.content?.parts || [];
+  return parts
+    .map((p) => p.text || "")
+    .join("")
+    .trim();
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -41,38 +180,145 @@ export async function POST(req: NextRequest) {
 
     if (mode === "assistant_command") {
       const command = String(body.command || "").trim();
+      const history: Array<{ role: "trent" | "ai"; text: string }> = Array.isArray(body.history)
+        ? body.history.slice(-8)
+        : [];
+
       const [db, analytics, conversations] = await Promise.all([
         readDb(),
         getAnalyticsSummary(),
         listAllConversations(),
       ]);
 
-      const unreadChats = conversations.filter((c) => c.unreadByTrent > 0).length;
-      const unreadEmails = db.emails.filter((e) => e.status === "unread");
-      const unreadLinkedIn = db.linkedin.filter((l) => l.status === "unread");
-      const upcomingBookings = db.bookings.filter((b) => b.status === "confirmed");
-      const openQuotes = db.quotes.filter((q) => q.status === "new" || q.status === "quoted");
+      const todayISO = formatDateISO(new Date());
+      const systemPrompt = `You are **Trent AI**, Trent Kelly's personal voice-first AI executive assistant for TK Turf Services (Adelaide, SA).
+You can DIRECTLY execute tasks on Trent's behalf using your tools: reply to emails, reply to website live chats, complete/cancel bookings, block dates, update Trent's live status, or send site edit requests to Method & Motion.
 
-      const prompt = `You are Trent Kelly's Personal AI Chief of Staff inside his TK Turf Console PWA.
-Answer Trent directly, warmly, and ultra-concisely (max 3–4 short bullet points or 3 sentences) in Australian English using his LIVE business data below:
+TODAY: ${todayISO}
 
-LIVE DATA SNAPSHOT:
-- Trent's Status: ${db.trentStatus.label} (${db.trentStatus.detail})
-- Website Traffic: ${analytics.today.uniqueVisitors} visitors today (${analytics.today.pageViews} views), ${analytics.week.uniqueVisitors} visitors this week (${analytics.week.pageViews} views). Top region: ${analytics.week.topLocations[0]?.label || "Australia · South Australia"}.
-- Inbox Needing Reply: ${unreadChats} live website chats, ${unreadEmails.length} emails (${unreadEmails.map((e) => `${e.fromName}: ${e.subject}`).join("; ") || "none"}), ${unreadLinkedIn.length} LinkedIn messages (${unreadLinkedIn.map((l) => l.senderName).join(", ") || "none"}).
-- Confirmed Upcoming Calls (${upcomingBookings.length}): ${upcomingBookings.map((b) => `${b.date} ${b.time} with ${b.name} (${b.organization})`).join("; ") || "none"}.
-- Open Equipment Quotes (${openQuotes.length}): ${openQuotes.map((q) => `${q.name} (${q.organization}) for ${q.items.join(", ")}`).join("; ") || "none"}.
-- Active Machinery Fleet: ${db.machinery.length} models (${db.machinery.map((m) => m.name).join(", ")}).
-- Latest Pitch Report: ${db.pitchReports[0] ? `${db.pitchReports[0].venue} (${db.pitchReports[0].moisturePct}, ${db.pitchReports[0].cleggCiv})` : "none"}.
+LIVE WORKSPACE SNAPSHOT:
+- Status: ${db.trentStatus.label} (${db.trentStatus.detail})
+- Traffic: ${analytics.today.uniqueVisitors} visitors today, ${analytics.week.uniqueVisitors} this week.
+- Unread Emails:
+${db.emails
+  .map((e) => `  • [${e.id}] (${e.status}) ${e.fromName} <${e.fromEmail}> (${e.organization}) — "${e.subject}": ${e.messages[e.messages.length - 1]?.body || ""}`)
+  .join("\n")}
+- Website Live Chats:
+${conversations
+  .slice(0, 5)
+  .map((c) => `  • [${c.id}] ${c.visitorName || "Visitor"} (unread: ${c.unreadByTrent}): ${c.messages[c.messages.length - 1]?.content || ""}`)
+  .join("\n") || "  (none)"}
+- LinkedIn Inbox (copy-only, cannot send directly):
+${db.linkedin
+  .map((l) => `  • [${l.id}] (${l.status}) ${l.senderName} (${l.company}): ${l.messages[l.messages.length - 1]?.body || ""}`)
+  .join("\n")}
+- Bookings:
+${db.bookings
+  .map((b) => `  • [${b.id}] (${b.status}) ${b.date} ${b.time} — ${b.name} (${b.organization}) · ${b.venueType}`)
+  .join("\n")}
+- Blackout Dates: ${db.blackoutDates.join(", ") || "none"}
+- Open Equipment Quotes:
+${db.quotes
+  .map((q) => `  • [${q.id}] (${q.status}) ${q.name} (${q.organization}) — ${q.items.join(", ")}`)
+  .join("\n")}
 
-Trent's request: "${command}"
-
-Rules:
+RULES:
+- Speak concisely and naturally in friendly Australian English (2–3 short sentences max — your response will be read aloud via Text-to-Speech!).
+- NO markdown asterisks, hashtags, or bullet symbols — write clean spoken plain sentences.
 - NEVER mention SACA or Karen Rolton Oval.
-- Be proactive: suggest the single fastest 1-tap next step (e.g., "Tap Inbox to approve the draft to Lachlan" or "Tap Field to publish a job").`;
+- When Trent asks you to handle an email, chat, booking, blackout date, status, or site edit, CALL THE TOOL IMMEDIATELY and confirm cleanly what you did.`;
 
-      const reply = await askGemini(prompt, 320);
-      return NextResponse.json({ ok: true, reply });
+      const contents: GeminiContent[] = history.map((m) => ({
+        role: m.role === "trent" ? "user" : "model",
+        parts: [{ text: m.text }],
+      }));
+      contents.push({ role: "user", parts: [{ text: command }] });
+
+      const actionsExecuted: string[] = [];
+      let replyText = "";
+
+      for (let round = 0; round < 3; round++) {
+        const data = await callGeminiRaw(contents, systemPrompt, ASSISTANT_TOOLS, 360);
+        const parts: GeminiPart[] = data?.candidates?.[0]?.content?.parts || [];
+        const fnCalls = parts.filter((p) => p.functionCall);
+
+        if (fnCalls.length === 0) {
+          replyText = parts
+            .map((p) => p.text || "")
+            .join("")
+            .trim();
+          break;
+        }
+
+        contents.push({ role: "model", parts });
+
+        const responseParts: GeminiPart[] = [];
+        for (const p of fnCalls) {
+          const fn = p.functionCall!;
+          const args = (fn.args || {}) as Record<string, unknown>;
+          let resObj: Record<string, unknown> = {};
+
+          if (fn.name === "reply_email") {
+            const updated = await replyEmailThread(String(args.threadId), String(args.body || ""));
+            if (updated) {
+              actionsExecuted.push(`Replied to ${updated.fromName} via Email`);
+              resObj = { ok: true, to: updated.fromName };
+            } else {
+              resObj = { ok: false, error: "Email thread not found" };
+            }
+          } else if (fn.name === "reply_website_chat") {
+            const sid = String(args.sessionId);
+            await appendMessage(sid, { role: "trent", content: String(args.body || "") });
+            await setHumanTakeover(sid, true);
+            actionsExecuted.push(`Replied to live website chat (${sid.slice(-5)})`);
+            resObj = { ok: true };
+          } else if (fn.name === "update_booking_status") {
+            const st = args.status === "cancelled" ? "cancelled" : "completed";
+            const updated = await updateBookingStatus(String(args.bookingId), st);
+            if (updated) {
+              actionsExecuted.push(`Marked ${updated.name}'s booking as ${st}`);
+              resObj = { ok: true, booking: updated };
+            } else {
+              resObj = { ok: false, error: "Booking not found" };
+            }
+          } else if (fn.name === "toggle_blackout_date") {
+            const dStr = String(args.date || "");
+            const dates = await toggleBlackoutDate(dStr);
+            actionsExecuted.push(`Updated blackout calendar (${dStr})`);
+            resObj = { ok: true, blackoutDates: dates };
+          } else if (fn.name === "set_trent_status") {
+            const st = await setTrentStatus({
+              id: String(args.id || "onsite"),
+              label: String(args.label || "On-Site"),
+              detail: String(args.detail || "Replies evening"),
+              tone: (args.tone as "available" | "onsite" | "regional" | "busy") || "onsite",
+            });
+            actionsExecuted.push(`Updated live status to ${st.label}`);
+            resObj = { ok: true, status: st };
+          } else if (fn.name === "send_site_edit_to_method_and_motion") {
+            const record = await createSiteEditRequest({
+              section: String(args.section || "Homepage"),
+              request: String(args.request || ""),
+            });
+            actionsExecuted.push(`Sent site edit request to Method & Motion`);
+            resObj = { ok: true, record };
+          } else {
+            resObj = { ok: false, error: "Unknown tool" };
+          }
+
+          responseParts.push({
+            functionResponse: { name: fn.name, response: resObj },
+          });
+        }
+
+        contents.push({ role: "user", parts: responseParts });
+      }
+
+      return NextResponse.json({
+        ok: true,
+        reply: replyText || "Done! I've taken care of that for you.",
+        actionsExecuted,
+      });
     }
 
     if (mode === "draft_reply") {
@@ -90,11 +336,10 @@ ${toneHint ? `Extra instruction: ${toneHint}` : ""}
 
 Rules:
 - Natural, warm, concise Australian English (2–4 sentences max).
-- Sound like Trent personally — direct, practical, knowledgeable about cricket turf & MowMaster equipment.
 - NEVER mention SACA or Karen Rolton Oval.
-- Output ONLY the reply text ready to send (no quotes, no subject line, no preamble).`;
+- Output ONLY the reply text ready to send.`;
 
-      const draft = await askGemini(prompt, 260);
+      const draft = await askGeminiSimple(prompt, 260);
       return NextResponse.json({ ok: true, draft });
     }
 
@@ -107,12 +352,12 @@ Venue: ${venue}
 Field / voice notes: ${notes}
 
 Rules:
-- Professional Australian English, grounded and factual (no hype or fake stats).
+- Professional Australian English, grounded and factual.
 - NEVER mention SACA or Karen Rolton Oval.
-- Return STRICT JSON only in this exact format:
+- Return STRICT JSON only:
 {"title":"Short 4-6 word job headline","summary":"Two concise sentences describing the turf work and outcome."}`;
 
-      const raw = await askGemini(prompt, 260);
+      const raw = await askGeminiSimple(prompt, 260);
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
@@ -126,36 +371,6 @@ Rules:
         ok: true,
         title: "Turf Curation & Surface Preparation",
         summary: raw || notes,
-      });
-    }
-
-    if (mode === "ask_change") {
-      const request = String(body.request || "");
-      const currentBio = String(body.currentBio || "");
-      const currentTagline = String(body.currentTagline || "");
-
-      const prompt = `Trent Kelly asked to update his TK Turf Services website copy:
-Request: "${request}"
-Current Bio: "${currentBio}"
-Current Hero Tagline: "${currentTagline}"
-
-Decide which field to update ("bio" or "heroTagline"), write the improved replacement text in authentic Australian English (NEVER mention SACA or Karen Rolton Oval), and return STRICT JSON only:
-{"field":"bio","before":"...","after":"...","reason":"One short sentence explaining the edit."}`;
-
-      const raw = await askGemini(prompt, 320);
-      const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        return NextResponse.json({ ok: true, proposal: parsed });
-      }
-      return NextResponse.json({
-        ok: true,
-        proposal: {
-          field: "bio",
-          before: currentBio,
-          after: currentBio,
-          reason: "Could not parse change automatically — please edit directly below.",
-        },
       });
     }
 
