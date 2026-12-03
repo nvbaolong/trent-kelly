@@ -33,6 +33,8 @@ import {
   PlayBold,
   PauseBold,
   TrashBinMinimalisticBold,
+  Home2Bold,
+  CopyLinear,
 } from "solar-icon-set";
 import { MachineryItem } from "@/data/machinery";
 import {
@@ -43,8 +45,8 @@ import {
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
-const imgAiAvatar = "/images/trent-ai-avatar.jpg?v=6";
-const imgAiAvatarLookingDown = "/images/trent-ai-avatar-down.jpg?v=6";
+const imgAiAvatar = "/images/trent-ai-avatar.png?v=7";
+const imgAiAvatarLookingDown = "/images/trent-ai-avatar-down.png?v=7";
 
 const MACHINERY_CATEGORY_OPTIONS: MachineryItem["category"][] = [
   "Wicket Cylinder Mowers",
@@ -356,6 +358,8 @@ export default function AdminPwaConsole() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [aiMessages, setAiMessages] = useState<
     Array<{
       id: string;
@@ -670,17 +674,19 @@ export default function AdminPwaConsole() {
     }
     setIsGeneratingVoice(false);
     setIsAiSpeaking(false);
+    setSpeakingMsgId(null);
   }, []);
 
-  // Natural human-like Australian English neural AI voice via /api/admin/tts (Gemini TTS)
+  // Natural human-like Australian English neural AI voice via /api/admin/tts (on-demand via Read aloud)
   const speakText = useCallback(
-    async (text: string, force = false) => {
+    async (text: string, force = false, msgId?: string) => {
       if (typeof window === "undefined") return;
       if (!voiceEnabled && !force) return;
       const clean = text.replace(/[*_`#>\[\]()]/g, " ").replace(/\s+/g, " ").trim();
       if (!clean) return;
 
       stopSpeaking();
+      if (msgId) setSpeakingMsgId(msgId);
 
       const playAudioUrl = async (url: string) => {
         const el = aiAudioRef.current;
@@ -692,10 +698,14 @@ export default function AdminPwaConsole() {
           setIsGeneratingVoice(false);
           setIsAiSpeaking(true);
         };
-        el.onended = () => setIsAiSpeaking(false);
+        el.onended = () => {
+          setIsAiSpeaking(false);
+          setSpeakingMsgId(null);
+        };
         el.onerror = () => {
           setIsGeneratingVoice(false);
           setIsAiSpeaking(false);
+          setSpeakingMsgId(null);
         };
         try {
           await el.play();
@@ -703,6 +713,7 @@ export default function AdminPwaConsole() {
         } catch {
           setIsGeneratingVoice(false);
           setIsAiSpeaking(false);
+          setSpeakingMsgId(null);
         }
       };
 
@@ -969,22 +980,15 @@ export default function AdminPwaConsole() {
             },
           },
         ]);
-
-        if (aiModalOpen && voiceEnabled) {
-          void speakText(
-            `Heads up Trent, ${visitorName} just messaged on the website asking about ${shortSnippet}. Want me to keep replying or jump in yourself?`
-          );
-        }
       } else {
         seenChatUserCountRef.current[conv.id] = userMsgs.length;
       }
     }
-  }, [data?.conversations, aiModalOpen, voiceEnabled, speakText]);
+  }, [data?.conversations]);
 
   const runPersonalAiCommand = async (overrideText?: string) => {
     const cmd = (overrideText ?? aiCommandInput).trim();
     if (!cmd || isAiThinking) return;
-    unlockPwaAudio();
     stopSpeaking();
     const historySnapshot = aiMessages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setAiMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "trent", text: cmd }]);
@@ -1007,14 +1011,12 @@ export default function AdminPwaConsole() {
         ...prev,
         { id: `a_${Date.now()}`, role: "ai", text: replyText, actions },
       ]);
-      void speakText(replyText);
       if (actions.length > 0) {
         fetchOverview(true);
       }
     } catch {
       const fallback = "Signal is patchy right now — I'll sync as soon as you're back online.";
       setAiMessages((prev) => [...prev, { id: `e_${Date.now()}`, role: "ai", text: fallback }]);
-      void speakText(fallback);
     } finally {
       setIsAiThinking(false);
     }
@@ -1794,7 +1796,7 @@ export default function AdminPwaConsole() {
                             <img
                               src={imgAiAvatar}
                               alt="Trent AI"
-                              className="size-full object-cover"
+                              className="size-full object-contain p-1"
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
@@ -3358,125 +3360,66 @@ export default function AdminPwaConsole() {
             aria-modal="true"
             className="fixed inset-0 z-50 bg-[#F7F7F5] flex flex-col"
           >
-            {/* Top Bar: Voice TTS Toggle (Left) + Close to Dashboard Button (Right) */}
-            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between max-w-3xl w-full mx-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  unlockPwaAudio();
-                  if (voiceEnabled) stopSpeaking();
-                  setVoiceEnabled((v) => !v);
-                }}
-                className={`h-10 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shadow-2xs border transition-colors cursor-pointer ${
-                  voiceEnabled
-                    ? "bg-[#141414] border-[#141414] text-white"
-                    : "bg-white border-zinc-200 text-zinc-500"
-                }`}
-              >
-                {voiceEnabled ? (
-                  <VolumeLoudBold size={16} className="text-[#FFD23F]" />
-                ) : (
-                  <VolumeCrossLinear size={16} />
-                )}
-                <span>
-                  {voiceEnabled
-                    ? isGeneratingVoice
-                      ? "Preparing voice..."
-                      : isAiSpeaking
-                      ? "Speaking..."
-                      : "Aussie Voice On"
-                    : "Muted"}
-                </span>
-              </button>
-
+            {/* Top Bar: Home Button on Left (Speak On/Off removed) */}
+            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   stopSpeaking();
                   cancelSlackRecording();
+                  setActiveTab("home");
                   setAiModalOpen(false);
                 }}
-                aria-label="Close AI Assistant"
-                className="size-10 rounded-full bg-white hover:bg-zinc-100 border border-zinc-200/80 shadow-2xs flex items-center justify-center text-[#141414] cursor-pointer"
+                aria-label="Go to Home"
+                className="size-10 rounded-full bg-white hover:bg-zinc-100 border border-zinc-200/80 shadow-2xs flex items-center justify-center text-[#141414] cursor-pointer transition-colors"
               >
-                <CloseCircleLinear size={22} />
+                <Home2Bold size={20} />
               </button>
             </div>
 
             {/* Scrollable Center Body */}
             <div className="flex-1 overflow-y-auto flex flex-col">
-              {/* JAMIE-Style Centered Hero Title, Looking-Down Cricket AI Avatar & Greeting */}
+              {/* Centered Hero Title, Transparent Floating Cricket AI Avatar & Greeting */}
               <div className="flex flex-col items-center text-center px-6 pt-1 pb-3 shrink-0">
-                <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#121212]">
+                <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#141414]">
                   TRENT AI
                 </h2>
 
-                {/* Big Centered Cricket Player Avatar (Eyes Looking Down Toward Cards) */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    unlockPwaAudio();
-                    if (isAiSpeaking || isGeneratingVoice) {
-                      stopSpeaking();
-                    } else if (aiMessages.length > 0) {
-                      const lastAi = [...aiMessages].reverse().find((m) => m.role === "ai");
-                      if (lastAi) void speakText(lastAi.text, true);
-                    } else if (aiSuggestedTodos.length > 0) {
-                      void speakText(
-                        `G'day Trent, you have ${aiSuggestedTodos.length} ${
-                          aiSuggestedTodos.length === 1 ? "task" : "tasks"
-                        } today, including ${urgentCount} urgent. Tap any card below or send me a voice note.`,
-                        true
-                      );
-                    } else {
-                      void speakText(
-                        `G'day Trent, you have no urgent tasks today. Send me a voice note if you want to update your status or check your schedule.`,
-                        true
-                      );
-                    }
-                  }}
-                  aria-label="Tap to hear AI voice"
-                  className="relative mt-3 cursor-pointer group"
+                {/* Transparent Floating Cricket Player Avatar (No Background!) */}
+                <motion.div
+                  animate={
+                    isAiSpeaking
+                      ? { scale: [1, 1.06, 1] }
+                      : isGeneratingVoice
+                      ? { scale: [1, 1.03, 1] }
+                      : { scale: 1 }
+                  }
+                  transition={
+                    isAiSpeaking || isGeneratingVoice
+                      ? { repeat: Infinity, duration: 1.15, ease: "easeInOut" }
+                      : {}
+                  }
+                  className="mt-2 flex items-center justify-center"
                 >
-                  <motion.div
-                    animate={
-                      isAiSpeaking
-                        ? { scale: [1, 1.1, 1], opacity: [0.88, 1, 0.88] }
-                        : isGeneratingVoice
-                        ? { scale: [1, 1.04, 1], opacity: [0.92, 1, 0.92] }
-                        : { scale: 1, opacity: 1 }
-                    }
-                    transition={
-                      isAiSpeaking || isGeneratingVoice
-                        ? { repeat: Infinity, duration: 1.15, ease: "easeInOut" }
-                        : {}
-                    }
-                    className="size-32 sm:size-36 rounded-[44%_56%_52%_48%/48%_44%_56%_52%] bg-[#FFF3B8] flex items-center justify-center p-2.5 shadow-[0_14px_34px_-10px_rgba(255,210,63,0.45)]"
-                  >
-                    <img
-                      src={imgAiAvatarLookingDown}
-                      alt="Trent AI Cricket Assistant"
-                      className="size-full rounded-full object-cover bg-white ring-4 ring-white shadow-md group-hover:scale-105 transition-transform"
-                    />
-                  </motion.div>
-                </button>
+                  <img
+                    src={imgAiAvatarLookingDown}
+                    alt="Trent AI Cricket Assistant"
+                    className="w-32 sm:w-36 h-auto object-contain select-none"
+                  />
+                </motion.div>
 
                 {/* Greeting directly below Avatar, between Avatar and Cards */}
-                <div className="mt-4 max-w-md space-y-1">
-                  <p className="text-base sm:text-lg font-extrabold text-[#121212] leading-snug">
+                <div className="mt-3 max-w-md space-y-1">
+                  <p className="text-base sm:text-lg font-extrabold text-[#141414] leading-snug">
                     {isAiThinking
                       ? "Handling that for you, Trent..."
-                      : isGeneratingVoice
-                      ? "Preparing Aussie voice..."
-                      : isAiSpeaking
-                      ? "Speaking to you..."
                       : aiSuggestedTodos.length > 0
                       ? `Hi Trent, you have ${aiSuggestedTodos.length} ${
                           aiSuggestedTodos.length === 1 ? "item" : "items"
                         } today`
                       : "Hi Trent, you have no tasks today"}
                   </p>
-                  {!isAiThinking && !isAiSpeaking && !isGeneratingVoice && aiSuggestedTodos.length > 0 && (
+                  {!isAiThinking && aiSuggestedTodos.length > 0 && (
                     <p className="text-xs font-semibold text-zinc-500">
                       {urgentCount > 0 && (
                         <span className="text-red-600 font-bold">{urgentCount} urgent</span>
@@ -3657,17 +3600,67 @@ export default function AdminPwaConsole() {
                         </div>
                       )}
                       {m.role === "ai" && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            unlockPwaAudio();
-                            void speakText(m.text, true);
-                          }}
-                          className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-[#121212] cursor-pointer"
-                        >
-                          <VolumeLoudBold size={13} />
-                          <span>Play voice</span>
-                        </button>
+                        <div className="pt-1 flex items-center gap-3 border-t border-zinc-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              unlockPwaAudio();
+                              const isThisActive =
+                                speakingMsgId === m.id && (isAiSpeaking || isGeneratingVoice);
+                              if (isThisActive) {
+                                stopSpeaking();
+                              } else {
+                                void speakText(m.text, true, m.id);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#141414] cursor-pointer transition-colors"
+                          >
+                            {speakingMsgId === m.id && isAiSpeaking ? (
+                              <>
+                                <StopBold size={13} className="text-red-600" />
+                                <span className="text-red-600">Stop</span>
+                              </>
+                            ) : speakingMsgId === m.id && isGeneratingVoice ? (
+                              <>
+                                <VolumeLoudBold size={13} className="animate-pulse text-[#141414]" />
+                                <span className="text-[#141414]">Loading...</span>
+                              </>
+                            ) : (
+                              <>
+                                <VolumeLoudBold size={13} />
+                                <span>Read aloud</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(m.text);
+                                setCopiedMsgId(m.id);
+                                setTimeout(() => {
+                                  setCopiedMsgId((cur) => (cur === m.id ? null : cur));
+                                }, 1800);
+                              } catch {
+                                // ignore clipboard error
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-500 hover:text-[#141414] cursor-pointer transition-colors"
+                          >
+                            {copiedMsgId === m.id ? (
+                              <>
+                                <CheckCircleBold size={13} className="text-emerald-600" />
+                                <span className="text-emerald-600">Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <CopyLinear size={13} />
+                                <span>Copy</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
