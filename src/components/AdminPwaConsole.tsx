@@ -479,6 +479,9 @@ export default function AdminPwaConsole() {
   const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
+  const [syncMenuOpen, setSyncMenuOpen] = useState<"main" | "ai" | null>(null);
+  const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
+  const [syncedDoneTarget, setSyncedDoneTarget] = useState<string | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
     message: string;
@@ -1606,31 +1609,202 @@ export default function AdminPwaConsole() {
     icon: React.ReactNode;
     badge?: number;
   }> = [
-    { id: "home", label: "Home", icon: <Home2Bold size={19} /> },
+    { id: "home", label: "Home", icon: <Home2Bold size={18} /> },
+    {
+      id: "inbox",
+      label: "Inbox",
+      icon: <InboxUnreadBold size={18} />,
+      badge: data?.counters.needsReply || 0,
+    },
     {
       id: "todos",
       label: "To-Do",
-      icon: <ChecklistMinimalisticBold size={19} />,
+      icon: <ChecklistMinimalisticBold size={18} />,
       badge: data?.checklistSummary?.remaining || 0,
     },
     {
       id: "schedule",
       label: "Calendar",
-      icon: <CalendarMarkBold size={19} />,
+      icon: <CalendarMarkBold size={18} />,
       badge: data?.counters.activeBookings || 0,
     },
     {
       id: "business",
       label: "Business",
-      icon: <CaseRoundMinimalisticBold size={19} />,
+      icon: <CaseRoundMinimalisticBold size={18} />,
       badge: data?.counters.newQuotes || 0,
     },
     {
       id: "settings",
       label: "Settings",
-      icon: <SettingsMinimalisticBold size={19} />,
+      icon: <SettingsMinimalisticBold size={18} />,
     },
   ];
+
+  const handleRunSync = async (targetId: string) => {
+    if (syncingTarget) return;
+    setSyncingTarget(targetId);
+    setSyncedDoneTarget(null);
+    try {
+      if ((targetId === "all" || targetId === "field") && isOnline && offlineReports.length > 0) {
+        for (const rep of offlineReports) {
+          await fetch("/api/admin/actions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "create_pitch_report", ...rep }),
+          });
+        }
+        setOfflineReports([]);
+        window.localStorage.removeItem("tk_offline_pitch_reports");
+      }
+      await Promise.all([
+        fetchOverview(true),
+        new Promise((resolve) => setTimeout(resolve, 480)),
+      ]);
+      setSyncedDoneTarget(targetId);
+      setTimeout(() => {
+        setSyncedDoneTarget((cur) => (cur === targetId ? null : cur));
+        setSyncMenuOpen(null);
+      }, 650);
+    } finally {
+      setSyncingTarget(null);
+    }
+  };
+
+  const SYNC_INTEGRATION_ITEMS: Array<{
+    id: string;
+    label: string;
+    detail: string;
+    pastel: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: "all",
+      label: "Sync All",
+      detail: "Email, Calendar, Chat, LinkedIn & Field",
+      pastel: "bg-[#EAF6EE] text-[#236B48]",
+      icon: <RestartBold size={15} />,
+    },
+    {
+      id: "email",
+      label: "Sync Email",
+      detail: "Gmail & Outlook inbox threads",
+      pastel: "bg-[#E7F4FD] text-[#286DA8]",
+      icon: <InboxUnreadBold size={15} />,
+    },
+    {
+      id: "calendar",
+      label: "Sync Calendar",
+      detail: "Google & Apple Calendar bookings",
+      pastel: "bg-[#FDF1E4] text-[#B55E22]",
+      icon: <CalendarMarkBold size={15} />,
+    },
+    {
+      id: "chat",
+      label: "Sync Website & Quotes",
+      detail: "Live visitor chats & MowMaster POA",
+      pastel: "bg-[#FFF7DA] text-[#8F6507]",
+      icon: <ChatRoundDotsBold size={15} />,
+    },
+    {
+      id: "linkedin",
+      label: "Sync LinkedIn",
+      detail: "Club & curator direct messages",
+      pastel: "bg-[#E7F4FD] text-[#286DA8]",
+      icon: <GlobalBold size={15} />,
+    },
+    {
+      id: "field",
+      label: "Sync Field Logs",
+      detail:
+        offlineReports.length > 0
+          ? `${offlineReports.length} offline report(s) queued`
+          : "Pitch & Clegg diagnostics",
+      pastel: "bg-[#EAF6EE] text-[#236B48]",
+      icon: <DocumentTextBold size={15} />,
+    },
+  ];
+
+  const renderSyncDropdown = (surface: "main" | "ai") => {
+    const isOpen = syncMenuOpen === surface;
+    return (
+      <div className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => setSyncMenuOpen((cur) => (cur === surface ? null : surface))}
+          aria-label="Sync apps and data"
+          className="h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
+        >
+          <RestartBold
+            size={15}
+            className={`text-[#232220] ${syncingTarget ? "animate-spin" : ""}`}
+          />
+          <span>{syncingTarget ? "Syncing..." : "Sync"}</span>
+          <AltArrowDownLinear
+            size={12}
+            className={`text-[#6E6A63] transition-transform ${isOpen ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: 6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.15 }}
+              className="absolute right-0 top-full mt-2 w-72 bg-[#FBFaf8] rounded-[22px] shadow-[0_18px_44px_rgba(32,29,24,0.16)] border border-white p-2 z-50 space-y-1"
+            >
+              <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
+                Connected Sync Channels
+              </p>
+              {SYNC_INTEGRATION_ITEMS.map((opt) => {
+                const isRunning = syncingTarget === opt.id;
+                const isDone = syncedDoneTarget === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={Boolean(syncingTarget)}
+                    onClick={() => void handleRunSync(opt.id)}
+                    className={`w-full px-2.5 py-2 rounded-2xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer disabled:opacity-60 ${
+                      opt.id === "all"
+                        ? "bg-[#EAF6EE]/80 hover:bg-[#E0F2E6]"
+                        : "hover:bg-[#F2F0EC]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`size-8 rounded-xl flex items-center justify-center shrink-0 ${opt.pastel}`}
+                      >
+                        <span className={isRunning ? "animate-spin inline-flex" : "inline-flex"}>
+                          {opt.icon}
+                        </span>
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#232220] truncate">
+                          {opt.label}
+                        </p>
+                        <p className="text-[10px] text-[#6E6A63] truncate">{opt.detail}</p>
+                      </div>
+                    </div>
+                    {isDone ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#236B48] shrink-0">
+                        <CheckCircleBold size={14} />
+                        <span>Synced</span>
+                      </span>
+                    ) : isRunning ? (
+                      <span className="text-[10px] font-bold text-[#6E6A63] shrink-0">...</span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  };
 
   // Derive full month calendar grid safely from client-hydrated baseTodayIso + calMonthOffset
   const monthGridInfo = (() => {
@@ -1929,25 +2103,10 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          {/* Right: Notification Count + Inbox Icon inside Frosted Stone Pill */}
+          {/* Right: Sync Dropdown Button on Home, Calendar & To-Do Pages */}
           <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab("inbox")}
-              aria-label="Open Inbox notifications"
-              className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <span
-                className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
-                  (data?.counters.needsReply || 0) > 0
-                    ? "bg-[#E05243] text-white"
-                    : "bg-[#E7E4DE] text-[#6E6A63]"
-                }`}
-              >
-                {data?.counters.needsReply || 0}
-              </span>
-              <InboxUnreadBold size={18} className="text-[#232220]" />
-            </button>
+            {(activeTab === "home" || activeTab === "schedule" || activeTab === "todos") &&
+              renderSyncDropdown("main")}
           </div>
         </header>
 
@@ -4251,12 +4410,12 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
+          FLOATING FROSTED SOFT STONE BOTTOM DOCK (6 TABS INCLUDING INBOX)
          ===================================================================== */}
-      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-3 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
+          className="pointer-events-auto w-full max-w-[420px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-1.5 py-1.5 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-0.5"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -4267,10 +4426,11 @@ export default function AdminPwaConsole() {
                 onClick={() => {
                   setActiveTab(item.id);
                   setOpenThreadId(null);
+                  setSyncMenuOpen(null);
                 }}
                 aria-label={item.label}
                 className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  active ? "px-3.5 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
+                  active ? "px-3 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
                 }`}
               >
                 {active && (
@@ -4282,10 +4442,10 @@ export default function AdminPwaConsole() {
                 )}
                 <span className="relative z-10 flex items-center gap-1.5">
                   {item.icon}
-                  {active && <span className="text-xs font-extrabold">{item.label}</span>}
+                  {active && <span className="text-[11px] font-extrabold">{item.label}</span>}
                 </span>
                 {item.badge && !active ? (
-                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-bold flex items-center justify-center">
+                  <span className="absolute top-1 right-1.5 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-bold flex items-center justify-center">
                     {item.badge}
                   </span>
                 ) : null}
@@ -4319,13 +4479,14 @@ export default function AdminPwaConsole() {
             aria-modal="true"
             className="fixed inset-0 z-50 bg-[#EFEDE9] flex flex-col"
           >
-            {/* Top Bar: Home Button on Left (Speak On/Off removed) */}
-            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
+            {/* Top Bar: Home Button on Left + Sync Dropdown Button on Right */}
+            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between max-w-3xl w-full mx-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   stopSpeaking();
                   cancelSlackRecording();
+                  setSyncMenuOpen(null);
                   setActiveTab("home");
                   setAiModalOpen(false);
                 }}
@@ -4334,6 +4495,8 @@ export default function AdminPwaConsole() {
               >
                 <Home2Bold size={20} />
               </button>
+
+              {renderSyncDropdown("ai")}
             </div>
 
             {/* Scrollable Center Body */}
