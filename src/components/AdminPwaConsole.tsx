@@ -341,8 +341,21 @@ export default function AdminPwaConsole() {
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
   const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
   const [aiMessages, setAiMessages] = useState<
-    Array<{ id: string; role: "trent" | "ai"; text: string; actions?: string[] }>
+    Array<{
+      id: string;
+      role: "trent" | "ai";
+      text: string;
+      actions?: string[];
+      handoff?: {
+        sessionId: string;
+        visitorName: string;
+        lastMsg: string;
+        handled?: "ai" | "user";
+      };
+    }>
   >([]);
+  const seenChatUserCountRef = useRef<Record<string, number>>({});
+  const chatWatcherInitRef = useRef(false);
 
   // Slack-style voice recorder state (idle -> recording -> review -> send/cancel)
   const [recordPhase, setRecordPhase] = useState<"idle" | "recording" | "review">("idle");
@@ -883,6 +896,58 @@ export default function AdminPwaConsole() {
     }
   }, [aiModalOpen, stopSpeaking, cancelSlackRecording]);
 
+  // Proactively summarize newly arriving website visitor messages in TRENT AI with 2 handoff buttons
+  useEffect(() => {
+    if (!data?.conversations) return;
+    if (!chatWatcherInitRef.current) {
+      const initial: Record<string, number> = {};
+      for (const c of data.conversations) {
+        initial[c.id] = c.messages.filter((m) => m.role === "user").length;
+      }
+      seenChatUserCountRef.current = initial;
+      chatWatcherInitRef.current = true;
+      return;
+    }
+
+    for (const conv of data.conversations) {
+      const userMsgs = conv.messages.filter((m) => m.role === "user");
+      const prevCount = seenChatUserCountRef.current[conv.id] ?? 0;
+      if (userMsgs.length > prevCount) {
+        seenChatUserCountRef.current[conv.id] = userMsgs.length;
+        const latestUserMsg = userMsgs[userMsgs.length - 1]?.content?.trim() || "New enquiry";
+        const visitorName = conv.visitorName || "Website Visitor";
+        const shortSnippet =
+          latestUserMsg.length > 110 ? `${latestUserMsg.slice(0, 107)}...` : latestUserMsg;
+        const botCount = conv.messages.filter((m) => m.role === "assistant").length;
+        const statusHint =
+          botCount > 0 ? "I've already started chatting with them." : "They're waiting for a reply.";
+        const summaryText = `New website chat from ${visitorName}: "${shortSnippet}" ${statusHint} Want me to keep replying, or jump in yourself?`;
+
+        setAiMessages((prev) => [
+          ...prev,
+          {
+            id: `chat_alert_${conv.id}_${userMsgs.length}`,
+            role: "ai",
+            text: summaryText,
+            handoff: {
+              sessionId: conv.id,
+              visitorName,
+              lastMsg: latestUserMsg,
+            },
+          },
+        ]);
+
+        if (aiModalOpen && voiceEnabled) {
+          void speakText(
+            `Heads up Trent, ${visitorName} just messaged on the website asking about ${shortSnippet}. Want me to keep replying or jump in yourself?`
+          );
+        }
+      } else {
+        seenChatUserCountRef.current[conv.id] = userMsgs.length;
+      }
+    }
+  }, [data?.conversations, aiModalOpen, voiceEnabled, speakText]);
+
   const runPersonalAiCommand = async (overrideText?: string) => {
     const cmd = (overrideText ?? aiCommandInput).trim();
     if (!cmd || isAiThinking) return;
@@ -1235,25 +1300,36 @@ export default function AdminPwaConsole() {
     ctaLabel: string;
     aiPrompt: string;
     onTap: () => void;
+    secondaryCtaLabel?: string;
+    onSecondaryTap?: () => void;
   }> = [];
 
   if (nextUnreadChat) {
+    const visitorMsgs = nextUnreadChat.messages.filter((m) => m.role === "user");
     const lastVisitorMsg =
-      [...nextUnreadChat.messages].reverse().find((m) => m.role === "user")?.content ||
-      "New website enquiry";
+      visitorMsgs[visitorMsgs.length - 1]?.content?.trim() || "New website enquiry";
+    const botReplied = nextUnreadChat.messages.some((m) => m.role === "assistant");
+    const visitorLabel = nextUnreadChat.visitorName || "Website Visitor";
+    const shortBrief = `${
+      lastVisitorMsg.length > 78 ? `${lastVisitorMsg.slice(0, 75)}...` : lastVisitorMsg
+    }${botReplied ? " · AI started chat" : ""}`;
+
     aiSuggestedTodos.push({
       id: "todo_chat",
       tag: "Live Chat",
       priority: "urgent",
-      title: `Reply to ${nextUnreadChat.visitorName || "Website Visitor"}`,
-      subtitle: lastVisitorMsg,
+      title: `Website Chat: ${visitorLabel}`,
+      subtitle: shortBrief,
       cardStyle: "bg-white border border-red-400",
       ctaLabel: "Let AI Reply",
-      aiPrompt: `Reply politely and concisely to website visitor ${nextUnreadChat.visitorName || "Visitor"} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`,
+      aiPrompt: `Continue replying politely and concisely to website visitor ${visitorLabel} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`,
       onTap: () =>
         runPersonalAiCommand(
-          `Reply politely and concisely to website visitor ${nextUnreadChat.visitorName || "Visitor"} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`
+          `Continue replying politely and concisely to website visitor ${visitorLabel} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`
         ),
+      secondaryCtaLabel: "Reply Myself",
+      onSecondaryTap: () =>
+        openThreadWithDraft("chat", nextUnreadChat.id, visitorLabel, lastVisitorMsg),
     });
   }
   if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
@@ -3098,17 +3174,39 @@ export default function AdminPwaConsole() {
                           <p className="text-base font-extrabold text-[#121212] leading-snug">
                             {todo.title}
                           </p>
-                          <p className="text-xs text-zinc-500 line-clamp-1">{todo.subtitle}</p>
+                          <p className="text-xs text-zinc-500 line-clamp-2 leading-relaxed">
+                            {todo.subtitle}
+                          </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={todo.onTap}
-                          disabled={isAiThinking}
-                          className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
-                        >
-                          {todo.ctaLabel}
-                        </button>
+                        {todo.secondaryCtaLabel && todo.onSecondaryTap ? (
+                          <div className="mt-4 grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={todo.onTap}
+                              disabled={isAiThinking}
+                              className="min-h-[42px] px-2.5 rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
+                            >
+                              {todo.ctaLabel}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={todo.onSecondaryTap}
+                              className="min-h-[42px] px-2.5 rounded-full bg-white hover:bg-[#F3F4F6] border border-[#121212]/25 text-[#121212] text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
+                            >
+                              {todo.secondaryCtaLabel}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={todo.onTap}
+                            disabled={isAiThinking}
+                            className="mt-4 w-full min-h-[42px] rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+                          >
+                            {todo.ctaLabel}
+                          </button>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -3160,6 +3258,60 @@ export default function AdminPwaConsole() {
                         </div>
                       )}
                       <p className="whitespace-pre-wrap">{m.text}</p>
+                      {m.handoff && (
+                        <div className="pt-1">
+                          {m.handoff.handled ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D7EBC8] text-[#1E3A1E] text-[10px] font-extrabold">
+                              <CheckCircleBold size={12} />
+                              <span>
+                                {m.handoff.handled === "ai"
+                                  ? "AI continuing reply"
+                                  : "Opened chat to reply"}
+                              </span>
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                disabled={isAiThinking}
+                                onClick={() => {
+                                  const h = m.handoff!;
+                                  setAiMessages((prev) =>
+                                    prev.map((msg) =>
+                                      msg.id === m.id && msg.handoff
+                                        ? { ...msg, handoff: { ...msg.handoff, handled: "ai" } }
+                                        : msg
+                                    )
+                                  );
+                                  runPersonalAiCommand(
+                                    `Continue replying politely and concisely to website visitor ${h.visitorName} (session ${h.sessionId}) about: "${h.lastMsg}".`
+                                  );
+                                }}
+                                className="min-h-[36px] px-3.5 rounded-full bg-[#121212] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Let AI Reply
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const h = m.handoff!;
+                                  setAiMessages((prev) =>
+                                    prev.map((msg) =>
+                                      msg.id === m.id && msg.handoff
+                                        ? { ...msg, handoff: { ...msg.handoff, handled: "user" } }
+                                        : msg
+                                    )
+                                  );
+                                  openThreadWithDraft("chat", h.sessionId, h.visitorName, h.lastMsg);
+                                }}
+                                className="min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F3F4F6] border border-[#121212]/25 text-[#121212] text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Reply Myself
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                       {m.role === "ai" && (
                         <button
                           type="button"
