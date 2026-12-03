@@ -29,6 +29,10 @@ import {
   CloseCircleLinear,
   VolumeLoudBold,
   VolumeCrossLinear,
+  StopBold,
+  PlayBold,
+  PauseBold,
+  TrashBinMinimalisticBold,
 } from "solar-icon-set";
 import { MachineryItem } from "@/data/machinery";
 import {
@@ -335,9 +339,36 @@ export default function AdminPwaConsole() {
   const [isAiThinking, setIsAiThinking] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [isAiSpeaking, setIsAiSpeaking] = useState(false);
+  const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
   const [aiMessages, setAiMessages] = useState<
     Array<{ id: string; role: "trent" | "ai"; text: string; actions?: string[] }>
   >([]);
+
+  // Slack-style voice recorder state (idle -> recording -> review -> send/cancel)
+  const [recordPhase, setRecordPhase] = useState<"idle" | "recording" | "review">("idle");
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [waveformBars, setWaveformBars] = useState<number[]>(
+    () => [24, 38, 52, 30, 64, 44, 72, 40, 58, 34, 66, 48, 36, 54, 42, 28]
+  );
+  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const [isTranscribingVoice, setIsTranscribingVoice] = useState(false);
+  const [recordError, setRecordError] = useState<string | null>(null);
+
+  // PWA-safe neural audio playback & Slack recorder refs
+  const aiAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pwaAudioUnlockedRef = useRef(false);
+  const ttsAudioCacheRef = useRef<Map<string, string>>(new Map());
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const waveRafRef = useRef<number | null>(null);
+  const analyserCtxRef = useRef<AudioContext | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const discardOnStopRef = useRef(false);
 
   // Inbox state
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
@@ -552,48 +583,310 @@ export default function AdminPwaConsole() {
     recognition.start();
   };
 
-  const speakText = useCallback(
-    (text: string, force = false) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      if (!voiceEnabled && !force) return;
-      try {
-        window.speechSynthesis.cancel();
-        const clean = text.replace(/[*_`#]/g, "").trim();
-        if (!clean) return;
-        const utter = new SpeechSynthesisUtterance(clean);
-        const voices = window.speechSynthesis.getVoices();
-        const preferred =
-          voices.find((v) => v.lang === "en-AU") ||
-          voices.find((v) => v.lang.startsWith("en-GB")) ||
-          voices.find((v) => v.lang.startsWith("en"));
-        if (preferred) utter.voice = preferred;
-        utter.lang = preferred?.lang || "en-AU";
-        utter.rate = 1.02;
-        utter.onstart = () => setIsAiSpeaking(true);
-        utter.onend = () => setIsAiSpeaking(false);
-        utter.onerror = () => setIsAiSpeaking(false);
-        window.speechSynthesis.speak(utter);
-      } catch {
-        setIsAiSpeaking(false);
+  // Unlock iOS Safari / Standalone PWA media playback synchronously inside a user tap gesture
+  const unlockPwaAudio = useCallback(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const el = aiAudioRef.current;
+      if (el && !pwaAudioUnlockedRef.current) {
+        el.muted = true;
+        el.src = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+        const p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            el.pause();
+            el.currentTime = 0;
+            el.muted = false;
+            pwaAudioUnlockedRef.current = true;
+          }).catch(() => {
+            el.muted = false;
+          });
+        }
       }
-    },
-    [voiceEnabled]
-  );
+    } catch {
+      // ignore unlock errors
+    }
+  }, []);
 
   const stopSpeaking = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
     }
+    const el = aiAudioRef.current;
+    if (el) {
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    setIsGeneratingVoice(false);
     setIsAiSpeaking(false);
   }, []);
 
+  // Natural human-like Australian English neural AI voice via /api/admin/tts (Gemini TTS)
+  const speakText = useCallback(
+    async (text: string, force = false) => {
+      if (typeof window === "undefined") return;
+      if (!voiceEnabled && !force) return;
+      const clean = text.replace(/[*_`#>\[\]()]/g, " ").replace(/\s+/g, " ").trim();
+      if (!clean) return;
+
+      stopSpeaking();
+
+      const playAudioUrl = async (url: string) => {
+        const el = aiAudioRef.current;
+        if (!el) return;
+        el.muted = false;
+        el.volume = 1;
+        el.src = url;
+        el.onplay = () => {
+          setIsGeneratingVoice(false);
+          setIsAiSpeaking(true);
+        };
+        el.onended = () => setIsAiSpeaking(false);
+        el.onerror = () => {
+          setIsGeneratingVoice(false);
+          setIsAiSpeaking(false);
+        };
+        try {
+          await el.play();
+          pwaAudioUnlockedRef.current = true;
+        } catch {
+          setIsGeneratingVoice(false);
+          setIsAiSpeaking(false);
+        }
+      };
+
+      const cachedUrl = ttsAudioCacheRef.current.get(clean);
+      if (cachedUrl) {
+        await playAudioUrl(cachedUrl);
+        return;
+      }
+
+      const controller = new AbortController();
+      ttsAbortRef.current = controller;
+      setIsGeneratingVoice(true);
+
+      try {
+        const res = await fetch("/api/admin/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: clean, voiceName: "Puck" }),
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          setIsGeneratingVoice(false);
+          return;
+        }
+        const blob = await res.blob();
+        if (controller.signal.aborted) return;
+        const blobUrl = URL.createObjectURL(blob);
+        ttsAudioCacheRef.current.set(clean, blobUrl);
+        await playAudioUrl(blobUrl);
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setIsGeneratingVoice(false);
+          setIsAiSpeaking(false);
+        }
+      }
+    },
+    [voiceEnabled, stopSpeaking]
+  );
+
+  // =========================================================================
+  // SLACK-STYLE VOICE RECORDER (Record -> Stop -> Preview / Send / Cancel)
+  // =========================================================================
+  const cleanupRecordingHardware = useCallback(() => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (waveRafRef.current) {
+      cancelAnimationFrame(waveRafRef.current);
+      waveRafRef.current = null;
+    }
+    if (analyserCtxRef.current) {
+      analyserCtxRef.current.close().catch(() => {});
+      analyserCtxRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  const cancelSlackRecording = useCallback(() => {
+    discardOnStopRef.current = true;
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
+    mediaRecorderRef.current = null;
+    cleanupRecordingHardware();
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.currentTime = 0;
+    }
+    if (recordedAudioUrl) {
+      URL.revokeObjectURL(recordedAudioUrl);
+    }
+    audioChunksRef.current = [];
+    setRecordedBlob(null);
+    setRecordedAudioUrl(null);
+    setIsPreviewPlaying(false);
+    setRecordSeconds(0);
+    setRecordError(null);
+    setRecordPhase("idle");
+  }, [cleanupRecordingHardware, recordedAudioUrl]);
+
+  const startSlackRecording = async () => {
+    if (typeof window === "undefined") return;
+    unlockPwaAudio();
+    stopSpeaking();
+    setRecordError(null);
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setRecordError("Microphone recording is not supported on this browser.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+      discardOnStopRef.current = false;
+
+      // Pick best cross-platform MIME (iOS Safari/PWA prefers audio/mp4, Chrome/Android prefers audio/webm)
+      const mimeCandidates = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/ogg;codecs=opus",
+      ];
+      const chosenMime =
+        typeof MediaRecorder !== "undefined" && typeof MediaRecorder.isTypeSupported === "function"
+          ? mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || ""
+          : "";
+
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          audioChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        cleanupRecordingHardware();
+        if (discardOnStopRef.current) {
+          discardOnStopRef.current = false;
+          return;
+        }
+        const finalType = recorder.mimeType || chosenMime || "audio/webm";
+        const blob = new Blob(audioChunksRef.current, { type: finalType });
+        if (blob.size > 0) {
+          const url = URL.createObjectURL(blob);
+          setRecordedBlob(blob);
+          setRecordedAudioUrl(url);
+          setRecordPhase("review");
+        } else {
+          setRecordPhase("idle");
+        }
+      };
+
+      // Live audio waveform visualizer using Web Audio AnalyserNode
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          analyserCtxRef.current = ctx;
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 64;
+          source.connect(analyser);
+          const freqData = new Uint8Array(analyser.frequencyBinCount);
+
+          const tickWave = () => {
+            analyser.getByteFrequencyData(freqData);
+            const bars: number[] = [];
+            for (let i = 0; i < 16; i++) {
+              const v = freqData[i % freqData.length] || 0;
+              bars.push(Math.max(18, Math.min(100, Math.round((v / 255) * 100))));
+            }
+            setWaveformBars(bars);
+            waveRafRef.current = requestAnimationFrame(tickWave);
+          };
+          waveRafRef.current = requestAnimationFrame(tickWave);
+        }
+      } catch {
+        // fallback static bars if AudioContext unavailable
+      }
+
+      setRecordSeconds(0);
+      recordTimerRef.current = setInterval(() => {
+        setRecordSeconds((s) => s + 1);
+      }, 1000);
+
+      recorder.start(250);
+      setRecordPhase("recording");
+    } catch {
+      setRecordError("Please allow microphone access to record a voice message.");
+      cleanupRecordingHardware();
+    }
+  };
+
+  const stopSlackRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      discardOnStopRef.current = false;
+      mediaRecorderRef.current.stop();
+    } else {
+      cleanupRecordingHardware();
+      setRecordPhase("idle");
+    }
+  };
+
+  const togglePreviewPlayback = () => {
+    const el = previewAudioRef.current;
+    if (!el || !recordedAudioUrl) return;
+    if (isPreviewPlaying) {
+      el.pause();
+      setIsPreviewPlaying(false);
+    } else {
+      el.play()
+        .then(() => setIsPreviewPlaying(true))
+        .catch(() => setIsPreviewPlaying(false));
+    }
+  };
+
+  const formatTimer = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  };
+
   useEffect(() => {
-    if (!aiModalOpen) stopSpeaking();
-  }, [aiModalOpen, stopSpeaking]);
+    if (!aiModalOpen) {
+      stopSpeaking();
+      cancelSlackRecording();
+    }
+  }, [aiModalOpen, stopSpeaking, cancelSlackRecording]);
 
   const runPersonalAiCommand = async (overrideText?: string) => {
     const cmd = (overrideText ?? aiCommandInput).trim();
     if (!cmd || isAiThinking) return;
+    unlockPwaAudio();
     stopSpeaking();
     const historySnapshot = aiMessages.slice(-6).map((m) => ({ role: m.role, text: m.text }));
     setAiMessages((prev) => [...prev, { id: `u_${Date.now()}`, role: "trent", text: cmd }]);
@@ -616,16 +909,49 @@ export default function AdminPwaConsole() {
         ...prev,
         { id: `a_${Date.now()}`, role: "ai", text: replyText, actions },
       ]);
-      speakText(replyText);
+      void speakText(replyText);
       if (actions.length > 0) {
         fetchOverview(true);
       }
     } catch {
       const fallback = "Signal is patchy right now — I'll sync as soon as you're back online.";
       setAiMessages((prev) => [...prev, { id: `e_${Date.now()}`, role: "ai", text: fallback }]);
-      speakText(fallback);
+      void speakText(fallback);
     } finally {
       setIsAiThinking(false);
+    }
+  };
+
+  const sendSlackRecording = async () => {
+    if (!recordedBlob || isTranscribingVoice || isAiThinking) return;
+    unlockPwaAudio();
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      setIsPreviewPlaying(false);
+    }
+    setIsTranscribingVoice(true);
+    setRecordError(null);
+    try {
+      const formData = new FormData();
+      const ext = recordedBlob.type.includes("mp4") ? "m4a" : "webm";
+      formData.append("audio", recordedBlob, `voice.${ext}`);
+      const res = await fetch("/api/admin/transcribe", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json()) as { ok?: boolean; transcript?: string };
+      const transcript = (json.transcript || "").trim();
+      if (!transcript) {
+        setRecordError("Couldn't catch that — try speaking a bit closer to the mic.");
+        setIsTranscribingVoice(false);
+        return;
+      }
+      cancelSlackRecording();
+      setIsTranscribingVoice(false);
+      await runPersonalAiCommand(transcript);
+    } catch {
+      setRecordError("Failed to transcribe voice note. Please try again.");
+      setIsTranscribingVoice(false);
     }
   };
 
@@ -2591,9 +2917,19 @@ export default function AdminPwaConsole() {
         </div>
       </div>
 
+      {/* Persistent PWA-safe HTMLAudio elements (always mounted so iOS/Android gesture unlock persists) */}
+      <audio ref={aiAudioRef} playsInline preload="auto" className="hidden" />
+      <audio
+        ref={previewAudioRef}
+        src={recordedAudioUrl || undefined}
+        playsInline
+        onEnded={() => setIsPreviewPlaying(false)}
+        className="hidden"
+      />
+
       {/* =====================================================================
           FULL-SCREEN PERSONAL AI ASSISTANT (JAMIE STYLE — OPENS FIRST!)
-          Centered Avatar + Horizontal Swipe Cards w/ Colored Strokes + TTS Voice
+          Centered Avatar + Horizontal Swipe Cards w/ Colored Strokes + Neural Aussie Voice
          ===================================================================== */}
       <AnimatePresence>
         {aiModalOpen && (
@@ -2611,6 +2947,7 @@ export default function AdminPwaConsole() {
               <button
                 type="button"
                 onClick={() => {
+                  unlockPwaAudio();
                   if (voiceEnabled) stopSpeaking();
                   setVoiceEnabled((v) => !v);
                 }}
@@ -2621,13 +2958,22 @@ export default function AdminPwaConsole() {
                 }`}
               >
                 {voiceEnabled ? <VolumeLoudBold size={16} /> : <VolumeCrossLinear size={16} />}
-                <span>{voiceEnabled ? (isAiSpeaking ? "Speaking..." : "Voice On") : "Muted"}</span>
+                <span>
+                  {voiceEnabled
+                    ? isGeneratingVoice
+                      ? "Preparing voice..."
+                      : isAiSpeaking
+                      ? "Speaking..."
+                      : "Aussie Voice On"
+                    : "Muted"}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   stopSpeaking();
+                  cancelSlackRecording();
                   setAiModalOpen(false);
                 }}
                 aria-label="Close AI Assistant"
@@ -2649,19 +2995,22 @@ export default function AdminPwaConsole() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (isAiSpeaking) {
+                    unlockPwaAudio();
+                    if (isAiSpeaking || isGeneratingVoice) {
                       stopSpeaking();
                     } else if (aiMessages.length > 0) {
                       const lastAi = [...aiMessages].reverse().find((m) => m.role === "ai");
-                      if (lastAi) speakText(lastAi.text, true);
+                      if (lastAi) void speakText(lastAi.text, true);
                     } else if (aiSuggestedTodos.length > 0) {
-                      speakText(
-                        `Hi Trent, you have ${aiSuggestedTodos.length} ${aiSuggestedTodos.length === 1 ? "task" : "tasks"} today, including ${urgentCount} urgent. Tap any card below or tell me what to handle.`,
+                      void speakText(
+                        `G'day Trent, you have ${aiSuggestedTodos.length} ${
+                          aiSuggestedTodos.length === 1 ? "task" : "tasks"
+                        } today, including ${urgentCount} urgent. Tap any card below or send me a voice note.`,
                         true
                       );
                     } else {
-                      speakText(
-                        `Hi Trent, you have no urgent tasks today. Tell me if you want to update your status or check your schedule.`,
+                      void speakText(
+                        `G'day Trent, you have no urgent tasks today. Send me a voice note if you want to update your status or check your schedule.`,
                         true
                       );
                     }
@@ -2673,10 +3022,14 @@ export default function AdminPwaConsole() {
                     animate={
                       isAiSpeaking
                         ? { scale: [1, 1.1, 1], opacity: [0.88, 1, 0.88] }
+                        : isGeneratingVoice
+                        ? { scale: [1, 1.04, 1], opacity: [0.92, 1, 0.92] }
                         : { scale: 1, opacity: 1 }
                     }
                     transition={
-                      isAiSpeaking ? { repeat: Infinity, duration: 1.2, ease: "easeInOut" } : {}
+                      isAiSpeaking || isGeneratingVoice
+                        ? { repeat: Infinity, duration: 1.15, ease: "easeInOut" }
+                        : {}
                     }
                     className="size-32 sm:size-36 rounded-[44%_56%_52%_48%/48%_44%_56%_52%] bg-[#D7EBC8] flex items-center justify-center p-2.5 shadow-[0_14px_34px_-10px_rgba(34,197,94,0.35)]"
                   >
@@ -2693,6 +3046,8 @@ export default function AdminPwaConsole() {
                   <p className="text-base sm:text-lg font-extrabold text-[#121212] leading-snug">
                     {isAiThinking
                       ? "Handling that for you, Trent..."
+                      : isGeneratingVoice
+                      ? "Preparing Aussie voice..."
                       : isAiSpeaking
                       ? "Speaking to you..."
                       : aiSuggestedTodos.length > 0
@@ -2701,7 +3056,7 @@ export default function AdminPwaConsole() {
                         } today`
                       : "Hi Trent, you have no tasks today"}
                   </p>
-                  {!isAiThinking && !isAiSpeaking && aiSuggestedTodos.length > 0 && (
+                  {!isAiThinking && !isAiSpeaking && !isGeneratingVoice && aiSuggestedTodos.length > 0 && (
                     <p className="text-xs font-semibold text-zinc-500">
                       {urgentCount > 0 && (
                         <span className="text-red-600 font-bold">{urgentCount} urgent</span>
@@ -2808,7 +3163,10 @@ export default function AdminPwaConsole() {
                       {m.role === "ai" && (
                         <button
                           type="button"
-                          onClick={() => speakText(m.text, true)}
+                          onClick={() => {
+                            unlockPwaAudio();
+                            void speakText(m.text, true);
+                          }}
                           className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-500 hover:text-[#121212] cursor-pointer"
                         >
                           <VolumeLoudBold size={13} />
@@ -2827,41 +3185,141 @@ export default function AdminPwaConsole() {
               )}
             </div>
 
-            {/* Bottom Input Bar: Text + Voice Mic */}
-            <div className="p-4 bg-white border-t border-zinc-200/70 shrink-0">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  runPersonalAiCommand();
-                }}
-                className="max-w-2xl mx-auto flex items-center gap-2"
-              >
-                <input
-                  type="text"
-                  value={aiCommandInput}
-                  onChange={(e) => setAiCommandInput(e.target.value)}
-                  placeholder="Tell AI to reply, block Friday, set status..."
-                  className="flex-1 min-h-[48px] bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => startVoiceDictation((t) => runPersonalAiCommand(t))}
-                  aria-label="Speak"
-                  className={`size-12 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                    isListeningVoice ? "bg-red-500 text-white animate-pulse" : "bg-[#FCE588] text-[#121212]"
-                  }`}
-                >
-                  <MicrophoneBold size={20} />
-                </button>
-                <button
-                  type="submit"
-                  disabled={!aiCommandInput.trim() || isAiThinking}
-                  aria-label="Send"
-                  className="size-12 rounded-full bg-[#121212] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <PlainBold size={19} />
-                </button>
-              </form>
+            {/* Bottom Input Bar: Text Input OR Slack-Style Voice Recorder (Record -> Stop -> Send / Cancel) */}
+            <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-zinc-200/70 shrink-0">
+              <div className="max-w-2xl mx-auto space-y-2">
+                {recordError && (
+                  <p className="text-[11px] font-semibold text-red-600 text-center">{recordError}</p>
+                )}
+
+                {recordPhase === "idle" && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      runPersonalAiCommand();
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={aiCommandInput}
+                      onChange={(e) => setAiCommandInput(e.target.value)}
+                      placeholder="Tell AI to reply, block Friday, set status..."
+                      className="flex-1 min-h-[48px] bg-[#F3F4F6] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={startSlackRecording}
+                      disabled={isAiThinking}
+                      aria-label="Record voice message"
+                      className="size-12 rounded-full bg-[#FCE588] hover:bg-[#f9db63] disabled:opacity-40 text-[#121212] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    >
+                      <MicrophoneBold size={20} />
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={!aiCommandInput.trim() || isAiThinking}
+                      aria-label="Send"
+                      className="size-12 rounded-full bg-[#121212] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <PlainBold size={19} />
+                    </button>
+                  </form>
+                )}
+
+                {recordPhase === "recording" && (
+                  <div className="min-h-[52px] rounded-full bg-red-50 border border-red-200 px-2.5 py-1.5 flex items-center gap-3">
+                    {/* Cancel recording */}
+                    <button
+                      type="button"
+                      onClick={cancelSlackRecording}
+                      aria-label="Cancel recording"
+                      className="size-10 rounded-full bg-white hover:bg-red-100 text-zinc-600 hover:text-red-600 border border-zinc-200/80 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    >
+                      <TrashBinMinimalisticBold size={18} />
+                    </button>
+
+                    {/* Live red dot + timer + Slack-style reactive audio waveform */}
+                    <div className="flex-1 min-w-0 flex items-center gap-2.5">
+                      <span className="size-2.5 rounded-full bg-red-500 animate-pulse shrink-0" />
+                      <span className="text-xs font-mono font-extrabold text-red-700 tabular-nums shrink-0">
+                        {formatTimer(recordSeconds)}
+                      </span>
+                      <div className="flex-1 flex items-center justify-center gap-1 h-7 overflow-hidden">
+                        {waveformBars.map((level, idx) => (
+                          <span
+                            key={idx}
+                            style={{ height: `${Math.max(20, level)}%` }}
+                            className="w-1 rounded-full bg-red-500/80 transition-[height] duration-75"
+                          />
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Stop recording button */}
+                    <button
+                      type="button"
+                      onClick={stopSlackRecording}
+                      aria-label="Stop recording"
+                      className="h-10 px-4 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs transition-colors"
+                    >
+                      <StopBold size={15} />
+                      <span>Stop</span>
+                    </button>
+                  </div>
+                )}
+
+                {recordPhase === "review" && (
+                  <div className="min-h-[52px] rounded-full bg-[#F3F4F6] border border-zinc-200 px-2.5 py-1.5 flex items-center gap-2.5">
+                    {/* Cancel / discard recorded clip */}
+                    <button
+                      type="button"
+                      onClick={cancelSlackRecording}
+                      disabled={isTranscribingVoice}
+                      aria-label="Discard voice note"
+                      className="size-10 rounded-full bg-white hover:bg-red-50 text-zinc-600 hover:text-red-600 border border-zinc-200/80 disabled:opacity-40 flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                    >
+                      <TrashBinMinimalisticBold size={18} />
+                    </button>
+
+                    {/* Play / Pause preview + clip duration */}
+                    <button
+                      type="button"
+                      onClick={togglePreviewPlayback}
+                      disabled={isTranscribingVoice}
+                      className="flex-1 min-w-0 h-10 px-3 rounded-full bg-white border border-zinc-200/70 flex items-center gap-2.5 text-left cursor-pointer disabled:opacity-50"
+                    >
+                      <span className="size-7 rounded-full bg-[#121212] text-white flex items-center justify-center shrink-0">
+                        {isPreviewPlaying ? <PauseBold size={13} /> : <PlayBold size={13} />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold text-[#121212] truncate">
+                          {isTranscribingVoice
+                            ? "Transcribing voice..."
+                            : isPreviewPlaying
+                            ? "Playing preview..."
+                            : "Voice note ready"}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono font-bold text-zinc-500 tabular-nums shrink-0">
+                        {formatTimer(recordSeconds)}
+                      </span>
+                    </button>
+
+                    {/* Send voice note to AI */}
+                    <button
+                      type="button"
+                      onClick={sendSlackRecording}
+                      disabled={isTranscribingVoice || isAiThinking}
+                      aria-label="Send voice note"
+                      className="h-10 px-4 rounded-full bg-[#121212] hover:bg-black disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    >
+                      <PlainBold size={15} />
+                      <span>{isTranscribingVoice ? "Sending..." : "Send"}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </motion.div>
         )}
