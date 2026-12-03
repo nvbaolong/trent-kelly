@@ -449,6 +449,9 @@ export default function AdminPwaConsole() {
     setTodayDateHeading(
       cur.toLocaleDateString("en-AU", { weekday: "long", month: "short", day: "numeric" })
     );
+    setTodayLabel(
+      cur.toLocaleDateString("en-AU", { weekday: "long", month: "short", day: "numeric" })
+    );
     for (let i = 0; i < 7; i++) {
       const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(
         cur.getDate()
@@ -1604,17 +1607,24 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE — DOCKET LIGHT MODE
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Docket Top Header: Avatar + Date/Greeting + Ask AI Pill + Bell */}
+        {/* Clean Top Header: Left = Hi Trent + Status w/ Alt Down (no avatar), Right = White Pill [Red Bell + Count + Avatar] */}
         <header className="sticky top-0 z-30 bg-[#F7F7F5]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
-          <div className="relative lg:hidden flex items-center gap-2.5 min-w-0">
-            <div className="relative shrink-0">
-              <img
-                src={imgScreenshotTrent}
-                alt="Trent Kelly"
-                className="size-10 rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
-              />
+          {/* Left: Hi Trent + Status with Alt Arrow Down */}
+          <div className="relative min-w-0">
+            <h1 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-[#141414] leading-tight truncate">
+              {activeTab === "home"
+                ? "Hi Trent"
+                : activeTab === "site"
+                ? "Fleet & Quotes"
+                : activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+            </h1>
+            <button
+              type="button"
+              onClick={() => setStatusMenuOpen((v) => !v)}
+              className="mt-0.5 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-zinc-500 hover:text-[#141414] transition-colors cursor-pointer"
+            >
               <span
-                className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-white ${
+                className={`size-2 rounded-full shrink-0 ${
                   data?.trentStatus.tone === "busy"
                     ? "bg-[#FFD23F]"
                     : data?.trentStatus.tone === "regional"
@@ -1624,29 +1634,16 @@ export default function AdminPwaConsole() {
                     : "bg-emerald-500"
                 }`}
               />
-            </div>
-
-            <div className="min-w-0">
-              <p className="text-[11px] font-medium text-zinc-400 leading-none truncate">
-                {todayDateHeading}
-              </p>
-              <div className="flex items-center gap-1.5 mt-1">
-                <p className="text-sm font-extrabold text-[#141414] leading-tight truncate">
-                  Good morning, Trent
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setStatusMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-white hover:bg-[#FFF3B8] border border-zinc-200/80 text-[10px] font-bold text-[#141414] transition-colors cursor-pointer shrink-0"
-                >
-                  <span>{data?.trentStatus.label || "Adelaide"}</span>
-                  <AltArrowDownLinear
-                    size={11}
-                    className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
-                  />
-                </button>
-              </div>
-            </div>
+              <span className="truncate">
+                {data?.trentStatus.label || "Adelaide"} · {data?.trentStatus.detail || "Available"}
+              </span>
+              <AltArrowDownLinear
+                size={14}
+                className={`text-zinc-500 transition-transform shrink-0 ${
+                  statusMenuOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
 
             <AnimatePresence>
               {statusMenuOpen && (
@@ -1687,10 +1684,7 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          <h1 className="hidden lg:block text-2xl font-extrabold tracking-tight text-[#141414] capitalize">
-            {activeTab === "home" ? "Today" : activeTab === "site" ? "Fleet & Quotes" : activeTab}
-          </h1>
-
+          {/* Right: Combined White Pill [Red Notification Bell + Count + Trent Avatar] */}
           <div className="flex items-center gap-2 shrink-0">
             {installPrompt && (
               <button
@@ -1705,26 +1699,44 @@ export default function AdminPwaConsole() {
                 Install
               </button>
             )}
-            {/* Signature Docket "Ask" Obsidian Pill Button */}
-            <button
-              type="button"
-              onClick={() => setAiModalOpen(true)}
-              className="h-9 px-3.5 rounded-full bg-[#141414] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
-            >
-              <StarsMinimalisticBold size={14} className="text-[#FFD23F]" />
-              <span>Ask</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("inbox")}
-              aria-label="Notifications"
-              className="relative size-9 rounded-full bg-white border border-zinc-200/80 shadow-2xs flex items-center justify-center text-[#141414] cursor-pointer"
-            >
-              <BellBingBold size={17} />
-              {(data?.counters.needsReply || 0) > 0 && (
-                <span className="absolute top-1.5 right-2 size-2 rounded-full bg-red-500" />
-              )}
-            </button>
+
+            <div className="inline-flex items-center gap-2.5 bg-white rounded-full p-1 pl-3.5 border border-zinc-200/75 shadow-[0_4px_16px_rgba(0,0,0,0.06)]">
+              <button
+                type="button"
+                onClick={() => setActiveTab("inbox")}
+                aria-label="Notifications"
+                className="inline-flex items-center gap-1.5 cursor-pointer group"
+              >
+                <BellBingBold
+                  size={20}
+                  className={
+                    (data?.counters.needsReply || 0) > 0
+                      ? "text-[#EA2027] group-hover:scale-105 transition-transform"
+                      : "text-zinc-400 group-hover:text-[#141414] transition-colors"
+                  }
+                />
+                <span
+                  className={`text-base font-extrabold tabular-nums leading-none ${
+                    (data?.counters.needsReply || 0) > 0 ? "text-[#EA2027]" : "text-zinc-500"
+                  }`}
+                >
+                  {data?.counters.needsReply || 0}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusMenuOpen((v) => !v)}
+                aria-label="Trent Profile"
+                className="size-10 rounded-full overflow-hidden ring-1 ring-zinc-200/70 shrink-0 cursor-pointer"
+              >
+                <img
+                  src={imgScreenshotTrent}
+                  alt="Trent Kelly"
+                  className="size-full object-cover object-top"
+                />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -1734,29 +1746,10 @@ export default function AdminPwaConsole() {
           ) : (
             <>
               {/* =============================================================
-                  TAB 1: TODAY (DOCKET LIGHT MODE — CRISP MONOCHROME + SUNNY GOLD)
+                  TAB 1: HOME (CALENDAR DIRECTLY BELOW HI TRENT HEADER)
                  ============================================================= */}
               {activeTab === "home" && bucket && (
-                <div className="space-y-5">
-                  {/* Title + Progress Pill Row */}
-                  <div className="flex items-center justify-between gap-3 px-0.5">
-                    <h1 className="text-[30px] sm:text-[32px] font-extrabold tracking-tight leading-none text-[#141414]">
-                      Today
-                    </h1>
-                    <button
-                      type="button"
-                      onClick={() => setAiModalOpen(true)}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-zinc-200/80 shadow-2xs text-xs font-bold text-[#141414] cursor-pointer"
-                    >
-                      <span className="size-3.5 rounded-full border-2 border-[#141414] border-t-[#FFD23F]" />
-                      <span>
-                        {aiSuggestedTodos.length > 0
-                          ? `${urgentCount} urgent · ${aiSuggestedTodos.length} open`
-                          : "All caught up"}
-                      </span>
-                    </button>
-                  </div>
-
+                <div className="space-y-4">
                   {/* "Your day" Docket Timeline Bar + Interactive 7-Day Calendar Card */}
                   <div className="bg-white rounded-[22px] border border-zinc-200/80 shadow-[0_2px_10px_rgba(0,0,0,0.025)] p-4 sm:p-5 space-y-4">
                     <div className="flex items-center justify-between gap-2">
