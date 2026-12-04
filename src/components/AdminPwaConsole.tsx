@@ -3251,7 +3251,7 @@ export default function AdminPwaConsole() {
                         const mer = (m[3] || "").toUpperCase();
                         if (mer === "PM" && hr < 12) hr += 12;
                         if (mer === "AM" && hr === 12) hr = 0;
-                        return Math.max(8, Math.min(17, hr));
+                        return Math.max(0, Math.min(23, hr));
                       };
 
                       // 1. Timed Meetings / Consultations
@@ -3274,9 +3274,6 @@ export default function AdminPwaConsole() {
                         return true;
                       });
 
-                      // Hourly slots 08:00 AM -> 05:00 PM
-                      const hourSlots = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
-                      const clampedNowHour = Math.max(8, Math.min(17, currentTimeInfo.hour));
                       const formatHourLabel = (h: number) => {
                         const suffix = h >= 12 ? "PM" : "AM";
                         const hr12 = h % 12 === 0 ? 12 : h % 12;
@@ -3291,12 +3288,26 @@ export default function AdminPwaConsole() {
                         bookingsByHour.set(hr, arr);
                       }
 
+                      // Compact timeline: only show hours around actual scheduled tasks (not full day)
+                      const bookingHours = Array.from(bookingsByHour.keys()).sort((a, b) => a - b);
+                      const isViewingToday = !selectedCalDate || selectedCalDate === baseTodayIso;
+                      const nowHour = currentTimeInfo.hour;
+                      const isNowNearTask =
+                        isViewingToday &&
+                        bookingHours.some((h) => Math.abs(h - nowHour) <= 1);
+
+                      const slotSet = new Set<number>(bookingHours);
+                      if (isNowNearTask) {
+                        slotSet.add(nowHour);
+                      }
+                      const hourSlots = Array.from(slotSet).sort((a, b) => a - b);
+
                       return (
                         <div className="relative">
-                          {/* Hourly Vertical Timeline Rows (8 AM -> 5 PM) */}
+                          {/* Compact Hourly Vertical Timeline Rows (Only Near Scheduled Tasks) */}
                           {hourSlots.map((hr) => {
                             const slotBookings = bookingsByHour.get(hr) || [];
-                            const isNowRow = hr === clampedNowHour;
+                            const isNowRow = isNowNearTask && hr === nowHour;
                             return (
                               <div key={hr} className="flex items-stretch">
                                 {/* Left Time Label Column */}
