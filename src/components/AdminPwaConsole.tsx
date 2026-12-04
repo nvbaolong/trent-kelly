@@ -499,40 +499,8 @@ export default function AdminPwaConsole() {
   } | null>(null);
 
   // Lock outer document scroll for the entire /admin PWA app shell so inner views scroll cleanly
-  // without background bleed or JS viewport jerking.
+  // without background bleed or clipping.
   useBodyScrollLock(true);
-
-  // Fix iOS Standalone PWA WebKit bug where `fixed inset-0` / `100vh` stops ~47-59px short
-  // of the physical screen bottom (leaving a bottom gap equal to the status bar height).
-  const [pwaFullHeight, setPwaFullHeight] = useState<number | null>(null);
-  useEffect(() => {
-    const syncStandaloneHeight = () => {
-      const isStandalone =
-        window.matchMedia("(display-mode: standalone)").matches ||
-        Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
-      if (!isStandalone) {
-        setPwaFullHeight(null);
-        return;
-      }
-      const isPortrait = window.innerWidth <= window.innerHeight;
-      const physicalH = isPortrait
-        ? Math.max(window.screen.height, window.screen.width)
-        : Math.min(window.screen.height, window.screen.width);
-      // Only apply when WebKit reports a truncated innerHeight in standalone mode
-      if (physicalH > window.innerHeight && physicalH - window.innerHeight <= 120) {
-        setPwaFullHeight(physicalH);
-      } else {
-        setPwaFullHeight(null);
-      }
-    };
-    syncStandaloneHeight();
-    window.addEventListener("resize", syncStandaloneHeight);
-    window.addEventListener("orientationchange", syncStandaloneHeight);
-    return () => {
-      window.removeEventListener("resize", syncStandaloneHeight);
-      window.removeEventListener("orientationchange", syncStandaloneHeight);
-    };
-  }, []);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -1744,10 +1712,7 @@ export default function AdminPwaConsole() {
   })();
 
   return (
-    <div
-      style={pwaFullHeight ? { height: `${pwaFullHeight}px`, bottom: "auto" } : undefined}
-      className="fixed inset-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none"
-    >
+    <div className="fixed inset-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none">
       {!aiModalOpen && (
         <>
           {/* =====================================================================
@@ -4500,7 +4465,7 @@ export default function AdminPwaConsole() {
       {/* =====================================================================
           FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
-      <div className="lg:hidden absolute bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden absolute bottom-3 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
           className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
