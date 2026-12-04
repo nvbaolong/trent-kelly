@@ -478,6 +478,9 @@ export default function AdminPwaConsole() {
   const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
   const [fullCalExpanded, setFullCalExpanded] = useState<boolean>(false);
   const [showAddTaskDrawer, setShowAddTaskDrawer] = useState<boolean>(false);
+  const [manualReplyOpen, setManualReplyOpen] = useState<boolean>(false);
+  const [editingQuote, setEditingQuote] = useState<QuoteRecord | null>(null);
+  const [quoteModalStatus, setQuoteModalStatus] = useState<"new" | "quoted" | "won">("quoted");
   const [showBlackoutDrawer, setShowBlackoutDrawer] = useState<boolean>(false);
   const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
@@ -1161,11 +1164,10 @@ export default function AdminPwaConsole() {
     senderName: string,
     latestText: string
   ) => {
-    setAiModalOpen(false);
-    setActiveTab("inbox");
     setInboxChannel(channel);
     setOpenThreadId(id);
     setDraftReply("");
+    setManualReplyOpen(true);
     generateAiDraft(channel, senderName, latestText);
   };
 
@@ -1876,8 +1878,11 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE — WARM SOFT STONE MINIMALISM
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Top Header: Left = Small Avatar + Time Greeting + Short Status & Change v, Right = Count + Inbox Icon */}
-        <header className="sticky top-0 z-30 bg-[#F4F3EF]/92 backdrop-blur-md px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-3">
+        {/* Clean Top Header: Safe-Area Top Inset for iOS/Mobile PWA so nothing is covered */}
+        <header
+          style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
+          className="sticky top-0 z-40 bg-[#F4F3EF]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pb-3 flex items-center justify-between gap-3"
+        >
           <div className="relative flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -2719,20 +2724,30 @@ export default function AdminPwaConsole() {
                           </div>
                         ) : (
                           <>
-                            <div className="px-4 py-3 border-b border-zinc-100 flex items-center gap-2.5">
+                            <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenThreadId(null)}
+                                  className="md:hidden size-9 rounded-full bg-[#F2F0EC] flex items-center justify-center cursor-pointer shrink-0"
+                                >
+                                  <AltArrowLeftLinear size={18} />
+                                </button>
+                                <p className="text-sm font-extrabold truncate">
+                                  {activeChat &&
+                                    (activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`)}
+                                  {activeEmail && activeEmail.fromName}
+                                  {activeLinkedIn && activeLinkedIn.senderName}
+                                </p>
+                              </div>
                               <button
                                 type="button"
-                                onClick={() => setOpenThreadId(null)}
-                                className="md:hidden size-9 rounded-full bg-[#F2F0EC] flex items-center justify-center cursor-pointer"
+                                onClick={() => setManualReplyOpen(true)}
+                                className="px-3 py-1.5 rounded-full bg-[#232220] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                               >
-                                <AltArrowLeftLinear size={18} />
+                                <Pen2Linear size={13} />
+                                <span>Manual Reply</span>
                               </button>
-                              <p className="text-sm font-extrabold truncate">
-                                {activeChat &&
-                                  (activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`)}
-                                {activeEmail && activeEmail.fromName}
-                                {activeLinkedIn && activeLinkedIn.senderName}
-                              </p>
                             </div>
 
                             <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F8FA] max-h-[280px]">
@@ -3092,77 +3107,7 @@ export default function AdminPwaConsole() {
                       )}
                     </AnimatePresence>
 
-                    {/* Collapsible Add Task Drawer */}
-                    <AnimatePresence initial={false}>
-                      {showAddTaskDrawer && (
-                        <motion.div
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          className="overflow-hidden pt-3 border-t border-[#ECE9E3] space-y-2.5"
-                        >
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <input
-                              type="text"
-                              value={newTodoTitle}
-                              onChange={(e) => setNewTodoTitle(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" && newTodoTitle.trim()) {
-                                  e.preventDefault();
-                                  void handleAddCustomTodo();
-                                }
-                              }}
-                              placeholder="New task (e.g. Check pitch moisture)..."
-                              className="flex-1 min-h-[42px] bg-[#F2F0EC] focus:bg-white rounded-full px-4 text-xs sm:text-sm outline-none"
-                            />
-                            <div className="flex items-center gap-2">
-                              <select
-                                value={newTodoCategory}
-                                onChange={(e) => setNewTodoCategory(e.target.value)}
-                                className="min-h-[42px] bg-[#F2F0EC] rounded-full px-3 text-xs font-bold text-[#232220] outline-none"
-                              >
-                                {(
-                                  data.botControls.aiCategories || [
-                                    "Urgent Replies",
-                                    "Consultations",
-                                    "Equipment Quotes",
-                                    "Field Operations",
-                                  ]
-                                ).map((cat) => (
-                                  <option key={cat} value={cat}>
-                                    {cat}
-                                  </option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setNewTodoPriority((p) => (p === "urgent" ? "later" : "urgent"))
-                                }
-                                className={`min-h-[42px] px-3 rounded-full text-xs font-extrabold cursor-pointer ${
-                                  newTodoPriority === "urgent"
-                                    ? "bg-[#FFF1EE] text-[#D93D2E]"
-                                    : "bg-[#F2F0EC] text-[#6E6A63]"
-                                }`}
-                              >
-                                {newTodoPriority === "urgent" ? "Urgent" : "Normal"}
-                              </button>
-                              <LoadingButton
-                                onClick={async () => {
-                                  await handleAddCustomTodo();
-                                  setShowAddTaskDrawer(false);
-                                }}
-                                idleLabel="Add"
-                                successLabel="Added"
-                                variant="primary"
-                                disabled={!newTodoTitle.trim()}
-                                className="!rounded-full !min-h-[42px] !px-4"
-                              />
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
+                    {/* New Task opens as a dedicated SpringSheet popup below */}
 
                     {/* Collapsible Block Out Weekdays Drawer */}
                     <AnimatePresence initial={false}>
@@ -3870,54 +3815,33 @@ export default function AdminPwaConsole() {
                           <p className="text-xs font-medium text-[#4A4742]">
                             Items: {q.items.join(", ")}
                           </p>
-                          <input
-                            type="text"
-                            value={quotePrices[q.id] ?? q.quotedPrice ?? ""}
-                            onChange={(e) =>
-                              setQuotePrices((prev) => ({ ...prev, [q.id]: e.target.value }))
-                            }
-                            placeholder="Enter POA price..."
-                            className="w-full min-h-[42px] bg-[#F2F0EC] rounded-full px-4 text-xs outline-none"
-                          />
-                          <div className="grid grid-cols-2 gap-2">
-                            <LoadingButton
-                              onClick={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_quote",
-                                    quoteId: q.id,
-                                    status: "quoted",
-                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
-                                  }),
-                                });
-                                await fetchOverview(true);
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <span className="text-xs font-bold text-[#232220]">
+                              {quotePrices[q.id] || q.quotedPrice
+                                ? `Quoted: ${quotePrices[q.id] ?? q.quotedPrice}`
+                                : "No price quoted yet"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingQuote(q);
+                                setQuoteModalStatus(
+                                  q.status === "won"
+                                    ? "won"
+                                    : q.status === "quoted"
+                                    ? "quoted"
+                                    : "quoted"
+                                );
+                                setQuotePrices((prev) => ({
+                                  ...prev,
+                                  [q.id]: prev[q.id] ?? q.quotedPrice ?? "",
+                                }));
                               }}
-                              idleLabel="Mark Quoted"
-                              successLabel="Saved"
-                              variant="primary"
-                              className="!rounded-full"
-                            />
-                            <LoadingButton
-                              onClick={async () => {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_quote",
-                                    quoteId: q.id,
-                                    status: "won",
-                                    quotedPrice: quotePrices[q.id] ?? q.quotedPrice,
-                                  }),
-                                });
-                                await fetchOverview(true);
-                              }}
-                              idleLabel="Mark Won"
-                              successLabel="Won!"
-                              variant="gold"
-                              className="!rounded-full"
-                            />
+                              className="min-h-[38px] px-4 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                            >
+                              <Pen2Linear size={14} />
+                              <span>Update Quote</span>
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -4598,8 +4522,11 @@ export default function AdminPwaConsole() {
             aria-modal="true"
             className="fixed inset-0 z-50 bg-[#F4F3EF] flex flex-col"
           >
-            {/* Top Bar: Home Button on Left (Speak On/Off removed) */}
-            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
+            {/* Top Bar: Home Button on Left with Safe-Area Top Inset for Mobile PWA */}
+            <div
+              style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
+              className="px-4 sm:px-8 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0"
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -5339,6 +5266,408 @@ export default function AdminPwaConsole() {
             className="w-full !rounded-full"
           />
         </div>
+      </SpringSheet>
+
+      {/* NEW TASK POPUP */}
+      <SpringSheet
+        open={showAddTaskDrawer}
+        onClose={() => setShowAddTaskDrawer(false)}
+        title="New Task"
+        subtitle="Add a task to your Schedule & To-Do list"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+              Task Title *
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                value={newTodoTitle}
+                onChange={(e) => setNewTodoTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newTodoTitle.trim()) {
+                    e.preventDefault();
+                    void (async () => {
+                      await handleAddCustomTodo();
+                      setShowAddTaskDrawer(false);
+                    })();
+                  }
+                }}
+                placeholder="e.g. Check pitch moisture at Adelaide Oval"
+                className="w-full min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl pl-4 pr-12 text-sm text-[#232220] outline-none transition-colors"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  startVoiceDictation((t) =>
+                    setNewTodoTitle((prev) => (prev ? `${prev} ${t}` : t))
+                  )
+                }
+                aria-label="Dictate task title"
+                className="absolute right-2 top-1/2 -translate-y-1/2 size-8 rounded-full bg-white hover:bg-zinc-100 text-[#232220] flex items-center justify-center shadow-2xs cursor-pointer"
+              >
+                <MicrophoneBold size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+              Priority
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setNewTodoPriority("later")}
+                className={`min-h-[44px] rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                  newTodoPriority === "later"
+                    ? "bg-[#ECF8F0] border-[#2FA05E] text-[#22804A]"
+                    : "bg-[#F4F3EF] border-transparent text-[#6E6A63]"
+                }`}
+              >
+                Normal
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewTodoPriority("urgent")}
+                className={`min-h-[44px] rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                  newTodoPriority === "urgent"
+                    ? "bg-[#FFF1EE] border-[#E54D3E] text-[#D93D2E]"
+                    : "bg-[#F4F3EF] border-transparent text-[#6E6A63]"
+                }`}
+              >
+                Urgent
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+              Category
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {(
+                data?.botControls.aiCategories || [
+                  "Urgent Replies",
+                  "Consultations",
+                  "Equipment Quotes",
+                  "Field Operations",
+                ]
+              ).map((cat) => {
+                const selected = newTodoCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setNewTodoCategory(cat)}
+                    className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                      selected
+                        ? "bg-[#232220] border-[#232220] text-white"
+                        : "bg-[#F4F3EF] border-transparent text-[#5A564F] hover:bg-[#EAE7E1]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowAddTaskDrawer(false)}
+              className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
+            >
+              Cancel
+            </button>
+            <LoadingButton
+              onClick={async () => {
+                await handleAddCustomTodo();
+                setShowAddTaskDrawer(false);
+              }}
+              idleLabel="Create Task"
+              loadingLabel="Adding..."
+              successLabel="Added!"
+              variant="primary"
+              disabled={!newTodoTitle.trim()}
+              className="flex-1 !rounded-full !min-h-[46px]"
+            />
+          </div>
+        </div>
+      </SpringSheet>
+
+      {/* MANUAL REPLY POPUP (WEBSITE CHAT / EMAIL / LINKEDIN) */}
+      <SpringSheet
+        open={manualReplyOpen && Boolean(activeChat || activeEmail || activeLinkedIn)}
+        onClose={() => setManualReplyOpen(false)}
+        title={
+          activeChat
+            ? `Reply to ${activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`}`
+            : activeEmail
+            ? `Reply to ${activeEmail.fromName}`
+            : activeLinkedIn
+            ? `Reply to ${activeLinkedIn.senderName}`
+            : "Manual Reply"
+        }
+        subtitle={
+          activeChat
+            ? "Website Live Chat · Human Takeover"
+            : activeEmail
+            ? `Email · ${activeEmail.subject}`
+            : activeLinkedIn
+            ? `LinkedIn · ${activeLinkedIn.company}`
+            : ""
+        }
+      >
+        <div className="space-y-4">
+          {/* Recent conversation context */}
+          <div className="max-h-44 overflow-y-auto rounded-2xl bg-[#F4F3EF] p-3 space-y-2">
+            {activeChat &&
+              activeChat.messages.slice(-4).map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    m.role === "user"
+                      ? "bg-white text-[#232220] mr-6"
+                      : "bg-[#232220] text-white ml-6"
+                  }`}
+                >
+                  {m.content}
+                </div>
+              ))}
+            {activeEmail &&
+              activeEmail.messages.slice(-4).map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    m.sender === "client"
+                      ? "bg-white text-[#232220] mr-6"
+                      : "bg-[#232220] text-white ml-6"
+                  }`}
+                >
+                  {m.body}
+                </div>
+              ))}
+            {activeLinkedIn &&
+              activeLinkedIn.messages.slice(-4).map((m) => (
+                <div
+                  key={m.id}
+                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    m.sender === "contact"
+                      ? "bg-white text-[#232220] mr-6"
+                      : "bg-[#232220] text-white ml-6"
+                  }`}
+                >
+                  {m.body}
+                </div>
+              ))}
+          </div>
+
+          {/* Quick AI Tone / Draft Options + Voice */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63] inline-flex items-center gap-1">
+                <MagicStick3Bold size={13} className="text-[#D99B16]" />
+                <span>{isDrafting ? "Drafting reply..." : "Quick AI Draft"}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  startVoiceDictation((t) =>
+                    setDraftReply((prev) => (prev ? `${prev} ${t}` : t))
+                  )
+                }
+                className="px-3 py-1 rounded-full bg-[#EFF6FD] text-[#2B72B8] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <MicrophoneBold size={12} />
+                <span>Speak</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: "AI Draft", hint: "" },
+                { label: "Shorter", hint: "Shorter and direct" },
+                { label: "Friendly", hint: "Warm Australian tone" },
+                { label: "Book a Call", hint: "Suggest a quick 15-minute phone call this week" },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  onClick={() => {
+                    const sender =
+                      activeChat?.visitorName ||
+                      activeEmail?.fromName ||
+                      activeLinkedIn?.senderName ||
+                      "Client";
+                    const ctx =
+                      activeChat?.messages[activeChat.messages.length - 1]?.content ||
+                      activeEmail?.messages[activeEmail.messages.length - 1]?.body ||
+                      activeLinkedIn?.messages[activeLinkedIn.messages.length - 1]?.body ||
+                      "";
+                    generateAiDraft(
+                      inboxChannel as "chat" | "email" | "linkedin",
+                      sender,
+                      ctx,
+                      opt.hint
+                    );
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-extrabold cursor-pointer transition-colors"
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Reply Input Field */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+              Your Message
+            </label>
+            <textarea
+              rows={4}
+              value={draftReply}
+              onChange={(e) => setDraftReply(e.target.value)}
+              placeholder="Write your reply..."
+              className="w-full bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl p-3.5 text-sm text-[#232220] outline-none resize-none transition-colors"
+            />
+          </div>
+
+          {/* Send Action */}
+          <div className="flex gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setManualReplyOpen(false)}
+              className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
+            >
+              Cancel
+            </button>
+            {activeLinkedIn ? (
+              <CopyButton
+                text={draftReply}
+                label="Copy & Open LinkedIn ↗"
+                copiedLabel="Copied!"
+                onAfterCopy={() => {
+                  void handleSendReply();
+                  setManualReplyOpen(false);
+                  window.open(activeLinkedIn.profileUrl, "_blank", "noopener");
+                }}
+                className="flex-1 !rounded-full !min-h-[46px]"
+              />
+            ) : (
+              <LoadingButton
+                onClick={async () => {
+                  await handleSendReply();
+                  setManualReplyOpen(false);
+                }}
+                idleLabel="Send Reply"
+                loadingLabel="Sending..."
+                successLabel="Sent!"
+                icon={<PlainBold size={15} />}
+                variant="primary"
+                disabled={!draftReply.trim()}
+                className="flex-1 !rounded-full !min-h-[46px]"
+              />
+            )}
+          </div>
+        </div>
+      </SpringSheet>
+
+      {/* UPDATE POA QUOTE POPUP */}
+      <SpringSheet
+        open={Boolean(editingQuote)}
+        onClose={() => setEditingQuote(null)}
+        title={editingQuote ? `Quote · ${editingQuote.name}` : "Update Quote"}
+        subtitle={editingQuote?.organization}
+      >
+        {editingQuote && (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-[#FFF9E6] border border-[#F7E8B5] p-3.5 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#B5790A]">
+                Requested Equipment
+              </p>
+              <p className="text-xs font-semibold text-[#232220]">
+                {editingQuote.items.join(", ")}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                POA Price / Offer
+              </label>
+              <input
+                type="text"
+                value={quotePrices[editingQuote.id] ?? editingQuote.quotedPrice ?? ""}
+                onChange={(e) =>
+                  setQuotePrices((prev) => ({ ...prev, [editingQuote.id]: e.target.value }))
+                }
+                placeholder="e.g. $18,500 + GST (incl. delivery)"
+                className="w-full min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                Quote Status
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: "new", label: "New", active: "bg-[#EFF6FD] border-[#3B82C4] text-[#2B72B8]" },
+                    { id: "quoted", label: "Quoted", active: "bg-[#FFF9E6] border-[#D99B16] text-[#B5790A]" },
+                    { id: "won", label: "Won", active: "bg-[#ECF8F0] border-[#2FA05E] text-[#22804A]" },
+                  ] as const
+                ).map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setQuoteModalStatus(st.id)}
+                    className={`min-h-[42px] rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                      quoteModalStatus === st.id
+                        ? st.active
+                        : "bg-[#F4F3EF] border-transparent text-[#6E6A63]"
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingQuote(null)}
+                className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <LoadingButton
+                onClick={async () => {
+                  await fetch("/api/admin/actions", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "update_quote",
+                      quoteId: editingQuote.id,
+                      status: quoteModalStatus,
+                      quotedPrice: quotePrices[editingQuote.id] ?? editingQuote.quotedPrice,
+                    }),
+                  });
+                  await fetchOverview(true);
+                  setEditingQuote(null);
+                }}
+                idleLabel="Save Quote"
+                loadingLabel="Saving..."
+                successLabel="Saved!"
+                variant="primary"
+                className="flex-1 !rounded-full !min-h-[46px]"
+              />
+            </div>
+          </div>
+        )}
       </SpringSheet>
     </div>
   );

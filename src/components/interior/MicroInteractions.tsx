@@ -386,7 +386,7 @@ export function SpringSheet({
           role="dialog"
           aria-modal="true"
           onClick={onClose}
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6"
+          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6"
         >
           <motion.div
             initial={reduced ? { opacity: 0 } : { y: 40, opacity: 0, scale: 0.98 }}
@@ -416,7 +416,12 @@ export function SpringSheet({
               </button>
             </div>
 
-            <div className="overflow-y-auto flex-1 p-5">{children}</div>
+            <div
+              className="overflow-y-auto flex-1 p-5"
+              style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)" }}
+            >
+              {children}
+            </div>
           </motion.div>
         </motion.div>
       )}
