@@ -1895,11 +1895,8 @@ export default function AdminPwaConsole() {
           MAIN VISUAL WORKSPACE — SAME SAFE-AREA APP SHELL AS TRENT AI PAGE
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Non-scrolling Top Header: Identical Safe-Area Top Inset to AI Chat Page */}
-        <header
-          style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
-          className="shrink-0 z-40 bg-[#F4F3EF] px-4 sm:px-6 lg:px-8 pb-3 flex items-center justify-between gap-3"
-        >
+        {/* Non-scrolling Top Header: Comfortable Top Safe-Area Breathing Room on Mobile */}
+        <header className="shrink-0 z-40 bg-[#F4F3EF] px-4 sm:px-6 lg:px-8 pt-[max(2.5rem,calc(env(safe-area-inset-top,0px)+1.25rem))] lg:pt-5 pb-3 flex items-center justify-between gap-3">
           <div className="relative flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -4540,11 +4537,8 @@ export default function AdminPwaConsole() {
          ===================================================================== */}
       {aiModalOpen && (
         <div className="flex-1 flex flex-col min-h-0 w-full bg-[#F4F3EF] overflow-hidden">
-            {/* Top Bar: Home Button on Left with Safe-Area Top Inset for Mobile PWA */}
-            <div
-              style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
-              className="px-4 sm:px-8 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0"
-            >
+            {/* Top Bar: Home Button on Left with Comfortable Top Safe-Area Breathing Room */}
+            <div className="px-4 sm:px-8 pt-[max(2.5rem,calc(env(safe-area-inset-top,0px)+1.25rem))] lg:pt-5 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
