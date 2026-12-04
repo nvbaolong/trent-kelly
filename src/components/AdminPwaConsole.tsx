@@ -4463,9 +4463,9 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
+          FLOATING FROSTED SOFT STONE BOTTOM DOCK (3px FROM BOTTOM)
          ===================================================================== */}
-      <div className="lg:hidden absolute bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden absolute bottom-[3px] inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
           className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
@@ -4841,8 +4841,8 @@ export default function AdminPwaConsole() {
               )}
             </div>
 
-            {/* Bottom Input Bar: Text Input OR Slack-Style Voice Recorder (Record -> Stop -> Send / Cancel) */}
-            <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-zinc-200/70 shrink-0">
+            {/* Bottom Input Bar: 3px from bottom edge */}
+            <div className="px-3.5 pt-2.5 pb-[3px] bg-white border-t border-zinc-200/70 shrink-0">
               <div className="max-w-2xl mx-auto space-y-2">
                 {recordError && (
                   <p className="text-[11px] font-semibold text-red-600 text-center">{recordError}</p>

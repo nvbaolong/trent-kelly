@@ -458,11 +458,8 @@ export function SpringSheet({
             </div>
 
             <div
-              className="overflow-y-auto overscroll-contain touch-pan-y flex-1 p-5"
-              style={{
-                paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)",
-                WebkitOverflowScrolling: "touch",
-              }}
+              className="overflow-y-auto overscroll-contain touch-pan-y flex-1 p-5 pb-3"
+              style={{ WebkitOverflowScrolling: "touch" }}
             >
               {children}
             </div>
