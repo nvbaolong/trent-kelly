@@ -48,6 +48,8 @@ import {
   CopyButton,
   LiveActivityPill,
   SpringSheet,
+  useBodyScrollLock,
+  useVisualViewport,
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
@@ -496,6 +498,11 @@ export default function AdminPwaConsole() {
     confirmLabel: string;
     onConfirm: () => Promise<void>;
   } | null>(null);
+
+  // Lock background page scroll whenever TRENT AI or Confirm Dialog is open,
+  // and track live visualViewport height/offsetTop so iOS keyboard never causes jumping.
+  useBodyScrollLock(aiModalOpen || Boolean(confirmDialog));
+  const aiVp = useVisualViewport(aiModalOpen);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -4514,13 +4521,18 @@ export default function AdminPwaConsole() {
       <AnimatePresence>
         {aiModalOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 18 }}
-            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-[#F4F3EF] flex flex-col"
+            style={
+              aiVp
+                ? { top: `${aiVp.offsetTop}px`, height: `${aiVp.height}px` }
+                : { top: 0, bottom: 0 }
+            }
+            className="fixed left-0 right-0 z-50 bg-[#F4F3EF] flex flex-col overscroll-none"
           >
             {/* Top Bar: Home Button on Left with Safe-Area Top Inset for Mobile PWA */}
             <div
@@ -4543,7 +4555,10 @@ export default function AdminPwaConsole() {
             </div>
 
             {/* Scrollable Center Body */}
-            <div className="flex-1 overflow-y-auto flex flex-col">
+            <div
+              className="flex-1 overflow-y-auto overscroll-contain touch-pan-y flex flex-col"
+              style={{ WebkitOverflowScrolling: "touch" }}
+            >
               {/* Centered Hero Title, Transparent Floating Cricket AI Avatar & Greeting */}
               <div className="flex flex-col items-center text-center px-6 pt-1 pb-3 shrink-0">
                 <h2 className="text-2xl sm:text-3xl font-black tracking-tight uppercase text-[#232220]">
@@ -4858,8 +4873,15 @@ export default function AdminPwaConsole() {
                       type="text"
                       value={aiCommandInput}
                       onChange={(e) => setAiCommandInput(e.target.value)}
-                      placeholder="Tell AI to reply, block Friday, set status..."
-                      className="flex-1 min-h-[48px] bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#121212] rounded-full px-5 text-sm outline-none"
+                      onFocus={() => {
+                        setTimeout(() => {
+                          aiScrollRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+                        }, 150);
+                      }}
+                      enterKeyHint="send"
+                      autoComplete="off"
+                      placeholder="Ask Trent AI anything..."
+                      className="flex-1 min-w-0 min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 focus:border-[#232220] rounded-full px-4 text-sm text-[#232220] outline-none transition-colors"
                     />
                     <button
                       type="button"

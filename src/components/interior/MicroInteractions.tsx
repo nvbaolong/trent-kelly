@@ -5,6 +5,80 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircleBold, CloseCircleLinear, CopyLinear, RestartBold } from "solar-icon-set";
 
 // ============================================================================
+// SHARED MOBILE PWA HOOKS: REF-COUNTED BODY SCROLL LOCK & VISUAL VIEWPORT
+// ============================================================================
+let activeScrollLocks = 0;
+let savedBodyScrollY = 0;
+
+export function useBodyScrollLock(locked: boolean) {
+  useEffect(() => {
+    if (!locked || typeof window === "undefined") return;
+
+    if (activeScrollLocks === 0) {
+      savedBodyScrollY = window.scrollY;
+      document.documentElement.style.overflow = "hidden";
+      document.body.style.position = "fixed";
+      document.body.style.top = `-${savedBodyScrollY}px`;
+      document.body.style.left = "0";
+      document.body.style.right = "0";
+      document.body.style.width = "100%";
+      document.body.style.overflow = "hidden";
+      document.body.style.overscrollBehavior = "none";
+    }
+    activeScrollLocks += 1;
+
+    return () => {
+      activeScrollLocks = Math.max(0, activeScrollLocks - 1);
+      if (activeScrollLocks === 0) {
+        document.documentElement.style.overflow = "";
+        document.body.style.position = "";
+        document.body.style.top = "";
+        document.body.style.left = "";
+        document.body.style.right = "";
+        document.body.style.width = "";
+        document.body.style.overflow = "";
+        document.body.style.overscrollBehavior = "";
+        window.scrollTo(0, savedBodyScrollY);
+      }
+    };
+  }, [locked]);
+}
+
+export function useVisualViewport(active: boolean) {
+  const [vp, setVp] = useState<{ height: number; offsetTop: number } | null>(null);
+
+  useEffect(() => {
+    if (!active || typeof window === "undefined") {
+      setVp(null);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    if (!vv) {
+      setVp(null);
+      return;
+    }
+
+    const update = () => {
+      setVp({
+        height: Math.round(vv.height),
+        offsetTop: Math.max(0, Math.round(vv.offsetTop)),
+      });
+    };
+
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [active]);
+
+  return vp;
+}
+
+// ============================================================================
 // 1. LOADING BUTTON (Interior.dev pattern: zero layout shift, spring morph)
 // ============================================================================
 export type ButtonState = "idle" | "loading" | "success" | "error";
@@ -364,7 +438,8 @@ export function SpringSheet({
   subtitle,
   children,
 }: SpringSheetProps) {
-  const reduced = useReducedMotion();
+  useBodyScrollLock(open);
+  const vp = useVisualViewport(open);
 
   useEffect(() => {
     if (!open) return;
@@ -382,22 +457,23 @@ export function SpringSheet({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          transition={{ duration: 0.16 }}
           role="dialog"
           aria-modal="true"
           onClick={onClose}
-          className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6"
+          style={
+            vp
+              ? { top: `${vp.offsetTop}px`, height: `${vp.height}px` }
+              : { top: 0, bottom: 0 }
+          }
+          className="fixed left-0 right-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6 overscroll-none touch-none"
         >
-          <motion.div
-            initial={reduced ? { opacity: 0 } : { y: 40, opacity: 0, scale: 0.98 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={reduced ? { opacity: 0 } : { y: 40, opacity: 0, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+          <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-3xl lg:rounded-3xl max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl border border-zinc-200/80"
+            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-3xl lg:rounded-3xl max-h-[92%] flex flex-col overflow-hidden shadow-2xl border border-zinc-200/80 touch-auto"
           >
             {/* Mobile drag indicator */}
-            <div className="lg:hidden flex justify-center pt-2.5 pb-1">
+            <div className="lg:hidden flex justify-center pt-2.5 pb-1 shrink-0">
               <span className="w-10 h-1 rounded-full bg-zinc-300" />
             </div>
 
@@ -417,12 +493,15 @@ export function SpringSheet({
             </div>
 
             <div
-              className="overflow-y-auto flex-1 p-5"
-              style={{ paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)" }}
+              className="overflow-y-auto overscroll-contain touch-pan-y flex-1 p-5"
+              style={{
+                paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 1.25rem)",
+                WebkitOverflowScrolling: "touch",
+              }}
             >
               {children}
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
