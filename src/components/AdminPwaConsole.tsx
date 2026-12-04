@@ -499,10 +499,11 @@ export default function AdminPwaConsole() {
     onConfirm: () => Promise<void>;
   } | null>(null);
 
-  // Lock background page scroll whenever TRENT AI or Confirm Dialog is open,
-  // and track live visualViewport height/offsetTop so iOS keyboard never causes jumping.
-  useBodyScrollLock(aiModalOpen || Boolean(confirmDialog));
-  const aiVp = useVisualViewport(aiModalOpen);
+  // Lock outer document scroll for the entire /admin PWA app shell and track live
+  // visualViewport height/offsetTop so every page (AI Chat, Home, Schedule, Business, Settings, Inbox)
+  // stays cleanly below the OS top bar and above the mobile keyboard with zero jumping.
+  useBodyScrollLock(true);
+  const appVp = useVisualViewport(true);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -1714,11 +1715,20 @@ export default function AdminPwaConsole() {
   })();
 
   return (
-    <div className="min-h-dvh bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row">
-      {/* =====================================================================
-          DESKTOP MINIMAL SIDEBAR (>= 1024px) — WARM SOFT STONE STYLE
-         ===================================================================== */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 sticky top-0 h-screen p-5 justify-between shrink-0">
+    <div
+      style={
+        appVp
+          ? { top: `${appVp.offsetTop}px`, height: `${appVp.height}px` }
+          : { top: 0, bottom: 0 }
+      }
+      className="fixed left-0 right-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none"
+    >
+      {!aiModalOpen && (
+        <>
+          {/* =====================================================================
+              DESKTOP MINIMAL SIDEBAR (>= 1024px) — WARM SOFT STONE STYLE
+             ===================================================================== */}
+          <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 h-full overflow-y-auto p-5 justify-between shrink-0">
         <div className="space-y-6">
           {/* Avatar + Time Greeting + Change Status Dropdown */}
           <div className="relative space-y-2.5">
@@ -1882,13 +1892,13 @@ export default function AdminPwaConsole() {
       </aside>
 
       {/* =====================================================================
-          MAIN VISUAL WORKSPACE — WARM SOFT STONE MINIMALISM
+          MAIN VISUAL WORKSPACE — SAME SAFE-AREA APP SHELL AS TRENT AI PAGE
          ===================================================================== */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean Top Header: Safe-Area Top Inset for iOS/Mobile PWA so nothing is covered */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        {/* Non-scrolling Top Header: Identical Safe-Area Top Inset to AI Chat Page */}
         <header
           style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
-          className="sticky top-0 z-40 bg-[#F4F3EF]/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 pb-3 flex items-center justify-between gap-3"
+          className="shrink-0 z-40 bg-[#F4F3EF] px-4 sm:px-6 lg:px-8 pb-3 flex items-center justify-between gap-3"
         >
           <div className="relative flex items-center gap-2.5 min-w-0">
             <button
@@ -2006,7 +2016,11 @@ export default function AdminPwaConsole() {
           </div>
         </header>
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 pb-28 lg:pb-24 pt-1 max-w-[1120px] w-full mx-auto">
+        <main
+          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 pt-1"
+          style={{ WebkitOverflowScrolling: "touch" }}
+        >
+          <div className="max-w-[1120px] w-full mx-auto">
           {isLoading || !data ? (
             <div className="py-24 text-center text-xs text-[#8A857D]">Loading...</div>
           ) : (
@@ -4414,6 +4428,7 @@ export default function AdminPwaConsole() {
               )}
             </>
           )}
+          </div>
         </main>
       </div>
 
@@ -4463,7 +4478,10 @@ export default function AdminPwaConsole() {
       {/* =====================================================================
           FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
-      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <div
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+        className="lg:hidden absolute bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none"
+      >
         <nav
           aria-label="Mobile Navigation"
           className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
@@ -4504,6 +4522,8 @@ export default function AdminPwaConsole() {
           })}
         </nav>
       </div>
+        </>
+      )}
 
       {/* Persistent PWA-safe HTMLAudio elements (always mounted so iOS/Android gesture unlock persists) */}
       <audio ref={aiAudioRef} playsInline preload="auto" className="hidden" />
@@ -4516,24 +4536,10 @@ export default function AdminPwaConsole() {
       />
 
       {/* =====================================================================
-          FULL-SCREEN PERSONAL AI ASSISTANT (WARM SOFT STONE — OPENS FIRST!)
+          TRENT AI CHAT PAGE (DEDICATED FULL PAGE — NOT A MODAL OVER HOME!)
          ===================================================================== */}
-      <AnimatePresence>
-        {aiModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            role="dialog"
-            aria-modal="true"
-            style={
-              aiVp
-                ? { top: `${aiVp.offsetTop}px`, height: `${aiVp.height}px` }
-                : { top: 0, bottom: 0 }
-            }
-            className="fixed left-0 right-0 z-50 bg-[#F4F3EF] flex flex-col overscroll-none"
-          >
+      {aiModalOpen && (
+        <div className="flex-1 flex flex-col min-h-0 w-full bg-[#F4F3EF] overflow-hidden">
             {/* Top Bar: Home Button on Left with Safe-Area Top Inset for Mobile PWA */}
             <div
               style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.875rem)" }}
@@ -4997,9 +5003,8 @@ export default function AdminPwaConsole() {
                 )}
               </div>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
       {/* =====================================================================
           SPRING SHEETS (POST A JOB / PITCH REPORT / MACHINERY)
