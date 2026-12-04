@@ -481,6 +481,11 @@ export default function AdminPwaConsole() {
   const [showBlackoutDrawer, setShowBlackoutDrawer] = useState<boolean>(false);
   const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
+  const [currentTimeInfo, setCurrentTimeInfo] = useState<{
+    hour: number;
+    minute: number;
+    label: string;
+  }>({ hour: 10, minute: 0, label: "10:00" });
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
@@ -555,6 +560,19 @@ export default function AdminPwaConsole() {
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
 
+    const updateNow = () => {
+      const n = new Date();
+      const h = n.getHours();
+      const m = n.getMinutes();
+      setCurrentTimeInfo({
+        hour: h,
+        minute: m,
+        label: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`,
+      });
+    };
+    updateNow();
+    const nowTicker = setInterval(updateNow, 60_000);
+
     // Prevent pinch-zoom & gesture zoom on iOS Safari / standalone PWA
     const preventGesture = (e: Event) => e.preventDefault();
     document.addEventListener("gesturestart", preventGesture, { passive: false });
@@ -562,6 +580,7 @@ export default function AdminPwaConsole() {
     document.addEventListener("gestureend", preventGesture, { passive: false });
 
     return () => {
+      clearInterval(nowTicker);
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("beforeinstallprompt", onPrompt);
@@ -3230,9 +3249,19 @@ export default function AdminPwaConsole() {
                     ))}
                   </div>
 
-                  {/* Unified Vertical Time-Slot Timeline (Meetings + Tasks in Screenshot Card Style!) */}
-                  <div className="space-y-3">
+                  {/* Unified Vertical Hourly Timeline + Red Current-Time Line + Left-Accent Cards */}
+                  <div className="space-y-0">
                     {(() => {
+                      const parseHour = (timeStr: string): number => {
+                        const m = timeStr.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?/i);
+                        if (!m) return 9;
+                        let hr = parseInt(m[1], 10);
+                        const mer = (m[3] || "").toUpperCase();
+                        if (mer === "PM" && hr < 12) hr += 12;
+                        if (mer === "AM" && hr === 12) hr = 0;
+                        return Math.max(8, Math.min(17, hr));
+                      };
+
                       // 1. Timed Meetings / Consultations
                       const visibleBookings = data.bookings.filter((b) => {
                         if (b.status === "cancelled") return false;
@@ -3253,280 +3282,377 @@ export default function AdminPwaConsole() {
                         return true;
                       });
 
-                      if (visibleBookings.length === 0 && visibleTasks.length === 0) {
-                        return (
-                          <div className="bg-[#F1F5F1] border border-[#E4ECE4] rounded-[24px] p-6 text-center text-xs sm:text-sm font-bold text-[#446A52]">
-                            All clear — no meetings or tasks in this view!
-                          </div>
-                        );
+                      // Hourly slots 08:00 AM -> 05:00 PM
+                      const hourSlots = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+                      const clampedNowHour = Math.max(8, Math.min(17, currentTimeInfo.hour));
+                      const formatHourLabel = (h: number) => {
+                        const suffix = h >= 12 ? "PM" : "AM";
+                        const hr12 = h % 12 === 0 ? 12 : h % 12;
+                        return `${String(hr12).padStart(2, "0")}:00 ${suffix}`;
+                      };
+
+                      const bookingsByHour = new Map<number, typeof visibleBookings>();
+                      for (const b of visibleBookings) {
+                        const hr = parseHour(b.time);
+                        const arr = bookingsByHour.get(hr) || [];
+                        arr.push(b);
+                        bookingsByHour.set(hr, arr);
                       }
 
                       return (
-                        <>
-                          {/* Timed Consultations on Left Time Column */}
-                          {visibleBookings.map((b) => {
-                            const isDone = b.status === "completed";
+                        <div className="relative">
+                          {/* Hourly Vertical Timeline Rows (8 AM -> 5 PM) */}
+                          {hourSlots.map((hr) => {
+                            const slotBookings = bookingsByHour.get(hr) || [];
+                            const isNowRow = hr === clampedNowHour;
                             return (
-                              <div key={b.id} className="flex items-start gap-3">
-                                <div className="w-14 pt-3 text-right shrink-0">
-                                  <p className="text-[11px] font-bold text-[#6E6A63] leading-tight">
-                                    {b.time}
-                                  </p>
-                                  <p className="text-[10px] text-[#9A958C] mt-0.5">
-                                    {b.date.slice(5)}
-                                  </p>
+                              <div key={hr} className="flex items-stretch">
+                                {/* Left Time Label Column */}
+                                <div className="w-16 pr-3 pt-2.5 pb-4 text-right shrink-0">
+                                  <span className="text-[10px] font-mono font-bold text-[#9A958C] leading-none block">
+                                    {formatHourLabel(hr)}
+                                  </span>
                                 </div>
 
-                                <div className="flex-1 min-w-0 bg-white rounded-[22px] border border-white shadow-[0_6px_22px_rgba(32,29,24,0.045)] p-4 space-y-2.5">
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <span className="size-6 rounded-lg bg-[#232220] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                                        M
-                                      </span>
-                                      <p
-                                        className={`text-sm font-extrabold truncate ${
-                                          isDone ? "line-through text-[#9A958C]" : "text-[#232220]"
-                                        }`}
-                                      >
-                                        Call: {b.name}
-                                      </p>
-                                      {!isDone && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setAiModalOpen(true);
-                                            void runPersonalAiCommand(
-                                              `Give me a quick 2-sentence prep brief for my call with ${b.name} from ${b.organization}.`
-                                            );
-                                          }}
-                                          className="px-2 py-0.5 rounded-full bg-[#F2F0EC] hover:bg-[#E7E4DE] text-[#232220] text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
-                                        >
-                                          <StarsMinimalisticBold size={10} />
-                                          <span>AI Assist</span>
-                                        </button>
-                                      )}
-                                    </div>
+                                {/* Vertical Timeline Rail + Right Slot Content */}
+                                <div className="relative flex-1 min-w-0 border-l border-[#DDD9D0] pl-3.5 pb-3 pt-1.5 min-h-[46px]">
+                                  {/* Subtle hour tick line */}
+                                  <div className="border-t border-dashed border-[#E6E2DA] mb-2" />
 
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        handleToggleChecklistItem("booking", b.id, !isDone)
+                                  {/* Red Horizontal Current-Time Indicator Line */}
+                                  {isNowRow && (
+                                    <div className="relative flex items-center my-1.5 -ml-[18px]">
+                                      <span className="size-2.5 rounded-full bg-[#E05243] ring-2 ring-[#EFEDE9] shrink-0" />
+                                      <div className="h-[1.5px] flex-1 bg-[#E05243]" />
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-extrabold leading-none shrink-0">
+                                        {currentTimeInfo.label}
+                                      </span>
+                                    </div>
+                                  )}
+
+                                  {/* Consultation Cards in this Hour Slot */}
+                                  {slotBookings.length > 0 && (
+                                    <div className="space-y-2.5 py-1">
+                                      {slotBookings.map((b) => {
+                                        const isDone = b.status === "completed";
+                                        const accentBar = isDone
+                                          ? "bg-[#CFCBC3]"
+                                          : "bg-[#5A758C]";
+                                        const labelBadge = isDone
+                                          ? "bg-[#EFECE7] text-[#8A857D]"
+                                          : "bg-[#EDF2F6] text-[#5A758C]";
+                                        return (
+                                          <div
+                                            key={b.id}
+                                            className="bg-white rounded-[20px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.045)] p-3.5 flex items-stretch gap-3"
+                                          >
+                                            {/* Small Vertical Left Bar matching Label Color */}
+                                            <span
+                                              className={`w-1 rounded-full shrink-0 ${accentBar}`}
+                                            />
+
+                                            <div className="flex-1 min-w-0 space-y-2">
+                                              <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0 space-y-1">
+                                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                                    <span
+                                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${labelBadge}`}
+                                                    >
+                                                      {isDone ? "Completed" : "Meeting"}
+                                                    </span>
+                                                    {!isDone && (
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                          setAiModalOpen(true);
+                                                          void runPersonalAiCommand(
+                                                            `Give me a quick 2-sentence prep brief for my call with ${b.name} from ${b.organization}.`
+                                                          );
+                                                        }}
+                                                        className="px-2 py-0.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
+                                                      >
+                                                        <StarsMinimalisticBold size={10} />
+                                                        <span>AI Assist</span>
+                                                      </button>
+                                                    )}
+                                                  </div>
+                                                  <p
+                                                    className={`text-sm font-extrabold truncate ${
+                                                      isDone
+                                                        ? "line-through text-[#9A958C]"
+                                                        : "text-[#232220]"
+                                                    }`}
+                                                  >
+                                                    Call: {b.name}
+                                                  </p>
+                                                </div>
+
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    handleToggleChecklistItem(
+                                                      "booking",
+                                                      b.id,
+                                                      !isDone
+                                                    )
+                                                  }
+                                                  aria-label={
+                                                    isDone
+                                                      ? "Mark call confirmed"
+                                                      : "Mark call completed"
+                                                  }
+                                                  className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                                    isDone
+                                                      ? "bg-[#232220] text-white"
+                                                      : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                                  }`}
+                                                >
+                                                  {isDone && <CheckCircleBold size={14} />}
+                                                </button>
+                                              </div>
+
+                                              <p className="text-xs text-[#6E6A63] line-clamp-1">
+                                                {b.organization}
+                                                {b.notes ? ` · ${b.notes}` : ""}
+                                              </p>
+
+                                              <div className="flex items-center justify-between gap-2">
+                                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
+                                                  <ClockCircleLinear size={12} />
+                                                  <span>
+                                                    {b.date} · {b.time}
+                                                  </span>
+                                                </span>
+
+                                                {b.status === "confirmed" && (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                      setConfirmDialog({
+                                                        title: "Cancel Booking?",
+                                                        message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
+                                                        confirmLabel: "Yes, Cancel",
+                                                        onConfirm: async () => {
+                                                          await fetch("/api/admin/actions", {
+                                                            method: "POST",
+                                                            headers: {
+                                                              "Content-Type": "application/json",
+                                                            },
+                                                            body: JSON.stringify({
+                                                              action: "update_booking",
+                                                              bookingId: b.id,
+                                                              status: "cancelled",
+                                                            }),
+                                                          });
+                                                          await fetchOverview(true);
+                                                        },
+                                                      })
+                                                    }
+                                                    className="text-[11px] font-bold text-[#C93B2B] hover:underline cursor-pointer"
+                                                  >
+                                                    Cancel
+                                                  </button>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {/* All-Day To-Do Tasks Row on the Same Vertical Rail */}
+                          {visibleTasks.length > 0 && (
+                            <div className="flex items-stretch pt-1">
+                              <div className="w-16 pr-3 pt-3 text-right shrink-0">
+                                <span className="text-[10px] font-mono font-bold text-[#8A857D]">
+                                  All day
+                                </span>
+                              </div>
+                              <div className="flex-1 min-w-0 border-l border-[#DDD9D0] pl-3.5 pt-2 pb-2 space-y-2.5">
+                                {visibleTasks.map((item) => {
+                                  const labelTheme = item.done
+                                    ? {
+                                        label: "Done",
+                                        bar: "bg-[#CFCBC3]",
+                                        pill: "bg-[#EFECE7] text-[#8A857D]",
                                       }
-                                      aria-label={
-                                        isDone ? "Mark call confirmed" : "Mark call completed"
+                                    : item.priority === "urgent"
+                                    ? {
+                                        label: "Urgent",
+                                        bar: "bg-[#E05243]",
+                                        pill: "bg-[#FBF2F0] text-[#C93B2B]",
                                       }
-                                      className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                        isDone
-                                          ? "bg-[#232220] text-white"
-                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                    : item.source === "quote"
+                                    ? {
+                                        label: "Quote",
+                                        bar: "bg-[#A68A4C]",
+                                        pill: "bg-[#F6F3E8] text-[#8E7030]",
+                                      }
+                                    : item.source === "custom"
+                                    ? {
+                                        label: "Task",
+                                        bar: "bg-[#4E7A5D]",
+                                        pill: "bg-[#F1F5F1] text-[#446A52]",
+                                      }
+                                    : {
+                                        label: item.source,
+                                        bar: "bg-[#5A758C]",
+                                        pill: "bg-[#EDF2F6] text-[#5A758C]",
+                                      };
+
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className={`rounded-[20px] border p-3.5 shadow-[0_6px_20px_rgba(32,29,24,0.04)] flex items-stretch gap-3 transition-colors ${
+                                        item.done
+                                          ? "bg-[#F6F5F2] border-white opacity-80"
+                                          : "bg-white border-white"
                                       }`}
                                     >
-                                      {isDone && <CheckCircleBold size={14} />}
-                                    </button>
-                                  </div>
-
-                                  <p className="text-xs text-[#6E6A63] line-clamp-1">
-                                    {b.organization}
-                                    {b.notes ? ` · ${b.notes}` : ""}
-                                  </p>
-
-                                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
-                                      <ClockCircleLinear size={13} />
-                                      <span>
-                                        {b.date} · {b.time}
-                                      </span>
-                                    </span>
-
-                                    {b.status === "confirmed" && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setConfirmDialog({
-                                            title: "Cancel Booking?",
-                                            message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
-                                            confirmLabel: "Yes, Cancel",
-                                            onConfirm: async () => {
-                                              await fetch("/api/admin/actions", {
-                                                method: "POST",
-                                                headers: { "Content-Type": "application/json" },
-                                                body: JSON.stringify({
-                                                  action: "update_booking",
-                                                  bookingId: b.id,
-                                                  status: "cancelled",
-                                                }),
-                                              });
-                                              await fetchOverview(true);
-                                            },
-                                          })
-                                        }
-                                        className="text-[11px] font-bold text-[#C93B2B] hover:underline cursor-pointer"
-                                      >
-                                        Cancel
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-
-                          {/* All-Day / Action To-Do Cards on Timeline */}
-                          {visibleTasks.map((item, idx) => {
-                            const badgeMap = {
-                              chat: { letter: "C", bg: "bg-[#5A758C]" },
-                              email: { letter: "E", bg: "bg-[#232220]" },
-                              linkedin: { letter: "L", bg: "bg-[#5A758C]" },
-                              quote: { letter: "Q", bg: "bg-[#A68A4C]" },
-                              custom: { letter: "T", bg: "bg-[#4E7A5D]" },
-                              booking: { letter: "M", bg: "bg-[#E05243]" },
-                            };
-                            const badge = badgeMap[item.source];
-                            return (
-                              <div key={item.id} className="flex items-start gap-3">
-                                <div className="w-14 pt-3 text-right shrink-0">
-                                  <p className="text-[11px] font-bold text-[#9A958C] leading-tight">
-                                    {idx === 0 ? "All day" : ""}
-                                  </p>
-                                </div>
-
-                                <div
-                                  className={`flex-1 min-w-0 rounded-[22px] border p-4 space-y-2 shadow-[0_6px_22px_rgba(32,29,24,0.04)] transition-colors ${
-                                    item.done
-                                      ? "bg-[#F6F5F2] border-white opacity-80"
-                                      : "bg-white border-white"
-                                  }`}
-                                >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                      {/* Small Vertical Left Bar matching Label Color */}
                                       <span
-                                        className={`size-6 rounded-lg ${badge.bg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}
-                                      >
-                                        {badge.letter}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (
-                                            item.source === "chat" ||
-                                            item.source === "email" ||
-                                            item.source === "linkedin"
-                                          ) {
-                                            setActiveTab("inbox");
-                                            setInboxChannel(item.source);
-                                            setOpenThreadId(item.sourceId);
-                                          } else if (item.source === "quote") {
-                                            setActiveTab("business");
-                                            setBusinessSubTab("quotes");
-                                          }
-                                        }}
-                                        className={`text-sm font-extrabold text-left truncate cursor-pointer ${
-                                          item.done
-                                            ? "line-through text-[#9A958C]"
-                                            : "text-[#232220]"
-                                        }`}
-                                      >
-                                        {item.title}
-                                      </button>
-                                      {!item.done && item.priority === "urgent" && (
-                                        <span className="px-2 py-0.5 rounded-full bg-[#FBF2F0] text-[#C93B2B] text-[10px] font-extrabold">
-                                          Urgent
-                                        </span>
-                                      )}
-                                      {!item.done && (
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setAiModalOpen(true);
-                                            void runPersonalAiCommand(
-                                              `Help me handle this task: ${item.title} (${item.subtitle}).`
-                                            );
-                                          }}
-                                          className="px-2 py-0.5 rounded-full bg-[#F2F0EC] hover:bg-[#E7E4DE] text-[#232220] text-[10px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer"
-                                        >
-                                          <StarsMinimalisticBold size={10} />
-                                          <span>AI Assist</span>
-                                        </button>
-                                      )}
+                                        className={`w-1 rounded-full shrink-0 ${labelTheme.bar}`}
+                                      />
+
+                                      <div className="flex-1 min-w-0 space-y-1.5">
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="min-w-0 space-y-1">
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                              <span
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${labelTheme.pill}`}
+                                              >
+                                                {labelTheme.label}
+                                              </span>
+                                              {!item.done && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    setAiModalOpen(true);
+                                                    void runPersonalAiCommand(
+                                                      `Help me handle this task: ${item.title} (${item.subtitle}).`
+                                                    );
+                                                  }}
+                                                  className="px-2 py-0.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[10px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                                >
+                                                  <StarsMinimalisticBold size={10} />
+                                                  <span>AI Assist</span>
+                                                </button>
+                                              )}
+                                            </div>
+
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                if (
+                                                  item.source === "chat" ||
+                                                  item.source === "email" ||
+                                                  item.source === "linkedin"
+                                                ) {
+                                                  setActiveTab("inbox");
+                                                  setInboxChannel(item.source);
+                                                  setOpenThreadId(item.sourceId);
+                                                } else if (item.source === "quote") {
+                                                  setActiveTab("business");
+                                                  setBusinessSubTab("quotes");
+                                                }
+                                              }}
+                                              className={`text-sm font-extrabold text-left block truncate w-full cursor-pointer ${
+                                                item.done
+                                                  ? "line-through text-[#9A958C]"
+                                                  : "text-[#232220]"
+                                              }`}
+                                            >
+                                              {item.title}
+                                            </button>
+                                          </div>
+
+                                          <div className="flex items-center gap-1.5 shrink-0">
+                                            {item.source === "custom" && (
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setConfirmDialog({
+                                                    title: "Delete Task?",
+                                                    message: `Remove "${item.title}" from your To-Do list?`,
+                                                    confirmLabel: "Delete",
+                                                    onConfirm: () =>
+                                                      handleDeleteCustomTodo(item.sourceId),
+                                                  })
+                                                }
+                                                aria-label="Delete task"
+                                                className="size-6 rounded-full hover:bg-black/5 text-[#9A958C] hover:text-[#C93B2B] flex items-center justify-center cursor-pointer"
+                                              >
+                                                <TrashBinMinimalisticBold size={14} />
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleToggleChecklistItem(
+                                                  item.source,
+                                                  item.sourceId,
+                                                  !item.done
+                                                )
+                                              }
+                                              aria-label={
+                                                item.done ? "Mark undone" : "Mark complete"
+                                              }
+                                              className={`size-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                                                item.done
+                                                  ? "bg-[#232220] text-white"
+                                                  : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                              }`}
+                                            >
+                                              {item.done && <CheckCircleBold size={14} />}
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        <p className="text-xs text-[#6E6A63] line-clamp-1">
+                                          {item.subtitle}
+                                        </p>
+
+                                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
+                                            <ClockCircleLinear size={12} />
+                                            <span>All day</span>
+                                          </span>
+                                          {item.source !== "custom" && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                if (
+                                                  item.source === "chat" ||
+                                                  item.source === "email" ||
+                                                  item.source === "linkedin"
+                                                ) {
+                                                  setActiveTab("inbox");
+                                                  setInboxChannel(item.source);
+                                                  setOpenThreadId(item.sourceId);
+                                                } else if (item.source === "quote") {
+                                                  setActiveTab("business");
+                                                  setBusinessSubTab("quotes");
+                                                }
+                                              }}
+                                              className="text-[11px] font-bold text-[#5A564F] hover:text-[#232220] cursor-pointer"
+                                            >
+                                              Open →
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
                                     </div>
-
-                                    <div className="flex items-center gap-1.5 shrink-0">
-                                      {item.source === "custom" && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setConfirmDialog({
-                                              title: "Delete Task?",
-                                              message: `Remove "${item.title}" from your To-Do list?`,
-                                              confirmLabel: "Delete",
-                                              onConfirm: () =>
-                                                handleDeleteCustomTodo(item.sourceId),
-                                            })
-                                          }
-                                          aria-label="Delete task"
-                                          className="size-6 rounded-full hover:bg-black/5 text-[#9A958C] hover:text-[#C93B2B] flex items-center justify-center cursor-pointer"
-                                        >
-                                          <TrashBinMinimalisticBold size={14} />
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleToggleChecklistItem(
-                                            item.source,
-                                            item.sourceId,
-                                            !item.done
-                                          )
-                                        }
-                                        aria-label={item.done ? "Mark undone" : "Mark complete"}
-                                        className={`size-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                                          item.done
-                                            ? "bg-[#232220] text-white"
-                                            : "border-2 border-[#C8C3BA] hover:border-[#232220]"
-                                        }`}
-                                      >
-                                        {item.done && <CheckCircleBold size={14} />}
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  <p className="text-xs text-[#6E6A63] line-clamp-1">
-                                    {item.subtitle}
-                                  </p>
-
-                                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
-                                      <ClockCircleLinear size={13} />
-                                      <span>All day</span>
-                                    </span>
-                                    {item.source !== "custom" && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          if (
-                                            item.source === "chat" ||
-                                            item.source === "email" ||
-                                            item.source === "linkedin"
-                                          ) {
-                                            setActiveTab("inbox");
-                                            setInboxChannel(item.source);
-                                            setOpenThreadId(item.sourceId);
-                                          } else if (item.source === "quote") {
-                                            setActiveTab("business");
-                                            setBusinessSubTab("quotes");
-                                          }
-                                        }}
-                                        className="text-[11px] font-bold text-[#5A564F] hover:underline cursor-pointer"
-                                      >
-                                        Open →
-                                      </button>
-                                    )}
-                                  </div>
-                                </div>
+                                  );
+                                })}
                               </div>
-                            );
-                          })}
-                        </>
+                            </div>
+                          )}
+                        </div>
                       );
                     })()}
                   </div>
