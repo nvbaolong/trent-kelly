@@ -1712,7 +1712,7 @@ export default function AdminPwaConsole() {
   })();
 
   return (
-    <div className="fixed inset-0 h-[100dvh] bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none">
+    <div className="fixed inset-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none">
       {!aiModalOpen && (
         <>
           {/* =====================================================================

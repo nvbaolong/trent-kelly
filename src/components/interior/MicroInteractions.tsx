@@ -16,8 +16,10 @@ export function useBodyScrollLock(locked: boolean) {
     if (activeScrollLocks === 0) {
       document.documentElement.style.overflow = "hidden";
       document.documentElement.style.overscrollBehavior = "none";
+      document.documentElement.style.backgroundColor = "#F4F3EF";
       document.body.style.overflow = "hidden";
       document.body.style.overscrollBehavior = "none";
+      document.body.style.backgroundColor = "#F4F3EF";
     }
     activeScrollLocks += 1;
 
@@ -38,8 +40,10 @@ export function useBodyScrollLock(locked: boolean) {
       if (activeScrollLocks === 0) {
         document.documentElement.style.overflow = "";
         document.documentElement.style.overscrollBehavior = "";
+        document.documentElement.style.backgroundColor = "";
         document.body.style.overflow = "";
         document.body.style.overscrollBehavior = "";
+        document.body.style.backgroundColor = "";
       }
     };
   }, [locked]);
