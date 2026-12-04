@@ -60,6 +60,14 @@ export function useVisualViewport(active: boolean) {
     }
 
     const update = () => {
+      // Only override container height when the virtual keyboard is actually open
+      // (visualViewport shrinks significantly below layout innerHeight).
+      // When keyboard is closed, return null so the shell fills full `inset-0` edge-to-edge.
+      const keyboardOpen = window.innerHeight - vv.height > 120;
+      if (!keyboardOpen) {
+        setVp(null);
+        return;
+      }
       setVp({
         height: Math.round(vv.height),
         offsetTop: Math.max(0, Math.round(vv.offsetTop)),

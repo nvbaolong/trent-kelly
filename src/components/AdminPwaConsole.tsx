@@ -4475,10 +4475,7 @@ export default function AdminPwaConsole() {
       {/* =====================================================================
           FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
-      <div
-        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-        className="lg:hidden absolute bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none"
-      >
+      <div className="lg:hidden absolute bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
           className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
