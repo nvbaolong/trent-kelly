@@ -49,7 +49,6 @@ import {
   LiveActivityPill,
   SpringSheet,
   useBodyScrollLock,
-  useVisualViewport,
 } from "@/components/interior/MicroInteractions";
 
 const imgScreenshotTrent = "/figma-assets/0573e1610acc04d2a77892cad5e7a1f95c3b3f3c.png";
@@ -499,11 +498,9 @@ export default function AdminPwaConsole() {
     onConfirm: () => Promise<void>;
   } | null>(null);
 
-  // Lock outer document scroll for the entire /admin PWA app shell and track live
-  // visualViewport height/offsetTop so every page (AI Chat, Home, Schedule, Business, Settings, Inbox)
-  // stays cleanly below the OS top bar and above the mobile keyboard with zero jumping.
+  // Lock outer document scroll for the entire /admin PWA app shell so inner views scroll cleanly
+  // without background bleed or JS viewport jerking.
   useBodyScrollLock(true);
-  const appVp = useVisualViewport(true);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const aiScrollRef = useRef<HTMLDivElement>(null);
 
@@ -1715,14 +1712,7 @@ export default function AdminPwaConsole() {
   })();
 
   return (
-    <div
-      style={
-        appVp
-          ? { top: `${appVp.offsetTop}px`, height: `${appVp.height}px` }
-          : { top: 0, bottom: 0 }
-      }
-      className="fixed left-0 right-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none"
-    >
+    <div className="fixed inset-0 h-[100dvh] bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none">
       {!aiModalOpen && (
         <>
           {/* =====================================================================

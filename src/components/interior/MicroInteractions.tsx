@@ -5,85 +5,44 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircleBold, CloseCircleLinear, CopyLinear, RestartBold } from "solar-icon-set";
 
 // ============================================================================
-// SHARED MOBILE PWA HOOKS: REF-COUNTED BODY SCROLL LOCK & VISUAL VIEWPORT
+// SHARED MOBILE PWA HOOK: REF-COUNTED SCROLL LOCK (NO BODY POSITION:FIXED JERK)
 // ============================================================================
 let activeScrollLocks = 0;
-let savedBodyScrollY = 0;
 
 export function useBodyScrollLock(locked: boolean) {
   useEffect(() => {
     if (!locked || typeof window === "undefined") return;
 
     if (activeScrollLocks === 0) {
-      savedBodyScrollY = window.scrollY;
       document.documentElement.style.overflow = "hidden";
-      document.body.style.position = "fixed";
-      document.body.style.top = `-${savedBodyScrollY}px`;
-      document.body.style.left = "0";
-      document.body.style.right = "0";
-      document.body.style.width = "100%";
+      document.documentElement.style.overscrollBehavior = "none";
       document.body.style.overflow = "hidden";
       document.body.style.overscrollBehavior = "none";
     }
     activeScrollLocks += 1;
 
+    // On iOS Safari/PWA, if closing the virtual keyboard leaves window scrolled,
+    // snap window scroll back to 0 cleanly on blur so no blank gap remains.
+    const onFocusOut = () => {
+      setTimeout(() => {
+        if (window.scrollY !== 0) {
+          window.scrollTo(0, 0);
+        }
+      }, 60);
+    };
+    window.addEventListener("focusout", onFocusOut);
+
     return () => {
+      window.removeEventListener("focusout", onFocusOut);
       activeScrollLocks = Math.max(0, activeScrollLocks - 1);
       if (activeScrollLocks === 0) {
         document.documentElement.style.overflow = "";
-        document.body.style.position = "";
-        document.body.style.top = "";
-        document.body.style.left = "";
-        document.body.style.right = "";
-        document.body.style.width = "";
+        document.documentElement.style.overscrollBehavior = "";
         document.body.style.overflow = "";
         document.body.style.overscrollBehavior = "";
-        window.scrollTo(0, savedBodyScrollY);
       }
     };
   }, [locked]);
-}
-
-export function useVisualViewport(active: boolean) {
-  const [vp, setVp] = useState<{ height: number; offsetTop: number } | null>(null);
-
-  useEffect(() => {
-    if (!active || typeof window === "undefined") {
-      setVp(null);
-      return;
-    }
-
-    const vv = window.visualViewport;
-    if (!vv) {
-      setVp(null);
-      return;
-    }
-
-    const update = () => {
-      // Only override container height when the virtual keyboard is actually open
-      // (visualViewport shrinks significantly below layout innerHeight).
-      // When keyboard is closed, return null so the shell fills full `inset-0` edge-to-edge.
-      const keyboardOpen = window.innerHeight - vv.height > 120;
-      if (!keyboardOpen) {
-        setVp(null);
-        return;
-      }
-      setVp({
-        height: Math.round(vv.height),
-        offsetTop: Math.max(0, Math.round(vv.offsetTop)),
-      });
-    };
-
-    update();
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
-    return () => {
-      vv.removeEventListener("resize", update);
-      vv.removeEventListener("scroll", update);
-    };
-  }, [active]);
-
-  return vp;
 }
 
 // ============================================================================
@@ -447,7 +406,6 @@ export function SpringSheet({
   children,
 }: SpringSheetProps) {
   useBodyScrollLock(open);
-  const vp = useVisualViewport(open);
 
   useEffect(() => {
     if (!open) return;
@@ -469,16 +427,11 @@ export function SpringSheet({
           role="dialog"
           aria-modal="true"
           onClick={onClose}
-          style={
-            vp
-              ? { top: `${vp.offsetTop}px`, height: `${vp.height}px` }
-              : { top: 0, bottom: 0 }
-          }
-          className="fixed left-0 right-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6 overscroll-none touch-none"
+          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6 overscroll-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-3xl lg:rounded-3xl max-h-[92%] flex flex-col overflow-hidden shadow-2xl border border-zinc-200/80 touch-auto"
+            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-3xl lg:rounded-3xl max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl border border-zinc-200/80"
           >
             {/* Mobile drag indicator */}
             <div className="lg:hidden flex justify-center pt-2.5 pb-1 shrink-0">
