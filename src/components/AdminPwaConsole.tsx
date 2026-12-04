@@ -1598,36 +1598,36 @@ export default function AdminPwaConsole() {
     }
     if (priority === "urgent") {
       return {
-        card: "bg-[#FBF2F0] border-[#F2DFDC]",
-        bar: "bg-[#E05243]",
-        chip: "bg-[#E05243] text-white",
+        card: "bg-[#FFF1EE] border-[#FCDAD4]",
+        bar: "bg-[#E54D3E]",
+        chip: "bg-[#E54D3E] text-white",
       };
     }
     if (source === "chat" || source === "email" || source === "linkedin") {
       return {
-        card: "bg-[#EFECE7] border-white",
-        bar: "bg-[#5A758C]",
-        chip: "bg-[#5A758C] text-white",
+        card: "bg-[#EFF6FD] border-[#DCEBFA]",
+        bar: "bg-[#3B82C4]",
+        chip: "bg-[#3B82C4] text-white",
       };
     }
     if (source === "booking") {
       return {
-        card: "bg-[#F6F2EC] border-[#ECE4DA]",
-        bar: "bg-[#D97A38]",
-        chip: "bg-[#D97A38] text-white",
+        card: "bg-[#FFF5EA] border-[#FAE4CC]",
+        bar: "bg-[#E6822E]",
+        chip: "bg-[#E6822E] text-white",
       };
     }
     if (source === "quote") {
       return {
-        card: "bg-[#F6F3E8] border-[#ECE6D3]",
-        bar: "bg-[#C8941A]",
-        chip: "bg-[#C8941A] text-white",
+        card: "bg-[#FFF9E6] border-[#F7E8B5]",
+        bar: "bg-[#D99B16]",
+        chip: "bg-[#D99B16] text-white",
       };
     }
     return {
-      card: "bg-[#E7F6ED] border-[#CFEAD9]",
-      bar: "bg-[#4E7A5D]",
-      chip: "bg-[#4E7A5D] text-white",
+      card: "bg-[#EEF9F1] border-[#D6EFE0]",
+      bar: "bg-[#2FA05E]",
+      chip: "bg-[#2FA05E] text-white",
     };
   };
 
@@ -2019,7 +2019,7 @@ export default function AdminPwaConsole() {
                         <button
                           type="button"
                           onClick={() => setAiModalOpen(true)}
-                          className="w-full text-left bg-[#F2F5F1] hover:bg-[#EBF0E9] border border-[#E4EBE2] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
+                          className="w-full text-left bg-[#ECF8F0] hover:bg-[#E2F4E8] border border-[#D4ECDC] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
                         >
                           <div className="size-14 rounded-2xl bg-white/95 border border-white shadow-2xs overflow-hidden shrink-0 flex items-center justify-center">
                             <img
@@ -2029,7 +2029,7 @@ export default function AdminPwaConsole() {
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-semibold text-[#4E7A5D]">Today Summary</p>
+                            <p className="text-xs font-semibold text-[#288450]">Today Summary</p>
                             <p className="text-sm sm:text-base font-extrabold text-[#232220] leading-snug">
                               {summary.remaining > 0 ? (
                                 <>
@@ -2039,7 +2039,7 @@ export default function AdminPwaConsole() {
                                     <>
                                       {" "}
                                       ·{" "}
-                                      <span className="text-[#E05243]">
+                                      <span className="text-[#E54D3E]">
                                         {summary.urgentRemaining} urgent
                                       </span>{" "}
                                       need attention
@@ -2055,7 +2055,7 @@ export default function AdminPwaConsole() {
                           </div>
                         </button>
 
-                        {/* Gentle Pastel Green Striped Progress Bar */}
+                        {/* Fresh Mint Striped Progress Bar */}
                         <div className="space-y-2 px-0.5">
                           <div className="relative h-5 rounded-xl bg-[#EAE7E1] flex items-center">
                             <div
@@ -2063,7 +2063,7 @@ export default function AdminPwaConsole() {
                               style={{
                                 width: `${clampedPct}%`,
                                 backgroundImage:
-                                  "repeating-linear-gradient(-45deg, #73AD7E, #73AD7E 7px, #8CC096 7px, #8CC096 14px)",
+                                  "repeating-linear-gradient(-45deg, #49B66D, #49B66D 7px, #68CA88 7px, #68CA88 14px)",
                               }}
                             />
                             <div
@@ -2077,7 +2077,7 @@ export default function AdminPwaConsole() {
                             <span>
                               {summary.done} of {summary.total} done
                             </span>
-                            <span className="font-mono font-bold text-[#446A52]">
+                            <span className="font-mono font-bold text-[#288450]">
                               {clampedPct}%
                             </span>
                           </div>
@@ -2098,21 +2098,21 @@ export default function AdminPwaConsole() {
                         <button
                           type="button"
                           onClick={() => setActiveTab("schedule")}
-                          className="px-2.5 py-1 rounded-full bg-[#EFECE7] text-[#5A564F] text-[11px] font-bold cursor-pointer"
+                          className="px-2.5 py-1 rounded-full bg-[#EAF6EE] hover:bg-[#DDF0E3] text-[#288450] text-[11px] font-bold transition-colors cursor-pointer"
                         >
                           Full Calendar
                         </button>
                       </div>
                     </div>
 
-                    {/* Gentle Pastel Time-Block Track (8 .. 8) */}
+                    {/* Fresh Pastel Time-Block Track (8 .. 8) */}
                     <div className="space-y-2">
                       <div className="relative h-9 rounded-xl bg-[#F2F0EC] p-1 grid grid-cols-12 gap-1 items-center">
-                        <div className="col-span-2 h-full rounded-lg bg-[#DDE5EA]" title="Morning calls" />
-                        <div className="col-span-3 h-full rounded-lg bg-[#EAE2C8]" title="Field & turf focus" />
+                        <div className="col-span-2 h-full rounded-lg bg-[#CBE3F7]" title="Morning calls" />
+                        <div className="col-span-3 h-full rounded-lg bg-[#FBE7B2]" title="Field & turf focus" />
                         <div className="col-span-1" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#D8E7DC]" title="Priority tasks" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#ECE0D5]" title="Afternoon slots" />
+                        <div className="col-span-2 h-full rounded-lg bg-[#C5EBD2]" title="Priority tasks" />
+                        <div className="col-span-2 h-full rounded-lg bg-[#FCDAC1]" title="Afternoon slots" />
                         <div className="col-span-2" />
                         <div className="pointer-events-none absolute top-[-3px] bottom-[-3px] left-[36%] w-[2px] bg-[#232220] flex flex-col items-center">
                           <span className="size-2 rounded-full bg-[#232220] -mt-1" />
@@ -2129,15 +2129,15 @@ export default function AdminPwaConsole() {
                       </div>
                       <div className="flex flex-wrap items-center gap-4 pt-0.5 text-[11px] font-medium text-[#6E6A63]">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#8FA6B5]" />
+                          <span className="size-2.5 rounded-xs bg-[#3B82C4]" />
                           {data.counters.activeBookings} calls
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#C4AE6E]" />
+                          <span className="size-2.5 rounded-xs bg-[#D99B16]" />
                           Field focus
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#73AD7E]" />
+                          <span className="size-2.5 rounded-xs bg-[#2FA05E]" />
                           {aiSuggestedTodos.length} tasks
                         </span>
                       </div>
@@ -2162,7 +2162,7 @@ export default function AdminPwaConsole() {
                               isSelected
                                 ? "bg-[#232220] text-white shadow-xs"
                                 : d.isToday
-                                ? "bg-[#EAE6DC] text-[#232220]"
+                                ? "bg-[#EAF6EE] text-[#1F6A40] ring-1 ring-[#CDEBD6]"
                                 : "bg-[#F4F2EE] text-[#232220] hover:bg-[#ECE9E3]"
                             }`}
                           >
@@ -2173,11 +2173,11 @@ export default function AdminPwaConsole() {
                             <span
                               className={`size-1.5 rounded-full ${
                                 isBlackout
-                                  ? "bg-[#E05243]"
+                                  ? "bg-[#E54D3E]"
                                   : hasCall
                                   ? isSelected
                                     ? "bg-[#86DC6F]"
-                                    : "bg-[#4E7A5D]"
+                                    : "bg-[#2FA05E]"
                                   : "bg-transparent"
                               }`}
                             />
@@ -2209,13 +2209,13 @@ export default function AdminPwaConsole() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
                               }}
-                              className="px-3.5 py-2.5 rounded-2xl bg-[#F6F2EC] border border-[#ECE4DA] flex items-center justify-between gap-2 cursor-pointer"
+                              className="px-3.5 py-2.5 rounded-2xl bg-[#FFF6EC] border border-[#F8E5CF] flex items-center justify-between gap-2 cursor-pointer"
                             >
                               <div className="min-w-0">
                                 <p className="text-xs font-extrabold text-[#232220] truncate">
                                   {b.name}
                                 </p>
-                                <p className="text-[11px] text-[#7D644C] truncate">
+                                <p className="text-[11px] text-[#B8651B] truncate">
                                   {b.organization}
                                 </p>
                               </div>
@@ -2223,7 +2223,7 @@ export default function AdminPwaConsole() {
                                 <p className="text-[11px] font-mono font-bold text-[#232220]">
                                   {b.date}
                                 </p>
-                                <p className="text-[10px] font-mono text-[#7D644C]">{b.time}</p>
+                                <p className="text-[10px] font-mono text-[#B8651B]">{b.time}</p>
                               </div>
                             </div>
                           ))}
@@ -2250,26 +2250,14 @@ export default function AdminPwaConsole() {
                         />
                       </button>
 
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("schedule")}
-                          className="text-xs font-bold text-[#6E6A63] hover:text-[#232220] cursor-pointer"
-                        >
-                          See all
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveTab("schedule");
-                            setShowAddTaskDrawer(true);
-                          }}
-                          aria-label="Open Schedule and To-Do List"
-                          className="size-8 rounded-xl bg-[#232220] hover:bg-black text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
-                        >
-                          <AddCircleBold size={16} />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("schedule")}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-[#6E6A63] hover:text-[#232220] transition-colors cursor-pointer"
+                      >
+                        <span>See all</span>
+                        <AltArrowRightLinear size={14} />
+                      </button>
                     </div>
 
                     {tasksExpanded && (
@@ -2408,12 +2396,12 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
 
-                      <div className="bg-[#F2F4F5] border border-[#E6EAEB] rounded-[20px] p-4 space-y-3">
+                      <div className="bg-[#EFF6FD] border border-[#DCEBFA] rounded-[20px] p-4 space-y-3">
                         <div className="flex items-center justify-between">
                           <span className="text-2xl font-extrabold tracking-tight text-[#232220]">
                             {bucket.uniqueVisitors}
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-white text-[#237B4B] text-[11px] font-extrabold shadow-2xs">
+                          <span className="px-2.5 py-1 rounded-full bg-white text-[#1F8A4D] text-[11px] font-extrabold shadow-2xs">
                             ▲ {bucket.pageViews} views
                           </span>
                         </div>
@@ -2433,7 +2421,7 @@ export default function AdminPwaConsole() {
                                 </span>
                                 <div
                                   className={`w-full rounded-xl ${
-                                    isPeak ? "bg-[#232220]" : "bg-[#CFD8DE]"
+                                    isPeak ? "bg-[#2B6CB0]" : "bg-[#A9CFF0]"
                                   }`}
                                   style={{
                                     height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%`,
@@ -2460,18 +2448,18 @@ export default function AdminPwaConsole() {
                             {analyticsRange === "today" ? "Today (24h)" : "Past 7 days"}
                           </p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-[#F1F5F1] text-[#446A52] text-[10px] font-bold">
+                        <span className="px-2.5 py-1 rounded-full bg-[#E9F7EE] text-[#22804A] text-[10px] font-bold">
                           Live
                         </span>
                       </div>
                       <div className="space-y-3">
                         {bucket.topPages.slice(0, 5).map((pg, idx) => {
                           const barPalette = [
-                            "bg-[#73AD7E]",
-                            "bg-[#8BA4B5]",
-                            "bg-[#C6B178]",
-                            "bg-[#C99F88]",
-                            "bg-[#A6A3BA]",
+                            "bg-[#3BB26B]",
+                            "bg-[#4B93D4]",
+                            "bg-[#E5A92A]",
+                            "bg-[#E6823C]",
+                            "bg-[#8B7CE0]",
                           ];
                           return (
                             <div key={pg.label} className="space-y-1.5">
