@@ -83,7 +83,7 @@ const TRENT_STATUS_PRESETS = [
   { id: "matchprep", label: "Match Prep", detail: "Limited", tone: "busy" as const },
 ];
 
-type MainTab = "home" | "todos" | "schedule" | "business" | "settings" | "inbox";
+type MainTab = "home" | "schedule" | "business" | "settings" | "inbox";
 type InboxChannel = "chat" | "email" | "linkedin";
 type BusinessSubTab = "jobs" | "pitch" | "quotes" | "fleet";
 type SettingsSubTab = "ai" | "user" | "suggest";
@@ -476,12 +476,12 @@ export default function AdminPwaConsole() {
   const [selectedCalDate, setSelectedCalDate] = useState<string>("");
   const [baseTodayIso, setBaseTodayIso] = useState<string>("");
   const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
+  const [fullCalExpanded, setFullCalExpanded] = useState<boolean>(false);
+  const [showAddTaskDrawer, setShowAddTaskDrawer] = useState<boolean>(false);
+  const [showBlackoutDrawer, setShowBlackoutDrawer] = useState<boolean>(false);
   const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
-  const [syncMenuOpen, setSyncMenuOpen] = useState<"main" | "ai" | null>(null);
-  const [syncingTarget, setSyncingTarget] = useState<string | null>(null);
-  const [syncedDoneTarget, setSyncedDoneTarget] = useState<string | null>(null);
   const [confirmDialog, setConfirmDialog] = useState<{
     title: string;
     message: string;
@@ -555,10 +555,19 @@ export default function AdminPwaConsole() {
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
 
+    // Prevent pinch-zoom & gesture zoom on iOS Safari / standalone PWA
+    const preventGesture = (e: Event) => e.preventDefault();
+    document.addEventListener("gesturestart", preventGesture, { passive: false });
+    document.addEventListener("gesturechange", preventGesture, { passive: false });
+    document.addEventListener("gestureend", preventGesture, { passive: false });
+
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("beforeinstallprompt", onPrompt);
+      document.removeEventListener("gesturestart", preventGesture);
+      document.removeEventListener("gesturechange", preventGesture);
+      document.removeEventListener("gestureend", preventGesture);
     };
   }, []);
 
@@ -1609,202 +1618,25 @@ export default function AdminPwaConsole() {
     icon: React.ReactNode;
     badge?: number;
   }> = [
-    { id: "home", label: "Home", icon: <Home2Bold size={18} /> },
-    {
-      id: "inbox",
-      label: "Inbox",
-      icon: <InboxUnreadBold size={18} />,
-      badge: data?.counters.needsReply || 0,
-    },
-    {
-      id: "todos",
-      label: "To-Do",
-      icon: <ChecklistMinimalisticBold size={18} />,
-      badge: data?.checklistSummary?.remaining || 0,
-    },
+    { id: "home", label: "Home", icon: <Home2Bold size={19} /> },
     {
       id: "schedule",
-      label: "Calendar",
-      icon: <CalendarMarkBold size={18} />,
-      badge: data?.counters.activeBookings || 0,
+      label: "Schedule",
+      icon: <CalendarMarkBold size={19} />,
+      badge: data?.checklistSummary?.remaining || 0,
     },
     {
       id: "business",
       label: "Business",
-      icon: <CaseRoundMinimalisticBold size={18} />,
+      icon: <CaseRoundMinimalisticBold size={19} />,
       badge: data?.counters.newQuotes || 0,
     },
     {
       id: "settings",
       label: "Settings",
-      icon: <SettingsMinimalisticBold size={18} />,
+      icon: <SettingsMinimalisticBold size={19} />,
     },
   ];
-
-  const handleRunSync = async (targetId: string) => {
-    if (syncingTarget) return;
-    setSyncingTarget(targetId);
-    setSyncedDoneTarget(null);
-    try {
-      if ((targetId === "all" || targetId === "field") && isOnline && offlineReports.length > 0) {
-        for (const rep of offlineReports) {
-          await fetch("/api/admin/actions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "create_pitch_report", ...rep }),
-          });
-        }
-        setOfflineReports([]);
-        window.localStorage.removeItem("tk_offline_pitch_reports");
-      }
-      await Promise.all([
-        fetchOverview(true),
-        new Promise((resolve) => setTimeout(resolve, 480)),
-      ]);
-      setSyncedDoneTarget(targetId);
-      setTimeout(() => {
-        setSyncedDoneTarget((cur) => (cur === targetId ? null : cur));
-        setSyncMenuOpen(null);
-      }, 650);
-    } finally {
-      setSyncingTarget(null);
-    }
-  };
-
-  const SYNC_INTEGRATION_ITEMS: Array<{
-    id: string;
-    label: string;
-    detail: string;
-    pastel: string;
-    icon: React.ReactNode;
-  }> = [
-    {
-      id: "all",
-      label: "Sync All",
-      detail: "Email, Calendar, Chat, LinkedIn & Field",
-      pastel: "bg-[#EAF6EE] text-[#236B48]",
-      icon: <RestartBold size={15} />,
-    },
-    {
-      id: "email",
-      label: "Sync Email",
-      detail: "Gmail & Outlook inbox threads",
-      pastel: "bg-[#E7F4FD] text-[#286DA8]",
-      icon: <InboxUnreadBold size={15} />,
-    },
-    {
-      id: "calendar",
-      label: "Sync Calendar",
-      detail: "Google & Apple Calendar bookings",
-      pastel: "bg-[#FDF1E4] text-[#B55E22]",
-      icon: <CalendarMarkBold size={15} />,
-    },
-    {
-      id: "chat",
-      label: "Sync Website & Quotes",
-      detail: "Live visitor chats & MowMaster POA",
-      pastel: "bg-[#FFF7DA] text-[#8F6507]",
-      icon: <ChatRoundDotsBold size={15} />,
-    },
-    {
-      id: "linkedin",
-      label: "Sync LinkedIn",
-      detail: "Club & curator direct messages",
-      pastel: "bg-[#E7F4FD] text-[#286DA8]",
-      icon: <GlobalBold size={15} />,
-    },
-    {
-      id: "field",
-      label: "Sync Field Logs",
-      detail:
-        offlineReports.length > 0
-          ? `${offlineReports.length} offline report(s) queued`
-          : "Pitch & Clegg diagnostics",
-      pastel: "bg-[#EAF6EE] text-[#236B48]",
-      icon: <DocumentTextBold size={15} />,
-    },
-  ];
-
-  const renderSyncDropdown = (surface: "main" | "ai") => {
-    const isOpen = syncMenuOpen === surface;
-    return (
-      <div className="relative shrink-0">
-        <button
-          type="button"
-          onClick={() => setSyncMenuOpen((cur) => (cur === surface ? null : surface))}
-          aria-label="Sync apps and data"
-          className="h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
-        >
-          <RestartBold
-            size={15}
-            className={`text-[#232220] ${syncingTarget ? "animate-spin" : ""}`}
-          />
-          <span>{syncingTarget ? "Syncing..." : "Sync"}</span>
-          <AltArrowDownLinear
-            size={12}
-            className={`text-[#6E6A63] transition-transform ${isOpen ? "rotate-180" : ""}`}
-          />
-        </button>
-
-        <AnimatePresence>
-          {isOpen && (
-            <motion.div
-              initial={{ opacity: 0, y: 6, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 6, scale: 0.98 }}
-              transition={{ duration: 0.15 }}
-              className="absolute right-0 top-full mt-2 w-72 bg-[#FBFaf8] rounded-[22px] shadow-[0_18px_44px_rgba(32,29,24,0.16)] border border-white p-2 z-50 space-y-1"
-            >
-              <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                Connected Sync Channels
-              </p>
-              {SYNC_INTEGRATION_ITEMS.map((opt) => {
-                const isRunning = syncingTarget === opt.id;
-                const isDone = syncedDoneTarget === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    disabled={Boolean(syncingTarget)}
-                    onClick={() => void handleRunSync(opt.id)}
-                    className={`w-full px-2.5 py-2 rounded-2xl text-left flex items-center justify-between gap-2.5 transition-colors cursor-pointer disabled:opacity-60 ${
-                      opt.id === "all"
-                        ? "bg-[#EAF6EE]/80 hover:bg-[#E0F2E6]"
-                        : "hover:bg-[#F2F0EC]"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`size-8 rounded-xl flex items-center justify-center shrink-0 ${opt.pastel}`}
-                      >
-                        <span className={isRunning ? "animate-spin inline-flex" : "inline-flex"}>
-                          {opt.icon}
-                        </span>
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#232220] truncate">
-                          {opt.label}
-                        </p>
-                        <p className="text-[10px] text-[#6E6A63] truncate">{opt.detail}</p>
-                      </div>
-                    </div>
-                    {isDone ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#236B48] shrink-0">
-                        <CheckCircleBold size={14} />
-                        <span>Synced</span>
-                      </span>
-                    ) : isRunning ? (
-                      <span className="text-[10px] font-bold text-[#6E6A63] shrink-0">...</span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    );
-  };
 
   // Derive full month calendar grid safely from client-hydrated baseTodayIso + calMonthOffset
   const monthGridInfo = (() => {
@@ -1986,11 +1818,31 @@ export default function AdminPwaConsole() {
         </div>
 
         <div className="space-y-2">
-          <LiveActivityPill
-            isOnline={isOnline}
-            isSyncing={isRefreshing}
-            pendingCount={offlineReports.length}
-          />
+          <button
+            type="button"
+            onClick={() => setActiveTab("inbox")}
+            className={`w-full py-2.5 px-4 rounded-2xl border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+              activeTab === "inbox"
+                ? "bg-[#232220] border-[#232220] text-white"
+                : "bg-white hover:bg-[#F2F0EC] border-white text-[#232220] shadow-2xs"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <BellBingBold size={16} />
+              <span>Inbox</span>
+            </span>
+            <span
+              className={`min-w-5 h-5 px-1.5 rounded-full text-[10px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
+                (data?.counters.needsReply || 0) > 0
+                  ? "bg-[#E05243] text-white"
+                  : activeTab === "inbox"
+                  ? "bg-white/20 text-white"
+                  : "bg-[#E7E4DE] text-[#6E6A63]"
+              }`}
+            >
+              {data?.counters.needsReply || 0}
+            </span>
+          </button>
           <Link
             href="/"
             className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white text-xs font-semibold text-[#232220] flex items-center justify-between shadow-2xs"
@@ -2036,10 +1888,8 @@ export default function AdminPwaConsole() {
               <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
                 {activeTab === "home"
                   ? timeGreeting
-                  : activeTab === "todos"
-                  ? "To-Do List"
                   : activeTab === "schedule"
-                  ? "Calendar"
+                  ? "Schedule"
                   : activeTab === "business"
                   ? "Business"
                   : activeTab === "settings"
@@ -2103,10 +1953,25 @@ export default function AdminPwaConsole() {
             </AnimatePresence>
           </div>
 
-          {/* Right: Sync Dropdown Button on Home, Calendar & To-Do Pages */}
+          {/* Right: Notification Count + Bell Icon (opens Inbox) */}
           <div className="flex items-center shrink-0">
-            {(activeTab === "home" || activeTab === "schedule" || activeTab === "todos") &&
-              renderSyncDropdown("main")}
+            <button
+              type="button"
+              onClick={() => setActiveTab("inbox")}
+              aria-label="Open Inbox notifications"
+              className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <span
+                className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
+                  (data?.counters.needsReply || 0) > 0
+                    ? "bg-[#E05243] text-white"
+                    : "bg-[#E7E4DE] text-[#6E6A63]"
+                }`}
+              >
+                {data?.counters.needsReply || 0}
+              </span>
+              <BellBingBold size={18} className="text-[#232220]" />
+            </button>
           </div>
         </header>
 
@@ -2369,15 +2234,18 @@ export default function AdminPwaConsole() {
                       <div className="flex items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setActiveTab("todos")}
+                          onClick={() => setActiveTab("schedule")}
                           className="text-xs font-bold text-[#6E6A63] hover:text-[#232220] cursor-pointer"
                         >
                           See all
                         </button>
                         <button
                           type="button"
-                          onClick={() => setActiveTab("todos")}
-                          aria-label="Open To-Do List"
+                          onClick={() => {
+                            setActiveTab("schedule");
+                            setShowAddTaskDrawer(true);
+                          }}
+                          aria-label="Open Schedule and To-Do List"
                           className="size-8 rounded-xl bg-[#232220] hover:bg-black text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
                         >
                           <AddCircleBold size={16} />
@@ -2422,7 +2290,7 @@ export default function AdminPwaConsole() {
                                             setActiveTab("business");
                                             setBusinessSubTab("quotes");
                                           } else {
-                                            setActiveTab("todos");
+                                            setActiveTab("schedule");
                                           }
                                         }}
                                         className="min-w-0 flex-1 text-left cursor-pointer"
@@ -2984,109 +2852,374 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  TAB 2: TO-DO LIST (DEDICATED TASK HUB — GENTLE PASTEL CARDS)
+                  TAB 2: SCHEDULE (UNIFIED CALENDAR + TO-DO LIST — SCREENSHOT LAYOUT)
                  ============================================================= */}
-              {activeTab === "todos" && (
+              {activeTab === "schedule" && (
                 <div className="space-y-4">
-                  {/* Add Custom Task Card */}
-                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-sm font-extrabold text-[#232220]">Add a Task</h2>
-                      <span className="px-2.5 py-1 rounded-full bg-[#EAF6EE] text-[#236B48] text-[11px] font-extrabold">
-                        {data.checklistSummary?.done || 0} / {data.checklistSummary?.total || 0} done
-                      </span>
-                    </div>
+                  {/* Top Calendar Header Card: Month Dropdown ("December v" / "2026") + 7-Day Strip + Expandable Full Month */}
+                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      {/* Clickable Month Dropdown Button (toggles Full Month Calendar!) */}
+                      <button
+                        type="button"
+                        onClick={() => setFullCalExpanded((v) => !v)}
+                        className="text-left group cursor-pointer"
+                      >
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="text-2xl font-extrabold tracking-tight text-[#232220] leading-none">
+                            {monthGridInfo.monthYearLabel
+                              ? monthGridInfo.monthYearLabel.split(" ")[0]
+                              : "Schedule"}
+                          </span>
+                          <AltArrowDownLinear
+                            size={18}
+                            className={`text-[#6E6A63] transition-transform duration-200 ${
+                              fullCalExpanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </div>
+                        <p className="text-xs font-semibold text-[#8A857D] mt-1">
+                          {monthGridInfo.monthYearLabel
+                            ? monthGridInfo.monthYearLabel.split(" ")[1] || "2026"
+                            : "2026"}
+                          {" · "}
+                          <span className="text-[#286DA8]">
+                            {fullCalExpanded ? "Hide month" : "Full calendar"}
+                          </span>
+                        </p>
+                      </button>
 
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={newTodoTitle}
-                        onChange={(e) => setNewTodoTitle(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && newTodoTitle.trim()) {
-                            e.preventDefault();
-                            void handleAddCustomTodo();
-                          }
-                        }}
-                        placeholder="Add pitch prep, follow-up, equipment check..."
-                        className="flex-1 min-h-[44px] bg-[#F2F0EC] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-full px-4 text-xs sm:text-sm outline-none"
-                      />
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={newTodoCategory}
-                          onChange={(e) => setNewTodoCategory(e.target.value)}
-                          className="min-h-[44px] bg-[#F2F0EC] rounded-full px-3.5 text-xs font-bold text-[#232220] outline-none"
-                        >
-                          {(
-                            data.botControls.aiCategories || [
-                              "Urgent Replies",
-                              "Consultations",
-                              "Equipment Quotes",
-                              "Field Operations",
-                            ]
-                          ).map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </select>
+                      {/* Right Quick Buttons: Block Dates + Add Task */}
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() =>
-                            setNewTodoPriority((p) => (p === "urgent" ? "later" : "urgent"))
-                          }
-                          className={`min-h-[44px] px-3.5 rounded-full text-xs font-extrabold cursor-pointer transition-colors ${
-                            newTodoPriority === "urgent"
-                              ? "bg-[#FDEEEB] border border-[#F5C6BF] text-[#C93B2B]"
-                              : "bg-[#F2F0EC] text-[#6E6A63]"
+                          onClick={() => {
+                            setShowBlackoutDrawer((v) => !v);
+                            setShowAddTaskDrawer(false);
+                          }}
+                          aria-label="Block out dates"
+                          className={`size-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                            showBlackoutDrawer
+                              ? "bg-[#FDEEEB] border-[#F5C6BF] text-[#C93B2B]"
+                              : "bg-[#E7F4FD] border-[#D3EAFA] text-[#286DA8]"
                           }`}
                         >
-                          {newTodoPriority === "urgent" ? "Urgent" : "Normal"}
+                          <CalendarMarkBold size={18} />
                         </button>
-                        <LoadingButton
-                          onClick={handleAddCustomTodo}
-                          idleLabel="Add"
-                          successLabel="Added"
-                          variant="primary"
-                          disabled={!newTodoTitle.trim()}
-                          className="!rounded-full !min-h-[44px] !px-5"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddTaskDrawer((v) => !v);
+                            setShowBlackoutDrawer(false);
+                          }}
+                          aria-label="Add new task"
+                          className={`size-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                            showAddTaskDrawer
+                              ? "bg-[#232220] border-[#232220] text-white"
+                              : "bg-[#EAF6EE] border-[#D5ECDD] text-[#236B48]"
+                          }`}
+                        >
+                          <AddCircleBold size={19} />
+                        </button>
                       </div>
+                    </div>
+
+                    {/* Default 7-Day Horizontal Week Strip with Multi-Color Dots (Exact Screenshot Style!) */}
+                    {!fullCalExpanded && (
+                      <div className="grid grid-cols-7 gap-1 text-center">
+                        {calendarStrip.map((d) => {
+                          const isSelected = selectedCalDate === d.iso;
+                          const hasCall = data.bookings.some(
+                            (b) => b.status === "confirmed" && b.date === d.iso
+                          );
+                          const isBlocked = data.blackoutDates.includes(d.iso);
+                          return (
+                            <button
+                              key={d.iso}
+                              type="button"
+                              onClick={() =>
+                                setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
+                              }
+                              className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                            >
+                              <div
+                                className={`w-full py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all ${
+                                  isSelected
+                                    ? "bg-[#2563EB] text-white shadow-[0_6px_16px_rgba(37,99,235,0.28)]"
+                                    : d.isToday
+                                    ? "bg-[#E7F4FD] text-[#2563EB]"
+                                    : "text-[#232220] group-hover:bg-[#F2F0EC]"
+                                }`}
+                              >
+                                <span
+                                  className={`text-[10px] font-semibold ${
+                                    isSelected
+                                      ? "text-white/85"
+                                      : d.isToday
+                                      ? "text-[#2563EB]"
+                                      : "text-[#8A857D]"
+                                  }`}
+                                >
+                                  {d.dayName}
+                                </span>
+                                <span className="text-sm font-extrabold">{d.dayNum}</span>
+                              </div>
+                              {/* Multi-colored tiny activity dots below each day */}
+                              <div className="h-1.5 flex items-center justify-center gap-0.5">
+                                {isBlocked && <span className="size-1.5 rounded-full bg-[#E05243]" />}
+                                {hasCall && <span className="size-1.5 rounded-full bg-[#2563EB]" />}
+                                {d.isToday && (data.checklistSummary?.urgentRemaining || 0) > 0 && (
+                                  <span className="size-1.5 rounded-full bg-[#F59E0B]" />
+                                )}
+                                {d.isToday && (data.checklistSummary?.remaining || 0) > 0 && (
+                                  <span className="size-1.5 rounded-full bg-[#2C8D5B]" />
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Dropdown Full Month Calendar (toggled by clicking "December v") */}
+                    <AnimatePresence initial={false}>
+                      {fullCalExpanded && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.2 }}
+                          className="overflow-hidden space-y-3 pt-1 border-t border-[#ECE9E3]"
+                        >
+                          <div className="flex items-center justify-between pt-1">
+                            <span className="text-xs font-bold text-[#6E6A63]">
+                              {monthGridInfo.headerShort} · {monthGridInfo.headerWeekday}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {selectedCalDate && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCalDate("")}
+                                  className="px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8] text-[10px] font-bold cursor-pointer mr-1"
+                                >
+                                  All dates
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setCalMonthOffset((m) => m - 1)}
+                                aria-label="Previous month"
+                                className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] cursor-pointer"
+                              >
+                                <AltArrowLeftLinear size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setCalMonthOffset((m) => m + 1)}
+                                aria-label="Next month"
+                                className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] cursor-pointer"
+                              >
+                                <AltArrowRightLinear size={15} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-7 text-center">
+                            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
+                              <span
+                                key={wd}
+                                className="text-[11px] font-medium text-[#9A958C] py-1"
+                              >
+                                {wd}
+                              </span>
+                            ))}
+                          </div>
+
+                          <div className="grid grid-cols-7 gap-y-1 text-center">
+                            {monthGridInfo.cells.map((cell, idx) => {
+                              if (!cell) return <div key={`empty_${idx}`} className="h-9" />;
+                              const isSelected = selectedCalDate === cell.iso;
+                              const isTodayCell = baseTodayIso === cell.iso;
+                              const hasCall = data.bookings.some(
+                                (b) => b.status === "confirmed" && b.date === cell.iso
+                              );
+                              const isBlocked = data.blackoutDates.includes(cell.iso);
+                              return (
+                                <button
+                                  key={cell.iso}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedCalDate((prev) =>
+                                      prev === cell.iso ? "" : cell.iso
+                                    )
+                                  }
+                                  className="h-9 flex flex-col items-center justify-center relative cursor-pointer"
+                                >
+                                  <span
+                                    className={`size-8 rounded-full flex items-center justify-center text-xs transition-all ${
+                                      isSelected
+                                        ? "bg-[#2563EB] text-white font-extrabold"
+                                        : isTodayCell
+                                        ? "bg-[#E7F4FD] text-[#2563EB] font-extrabold"
+                                        : "text-[#232220] font-semibold hover:bg-[#F2F0EC]"
+                                    }`}
+                                  >
+                                    {cell.day}
+                                  </span>
+                                  {(hasCall || isBlocked) && (
+                                    <span
+                                      className={`absolute bottom-0 size-1.5 rounded-full ${
+                                        isBlocked ? "bg-[#E05243]" : "bg-[#2C8D5B]"
+                                      }`}
+                                    />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Collapsible Add Task Drawer */}
+                    <AnimatePresence initial={false}>
+                      {showAddTaskDrawer && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden pt-3 border-t border-[#ECE9E3] space-y-2.5"
+                        >
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                              type="text"
+                              value={newTodoTitle}
+                              onChange={(e) => setNewTodoTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" && newTodoTitle.trim()) {
+                                  e.preventDefault();
+                                  void handleAddCustomTodo();
+                                }
+                              }}
+                              placeholder="New task (e.g. Check pitch moisture)..."
+                              className="flex-1 min-h-[42px] bg-[#F2F0EC] focus:bg-white rounded-full px-4 text-xs sm:text-sm outline-none"
+                            />
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={newTodoCategory}
+                                onChange={(e) => setNewTodoCategory(e.target.value)}
+                                className="min-h-[42px] bg-[#F2F0EC] rounded-full px-3 text-xs font-bold text-[#232220] outline-none"
+                              >
+                                {(
+                                  data.botControls.aiCategories || [
+                                    "Urgent Replies",
+                                    "Consultations",
+                                    "Equipment Quotes",
+                                    "Field Operations",
+                                  ]
+                                ).map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setNewTodoPriority((p) => (p === "urgent" ? "later" : "urgent"))
+                                }
+                                className={`min-h-[42px] px-3 rounded-full text-xs font-extrabold cursor-pointer ${
+                                  newTodoPriority === "urgent"
+                                    ? "bg-[#FDEEEB] text-[#C93B2B]"
+                                    : "bg-[#F2F0EC] text-[#6E6A63]"
+                                }`}
+                              >
+                                {newTodoPriority === "urgent" ? "Urgent" : "Normal"}
+                              </button>
+                              <LoadingButton
+                                onClick={async () => {
+                                  await handleAddCustomTodo();
+                                  setShowAddTaskDrawer(false);
+                                }}
+                                idleLabel="Add"
+                                successLabel="Added"
+                                variant="primary"
+                                disabled={!newTodoTitle.trim()}
+                                className="!rounded-full !min-h-[42px] !px-4"
+                              />
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Collapsible Block Out Weekdays Drawer */}
+                    <AnimatePresence initial={false}>
+                      {showBlackoutDrawer && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden pt-3 border-t border-[#ECE9E3] space-y-2"
+                        >
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A857D]">
+                            Tap weekdays to block / unblock
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {upcomingWeekdays.map((day) => {
+                              const isBlocked = data.blackoutDates.includes(day.iso);
+                              return (
+                                <button
+                                  key={day.iso}
+                                  type="button"
+                                  onClick={() => handleToggleBlackout(day.iso)}
+                                  className={`min-h-[34px] px-3 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                    isBlocked
+                                      ? "bg-[#FDEEEB] border border-[#F5C6BF] text-[#C93B2B] line-through"
+                                      : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
+                                  }`}
+                                >
+                                  {day.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {/* "To-do list" Header with "X Meetings" + "Y Tasks" Pills (Exact Screenshot Layout!) */}
+                  <div className="flex items-center justify-between gap-2 px-1 pt-1">
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#232220]">
+                      To-do list
+                    </h2>
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8] text-[11px] font-bold">
+                        {data.counters.activeBookings} Meetings
+                      </span>
+                      <span className="px-2.5 py-1 rounded-full bg-[#EFECE7] text-[#4A4742] text-[11px] font-bold">
+                        {(data.dailyChecklist || []).filter((i) => !i.done && i.source !== "booking").length}{" "}
+                        Tasks
+                      </span>
                     </div>
                   </div>
 
-                  {/* Filter Pills */}
+                  {/* Quick Filter Chips */}
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
                     {(
                       [
-                        { id: "all", label: `All (${data.dailyChecklist?.length || 0})` },
-                        {
-                          id: "pending",
-                          label: `Pending (${
-                            (data.dailyChecklist || []).filter((i) => !i.done).length
-                          })`,
-                        },
-                        {
-                          id: "urgent",
-                          label: `Urgent (${
-                            (data.dailyChecklist || []).filter(
-                              (i) => !i.done && i.priority === "urgent"
-                            ).length
-                          })`,
-                        },
-                        {
-                          id: "done",
-                          label: `Done (${
-                            (data.dailyChecklist || []).filter((i) => i.done).length
-                          })`,
-                        },
+                        { id: "all", label: "All" },
+                        { id: "pending", label: "Pending" },
+                        { id: "urgent", label: "Urgent" },
+                        { id: "done", label: "Completed" },
                       ] as const
                     ).map((f) => (
                       <button
                         key={f.id}
                         type="button"
                         onClick={() => setTodoFilter(f.id)}
-                        className={`min-h-[38px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
                           todoFilter === f.id
                             ? "bg-[#232220] text-white"
                             : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
@@ -3097,350 +3230,83 @@ export default function AdminPwaConsole() {
                     ))}
                   </div>
 
-                  {/* Pastel Task List */}
-                  <div className="space-y-2.5">
+                  {/* Unified Vertical Time-Slot Timeline (Meetings + Tasks in Screenshot Card Style!) */}
+                  <div className="space-y-3">
                     {(() => {
-                      const items = (data.dailyChecklist || []).filter((item) => {
+                      // 1. Timed Meetings / Consultations
+                      const visibleBookings = data.bookings.filter((b) => {
+                        if (b.status === "cancelled") return false;
+                        if (selectedCalDate && b.date !== selectedCalDate) return false;
+                        if (todoFilter === "pending" || todoFilter === "urgent") {
+                          return b.status === "confirmed";
+                        }
+                        if (todoFilter === "done") return b.status === "completed";
+                        return true;
+                      });
+
+                      // 2. Non-booking To-Do items (Chats, Emails, LinkedIn, Quotes, Custom Tasks)
+                      const visibleTasks = (data.dailyChecklist || []).filter((item) => {
+                        if (item.source === "booking") return false;
                         if (todoFilter === "pending") return !item.done;
                         if (todoFilter === "urgent") return !item.done && item.priority === "urgent";
                         if (todoFilter === "done") return item.done;
                         return true;
                       });
 
-                      if (items.length === 0) {
+                      if (visibleBookings.length === 0 && visibleTasks.length === 0) {
                         return (
                           <div className="bg-[#EAF6EE] border border-[#D5ECDD] rounded-[24px] p-6 text-center text-xs sm:text-sm font-bold text-[#236B48]">
-                            No tasks in this view — everything is up to date!
+                            All clear — no meetings or tasks in this view!
                           </div>
                         );
                       }
 
-                      return items.map((item) => {
-                        const theme = getTaskPastelTheme(item.source, item.priority, item.done);
-                        return (
-                          <div
-                            key={item.id}
-                            className={`${theme.card} rounded-[24px] border shadow-[0_4px_16px_rgba(32,29,24,0.03)] p-4 flex items-stretch gap-3.5`}
-                          >
-                            <span className={`w-1 rounded-full shrink-0 ${theme.bar}`} />
-
-                            <div className="flex-1 min-w-0 space-y-2">
-                              <div className="flex items-start justify-between gap-3">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (
-                                      item.source === "chat" ||
-                                      item.source === "email" ||
-                                      item.source === "linkedin"
-                                    ) {
-                                      setActiveTab("inbox");
-                                      setInboxChannel(item.source);
-                                      setOpenThreadId(item.sourceId);
-                                    } else if (item.source === "booking") {
-                                      setActiveTab("schedule");
-                                    } else if (item.source === "quote") {
-                                      setActiveTab("business");
-                                      setBusinessSubTab("quotes");
-                                    } else {
-                                      handleToggleChecklistItem(
-                                        item.source,
-                                        item.sourceId,
-                                        !item.done
-                                      );
-                                    }
-                                  }}
-                                  className="min-w-0 flex-1 text-left cursor-pointer"
-                                >
-                                  <p
-                                    className={`text-sm sm:text-[15px] font-bold leading-snug ${
-                                      item.done
-                                        ? "line-through text-[#9A958C]"
-                                        : "text-[#232220]"
-                                    }`}
-                                  >
-                                    {item.title}
+                      return (
+                        <>
+                          {/* Timed Consultations on Left Time Column */}
+                          {visibleBookings.map((b) => {
+                            const isDone = b.status === "completed";
+                            return (
+                              <div key={b.id} className="flex items-start gap-3">
+                                <div className="w-14 pt-3 text-right shrink-0">
+                                  <p className="text-[11px] font-bold text-[#6E6A63] leading-tight">
+                                    {b.time}
                                   </p>
-                                  <p className="text-xs font-medium text-[#6E6A63] mt-0.5">
-                                    {item.subtitle}
+                                  <p className="text-[10px] text-[#9A958C] mt-0.5">
+                                    {b.date.slice(5)}
                                   </p>
-                                </button>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {item.source === "custom" && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setConfirmDialog({
-                                          title: "Delete Task?",
-                                          message: `Remove "${item.title}" from your To-Do list?`,
-                                          confirmLabel: "Delete",
-                                          onConfirm: () => handleDeleteCustomTodo(item.sourceId),
-                                        })
-                                      }
-                                      aria-label="Delete task"
-                                      className="size-7 rounded-full hover:bg-black/5 text-[#8A857D] hover:text-[#C93B2B] flex items-center justify-center cursor-pointer"
-                                    >
-                                      <TrashBinMinimalisticBold size={15} />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleToggleChecklistItem(
-                                        item.source,
-                                        item.sourceId,
-                                        !item.done
-                                      )
-                                    }
-                                    aria-label={item.done ? "Mark undone" : "Mark complete"}
-                                    className={`size-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
-                                      item.done
-                                        ? "bg-[#232220] text-white"
-                                        : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
-                                    }`}
-                                  >
-                                    {item.done && <CheckCircleBold size={15} />}
-                                  </button>
                                 </div>
-                              </div>
 
-                              <div className="flex items-center justify-between gap-2 pt-0.5">
-                                <span
-                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${theme.chip}`}
-                                >
-                                  {item.done
-                                    ? "Completed"
-                                    : item.priority === "urgent"
-                                    ? "Urgent"
-                                    : item.source === "custom"
-                                    ? "Personal"
-                                    : item.source}
-                                </span>
-                                {item.source !== "custom" && (
-                                  <span className="text-[11px] font-semibold text-[#6E6A63]">
-                                    Tap to open →
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-                </div>
-              )}
+                                <div className="flex-1 min-w-0 bg-white rounded-[22px] border border-white shadow-[0_6px_22px_rgba(32,29,24,0.045)] p-4 space-y-2.5">
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <span className="size-6 rounded-lg bg-[#E05243] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                        M
+                                      </span>
+                                      <p
+                                        className={`text-sm font-extrabold truncate ${
+                                          isDone ? "line-through text-[#9A958C]" : "text-[#232220]"
+                                        }`}
+                                      >
+                                        Call: {b.name}
+                                      </p>
+                                      {!isDone && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAiModalOpen(true);
+                                            void runPersonalAiCommand(
+                                              `Give me a quick 2-sentence prep brief for my call with ${b.name} from ${b.organization}.`
+                                            );
+                                          }}
+                                          className="px-2 py-0.5 rounded-full bg-[#EFE8FD] hover:bg-[#E4D7FC] text-[#6C47D9] text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 cursor-pointer"
+                                        >
+                                          <StarsMinimalisticBold size={10} />
+                                          <span>AI Assist</span>
+                                        </button>
+                                      )}
+                                    </div>
 
-              {/* =============================================================
-                  TAB 3: CALENDAR (FULL MONTH GRID + BLOCK OUT + PASTEL TIMELINE)
-                 ============================================================= */}
-              {activeTab === "schedule" && (
-                <div className="space-y-5">
-                  {/* Full Month Interactive Calendar Card (Dedicated Calendar Page!) */}
-                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-baseline gap-1.5 min-w-0">
-                        <span className="text-base sm:text-lg font-extrabold text-[#232220] tracking-tight">
-                          {monthGridInfo.headerShort}
-                        </span>
-                        <span className="text-sm sm:text-base font-medium text-[#8A857D] truncate">
-                          {monthGridInfo.headerWeekday}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {selectedCalDate && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedCalDate("")}
-                            className="px-2.5 py-1 rounded-full bg-[#E7F4FD] text-[#286DA8] text-[11px] font-bold cursor-pointer mr-1"
-                          >
-                            All dates
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setCalMonthOffset((m) => m - 1)}
-                          aria-label="Previous month"
-                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer"
-                        >
-                          <AltArrowLeftLinear size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCalMonthOffset((m) => m + 1)}
-                          aria-label="Next month"
-                          className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] hover:text-[#232220] cursor-pointer"
-                        >
-                          <AltArrowRightLinear size={16} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-7 text-center">
-                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
-                        <span
-                          key={wd}
-                          className="text-xs font-medium text-[#9A958C] py-1 select-none"
-                        >
-                          {wd}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="grid grid-cols-7 gap-y-1.5 text-center">
-                      {monthGridInfo.cells.map((cell, idx) => {
-                        if (!cell) return <div key={`empty_${idx}`} className="h-10" />;
-                        const isSelected = selectedCalDate === cell.iso;
-                        const isTodayCell = baseTodayIso === cell.iso;
-                        const hasCall = data.bookings.some(
-                          (b) => b.status === "confirmed" && b.date === cell.iso
-                        );
-                        const isBlocked = data.blackoutDates.includes(cell.iso);
-
-                        return (
-                          <button
-                            key={cell.iso}
-                            type="button"
-                            onClick={() =>
-                              setSelectedCalDate((prev) => (prev === cell.iso ? "" : cell.iso))
-                            }
-                            className="h-10 flex flex-col items-center justify-center relative cursor-pointer group"
-                          >
-                            <span
-                              className={`size-9 rounded-full flex items-center justify-center text-sm transition-all ${
-                                isSelected
-                                  ? "bg-[#232220] text-white font-extrabold shadow-xs"
-                                  : isTodayCell
-                                  ? "bg-[#FFF3BF] text-[#232220] font-extrabold"
-                                  : "text-[#232220] font-semibold group-hover:bg-[#F2F0EC]"
-                              }`}
-                            >
-                              {cell.day}
-                            </span>
-                            {(hasCall || isBlocked) && (
-                              <span
-                                className={`absolute bottom-0 size-1.5 rounded-full ${
-                                  isBlocked ? "bg-[#E05243]" : "bg-[#2C8D5B]"
-                                }`}
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Block Out Dates Strip */}
-                  <div className="bg-[#FBFaf8] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] rounded-[24px] p-4 space-y-2.5">
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
-                      Block Out Weekdays
-                    </h3>
-                    <div className="flex flex-wrap gap-2">
-                      {upcomingWeekdays.map((day) => {
-                        const isBlocked = data.blackoutDates.includes(day.iso);
-                        return (
-                          <button
-                            key={day.iso}
-                            type="button"
-                            onClick={() => handleToggleBlackout(day.iso)}
-                            className={`min-h-[34px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                              isBlocked
-                                ? "bg-[#FDEEEB] border border-[#F5C6BF] text-[#C93B2B] line-through"
-                                : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
-                            }`}
-                          >
-                            {day.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Filter Pills + Pastel Hourly Timeline (Screenshot 2 Right Style!) */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 px-1">
-                      <h3 className="text-base font-extrabold text-[#232220]">Consultations</h3>
-                      <div className="flex items-center gap-1.5">
-                        {(["all", "confirmed", "completed", "cancelled"] as const).map((f) => (
-                          <button
-                            key={f}
-                            type="button"
-                            onClick={() => setBookingFilter(f)}
-                            className={`px-3 py-1 rounded-full text-[11px] font-bold capitalize cursor-pointer ${
-                              bookingFilter === f
-                                ? "bg-[#232220] text-white"
-                                : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
-                            }`}
-                          >
-                            {f}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {(() => {
-                      const dayFiltered = filteredBookings.filter((b) =>
-                        selectedCalDate ? b.date === selectedCalDate : true
-                      );
-                      const listToShow = dayFiltered.length > 0 ? dayFiltered : filteredBookings;
-
-                      if (listToShow.length === 0) {
-                        return (
-                          <div className="bg-[#FBFaf8] border border-white rounded-[24px] p-8 text-center text-xs font-medium text-[#8A857D]">
-                            No consultations matching this filter.
-                          </div>
-                        );
-                      }
-
-                      const pastelCycle = [
-                        { card: "bg-[#E7F4FD] border-[#D3EAFA]", bar: "bg-[#3B8AD9]" },
-                        { card: "bg-[#EAF6EE] border-[#D5ECDD]", bar: "bg-[#2C8D5B]" },
-                        { card: "bg-[#FDF1E4] border-[#FAE0C6]", bar: "bg-[#D97A38]" },
-                      ];
-
-                      return listToShow.map((b, idx) => {
-                        const isDone = b.status === "completed";
-                        const p =
-                          b.status === "cancelled"
-                            ? { card: "bg-[#FDEEEB] border-[#FBD9D4]", bar: "bg-[#E05243]" }
-                            : isDone
-                            ? { card: "bg-[#F6F5F2] border-white", bar: "bg-[#CFCBC3]" }
-                            : pastelCycle[idx % pastelCycle.length];
-
-                        return (
-                          <div key={b.id} className="flex items-start gap-3 sm:gap-4">
-                            <div className="w-14 pt-3 text-right shrink-0">
-                              <p className="text-xs font-extrabold text-[#232220] leading-tight">
-                                {b.time}
-                              </p>
-                              <p className="text-[10px] font-medium text-[#9A958C] mt-0.5">
-                                {b.date.slice(5)}
-                              </p>
-                            </div>
-
-                            <div
-                              className={`flex-1 min-w-0 ${p.card} border shadow-[0_4px_18px_rgba(32,29,24,0.03)] rounded-[24px] p-4 flex items-stretch gap-3.5`}
-                            >
-                              <span className={`w-1 rounded-full shrink-0 ${p.bar}`} />
-
-                              <div className="flex-1 min-w-0 space-y-3">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <p
-                                      className={`text-sm sm:text-base font-extrabold leading-snug ${
-                                        isDone ? "line-through text-[#9A958C]" : "text-[#232220]"
-                                      }`}
-                                    >
-                                      {b.name} · {b.organization}
-                                    </p>
-                                    <p className="text-xs font-medium text-[#6E6A63] capitalize mt-0.5">
-                                      {b.status === "confirmed" ? "Consultation" : b.status}
-                                    </p>
-                                  </div>
-
-                                  {b.status !== "cancelled" && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -3452,91 +3318,216 @@ export default function AdminPwaConsole() {
                                       className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                         isDone
                                           ? "bg-[#232220] text-white"
-                                          : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
+                                          : "border-2 border-[#C8C3BA] hover:border-[#232220]"
                                       }`}
                                     >
                                       {isDone && <CheckCircleBold size={14} />}
                                     </button>
-                                  )}
-                                </div>
+                                  </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="flex items-center -space-x-1.5">
-                                    <span className="size-6 rounded-full bg-[#232220] text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-white">
-                                      {b.name.slice(0, 2).toUpperCase()}
+                                  <p className="text-xs text-[#6E6A63] line-clamp-1">
+                                    {b.organization}
+                                    {b.notes ? ` · ${b.notes}` : ""}
+                                  </p>
+
+                                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
+                                      <ClockCircleLinear size={13} />
+                                      <span>
+                                        {b.date} · {b.time}
+                                      </span>
                                     </span>
-                                    <img
-                                      src={imgScreenshotTrent}
-                                      alt="Trent"
-                                      className="size-6 rounded-full object-cover object-top ring-2 ring-white"
-                                    />
+
+                                    {b.status === "confirmed" && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setConfirmDialog({
+                                            title: "Cancel Booking?",
+                                            message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
+                                            confirmLabel: "Yes, Cancel",
+                                            onConfirm: async () => {
+                                              await fetch("/api/admin/actions", {
+                                                method: "POST",
+                                                headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify({
+                                                  action: "update_booking",
+                                                  bookingId: b.id,
+                                                  status: "cancelled",
+                                                }),
+                                              });
+                                              await fetchOverview(true);
+                                            },
+                                          })
+                                        }
+                                        className="text-[11px] font-bold text-[#C93B2B] hover:underline cursor-pointer"
+                                      >
+                                        Cancel
+                                      </button>
+                                    )}
                                   </div>
-                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-[#6E6A63]">
-                                    <ClockCircleLinear size={13} />
-                                    <span>
-                                      {b.date} · {b.time}
-                                    </span>
-                                  </span>
                                 </div>
-
-                                {(b.notes || b.venueType) && (
-                                  <div className="bg-white/85 rounded-2xl p-3 text-xs text-[#4A4742] leading-relaxed border border-white">
-                                    {b.notes || b.venueType}
-                                  </div>
-                                )}
-
-                                {b.status === "confirmed" && (
-                                  <div className="flex items-center gap-2 pt-0.5">
-                                    <LoadingButton
-                                      onClick={async () => {
-                                        await fetch("/api/admin/actions", {
-                                          method: "POST",
-                                          headers: { "Content-Type": "application/json" },
-                                          body: JSON.stringify({
-                                            action: "update_booking",
-                                            bookingId: b.id,
-                                            status: "completed",
-                                          }),
-                                        });
-                                        await fetchOverview(true);
-                                      }}
-                                      idleLabel="Complete"
-                                      successLabel="Done"
-                                      variant="primary"
-                                      className="!rounded-full !text-xs !min-h-[38px] !px-4"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setConfirmDialog({
-                                          title: "Cancel Booking?",
-                                          message: `Cancel the consultation with ${b.name} (${b.date} · ${b.time})? This will reopen the time slot.`,
-                                          confirmLabel: "Yes, Cancel",
-                                          onConfirm: async () => {
-                                            await fetch("/api/admin/actions", {
-                                              method: "POST",
-                                              headers: { "Content-Type": "application/json" },
-                                              body: JSON.stringify({
-                                                action: "update_booking",
-                                                bookingId: b.id,
-                                                status: "cancelled",
-                                              }),
-                                            });
-                                            await fetchOverview(true);
-                                          },
-                                        })
-                                      }
-                                      className="min-h-[38px] px-4 rounded-full bg-white/80 hover:bg-[#FDEEEB] text-[#B83B2E] font-bold text-xs cursor-pointer transition-colors"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                )}
                               </div>
-                            </div>
-                          </div>
-                        );
-                      });
+                            );
+                          })}
+
+                          {/* All-Day / Action To-Do Cards on Timeline */}
+                          {visibleTasks.map((item, idx) => {
+                            const badgeMap = {
+                              chat: { letter: "C", bg: "bg-[#3B8AD9]" },
+                              email: { letter: "E", bg: "bg-[#2563EB]" },
+                              linkedin: { letter: "L", bg: "bg-[#0A66C2]" },
+                              quote: { letter: "Q", bg: "bg-[#EAB308]" },
+                              custom: { letter: "T", bg: "bg-[#2C8D5B]" },
+                              booking: { letter: "M", bg: "bg-[#E05243]" },
+                            };
+                            const badge = badgeMap[item.source];
+                            return (
+                              <div key={item.id} className="flex items-start gap-3">
+                                <div className="w-14 pt-3 text-right shrink-0">
+                                  <p className="text-[11px] font-bold text-[#9A958C] leading-tight">
+                                    {idx === 0 ? "All day" : ""}
+                                  </p>
+                                </div>
+
+                                <div
+                                  className={`flex-1 min-w-0 rounded-[22px] border p-4 space-y-2 shadow-[0_6px_22px_rgba(32,29,24,0.04)] transition-colors ${
+                                    item.done
+                                      ? "bg-[#F6F5F2] border-white opacity-80"
+                                      : "bg-white border-white"
+                                  }`}
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                                      <span
+                                        className={`size-6 rounded-lg ${badge.bg} text-white text-[10px] font-extrabold flex items-center justify-center shrink-0`}
+                                      >
+                                        {badge.letter}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (
+                                            item.source === "chat" ||
+                                            item.source === "email" ||
+                                            item.source === "linkedin"
+                                          ) {
+                                            setActiveTab("inbox");
+                                            setInboxChannel(item.source);
+                                            setOpenThreadId(item.sourceId);
+                                          } else if (item.source === "quote") {
+                                            setActiveTab("business");
+                                            setBusinessSubTab("quotes");
+                                          }
+                                        }}
+                                        className={`text-sm font-extrabold text-left truncate cursor-pointer ${
+                                          item.done
+                                            ? "line-through text-[#9A958C]"
+                                            : "text-[#232220]"
+                                        }`}
+                                      >
+                                        {item.title}
+                                      </button>
+                                      {!item.done && item.priority === "urgent" && (
+                                        <span className="px-2 py-0.5 rounded-full bg-[#FDEEEB] text-[#C93B2B] text-[10px] font-extrabold">
+                                          Urgent
+                                        </span>
+                                      )}
+                                      {!item.done && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAiModalOpen(true);
+                                            void runPersonalAiCommand(
+                                              `Help me handle this task: ${item.title} (${item.subtitle}).`
+                                            );
+                                          }}
+                                          className="px-2 py-0.5 rounded-full bg-[#EFE8FD] hover:bg-[#E4D7FC] text-[#6C47D9] text-[10px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer"
+                                        >
+                                          <StarsMinimalisticBold size={10} />
+                                          <span>AI Assist</span>
+                                        </button>
+                                      )}
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {item.source === "custom" && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setConfirmDialog({
+                                              title: "Delete Task?",
+                                              message: `Remove "${item.title}" from your To-Do list?`,
+                                              confirmLabel: "Delete",
+                                              onConfirm: () =>
+                                                handleDeleteCustomTodo(item.sourceId),
+                                            })
+                                          }
+                                          aria-label="Delete task"
+                                          className="size-6 rounded-full hover:bg-black/5 text-[#9A958C] hover:text-[#C93B2B] flex items-center justify-center cursor-pointer"
+                                        >
+                                          <TrashBinMinimalisticBold size={14} />
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleToggleChecklistItem(
+                                            item.source,
+                                            item.sourceId,
+                                            !item.done
+                                          )
+                                        }
+                                        aria-label={item.done ? "Mark undone" : "Mark complete"}
+                                        className={`size-6 rounded-full flex items-center justify-center cursor-pointer transition-colors ${
+                                          item.done
+                                            ? "bg-[#232220] text-white"
+                                            : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                        }`}
+                                      >
+                                        {item.done && <CheckCircleBold size={14} />}
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <p className="text-xs text-[#6E6A63] line-clamp-1">
+                                    {item.subtitle}
+                                  </p>
+
+                                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
+                                      <ClockCircleLinear size={13} />
+                                      <span>All day</span>
+                                    </span>
+                                    {item.source !== "custom" && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          if (
+                                            item.source === "chat" ||
+                                            item.source === "email" ||
+                                            item.source === "linkedin"
+                                          ) {
+                                            setActiveTab("inbox");
+                                            setInboxChannel(item.source);
+                                            setOpenThreadId(item.sourceId);
+                                          } else if (item.source === "quote") {
+                                            setActiveTab("business");
+                                            setBusinessSubTab("quotes");
+                                          }
+                                        }}
+                                        className="text-[11px] font-bold text-[#286DA8] hover:underline cursor-pointer"
+                                      >
+                                        Open →
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </>
+                      );
                     })()}
                   </div>
                 </div>
@@ -4410,12 +4401,12 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING FROSTED SOFT STONE BOTTOM DOCK (6 TABS INCLUDING INBOX)
+          FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
-      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-3 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden fixed bottom-4 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[420px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-1.5 py-1.5 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-0.5"
+          className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -4426,11 +4417,10 @@ export default function AdminPwaConsole() {
                 onClick={() => {
                   setActiveTab(item.id);
                   setOpenThreadId(null);
-                  setSyncMenuOpen(null);
                 }}
                 aria-label={item.label}
                 className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  active ? "px-3 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
+                  active ? "px-3.5 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
                 }`}
               >
                 {active && (
@@ -4442,10 +4432,10 @@ export default function AdminPwaConsole() {
                 )}
                 <span className="relative z-10 flex items-center gap-1.5">
                   {item.icon}
-                  {active && <span className="text-[11px] font-extrabold">{item.label}</span>}
+                  {active && <span className="text-xs font-extrabold">{item.label}</span>}
                 </span>
                 {item.badge && !active ? (
-                  <span className="absolute top-1 right-1.5 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-bold flex items-center justify-center">
+                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E05243] text-white text-[9px] font-mono font-bold flex items-center justify-center">
                     {item.badge}
                   </span>
                 ) : null}
@@ -4479,14 +4469,13 @@ export default function AdminPwaConsole() {
             aria-modal="true"
             className="fixed inset-0 z-50 bg-[#EFEDE9] flex flex-col"
           >
-            {/* Top Bar: Home Button on Left + Sync Dropdown Button on Right */}
-            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-between max-w-3xl w-full mx-auto shrink-0">
+            {/* Top Bar: Home Button on Left (Speak On/Off removed) */}
+            <div className="px-4 sm:px-8 pt-4 pb-2 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   stopSpeaking();
                   cancelSlackRecording();
-                  setSyncMenuOpen(null);
                   setActiveTab("home");
                   setAiModalOpen(false);
                 }}
@@ -4495,8 +4484,6 @@ export default function AdminPwaConsole() {
               >
                 <Home2Bold size={20} />
               </button>
-
-              {renderSyncDropdown("ai")}
             </div>
 
             {/* Scrollable Center Body */}

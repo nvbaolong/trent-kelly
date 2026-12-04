@@ -47,6 +47,9 @@
 html {
   scroll-behavior: smooth;
   font-family: var(--font-montserrat), 'Montserrat', sans-serif !important;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-y: none;
 }
 
 body {
@@ -54,6 +57,15 @@ body {
   color: var(--text-primary);
   font-family: var(--font-montserrat), 'Montserrat', sans-serif !important;
   -webkit-font-smoothing: antialiased;
+  touch-action: pan-x pan-y;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent iOS Safari auto-zoom when focusing inputs on mobile PWA */
+@media (max-width: 768px) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 /* Force Montserrat across the entire website per user request */
