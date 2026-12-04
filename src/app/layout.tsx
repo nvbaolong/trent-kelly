@@ -39,7 +39,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${montserrat.variable} h-full antialiased`}>
+    <html lang="en" className={`${montserrat.variable} min-h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-[#f4f4f5] text-[#121212] font-sans selection:bg-[#ffdc50] selection:text-[#121212]">
         {children}
         <AnalyticsTracker />
