@@ -558,7 +558,7 @@ export default function AdminPwaConsole() {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Full-Screen Floating AI Assistant state (opens FIRST on entering /admin!)
-  const [aiModalOpen, setAiModalOpen] = useState(true);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiBubbleDismissed, setAiBubbleDismissed] = useState(false);
   const [aiCommandInput, setAiCommandInput] = useState("");
   const [isAiThinking, setIsAiThinking] = useState(false);
@@ -3061,6 +3061,121 @@ export default function AdminPwaConsole() {
                       </>
                     )}
                   </div>
+
+                  {/* 3.5. Active Projects Horizontal Scroll Section (View all › opens Projects Tab) */}
+                  {(() => {
+                    const activeWorkspaceProjects = workspaceProjects.filter(
+                      (p) => p.status === "active"
+                    );
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between px-1">
+                          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220]">
+                            Active Projects
+                          </h2>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenProjectId(null);
+                              setProjectModalOpen(false);
+                              setActiveTab("business");
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[#6E6A63] hover:text-[#232220] transition-colors cursor-pointer"
+                          >
+                            <span>View all</span>
+                            <AltArrowRightLinear size={14} />
+                          </button>
+                        </div>
+
+                        {activeWorkspaceProjects.length > 0 ? (
+                          <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
+                            {activeWorkspaceProjects.map((p) => {
+                              const pct =
+                                p.milestones && p.milestones.length > 0
+                                  ? Math.round(
+                                      (p.milestones.filter((m) => m.done).length /
+                                        p.milestones.length) *
+                                        100
+                                    )
+                                  : 0;
+                              return (
+                                <div
+                                  key={p.id}
+                                  onClick={() => {
+                                    setProjectModalOpen(false);
+                                    setOpenProjectId(p.id);
+                                    setActiveTab("business");
+                                  }}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      setProjectModalOpen(false);
+                                      setOpenProjectId(p.id);
+                                      setActiveTab("business");
+                                    }
+                                  }}
+                                  className="snap-start shrink-0 w-[270px] sm:w-[295px] bg-white rounded-[22px] border border-white shadow-[0_4px_16px_rgba(32,29,24,0.035)] p-4 space-y-2.5 cursor-pointer hover:shadow-[0_8px_22px_rgba(32,29,24,0.06)] transition-shadow"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <h3 className="text-sm font-extrabold text-[#232220] leading-snug truncate">
+                                        {p.name}
+                                      </h3>
+                                      <p className="text-xs font-medium text-[#6E6A63] truncate mt-0.5">
+                                        {p.clientName}
+                                      </p>
+                                    </div>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-[#ECF8F0] text-[#22804A] text-[10px] font-bold shrink-0">
+                                      Active
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#6E6A63] pt-0.5">
+                                    <span className="font-mono">Start {p.startDate}</span>
+                                    <span className="font-mono font-bold text-[#232220]">
+                                      ${p.contractValueAud.toLocaleString()}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#8A857D] pt-1.5 border-t border-[#F2EFEA]">
+                                    <span>
+                                      {p.wicketsCount} wickets · {p.cleggCiv} GM · {p.moisturePct}%
+                                    </span>
+                                    <span className="font-mono font-bold text-[#232220]">
+                                      {pct}%
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-[22px] border border-white px-5 py-4 flex items-center justify-between gap-3">
+                            <p className="text-xs font-semibold text-[#6E6A63]">
+                              No active projects in {activeCompany.name}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProjectId(null);
+                                setProjectForm({
+                                  ...EMPTY_PROJECT_FORM,
+                                  startDate: baseTodayIso || new Date().toISOString().slice(0, 10),
+                                });
+                                setOpenProjectId(null);
+                                setProjectModalOpen(true);
+                                setActiveTab("business");
+                              }}
+                              className="px-3 py-1.5 rounded-full bg-[#232220] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                            >
+                              + New
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* 4. Analytics Row — Gentle Sky & Mint Pastel Accents */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
