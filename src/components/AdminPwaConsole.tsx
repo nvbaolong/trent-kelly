@@ -1689,6 +1689,11 @@ export default function AdminPwaConsole() {
     (p) => (p.companyId || "tk_turf") === activeCompanyId
   );
 
+  const isSubPageWithBack =
+    activeTab === "notifications" ||
+    (activeTab === "inbox" && Boolean(activeChat || activeEmail || activeLinkedIn)) ||
+    (activeTab === "business" && (Boolean(openProjectId) || projectModalOpen));
+
   const filteredBookings = (data?.bookings || []).filter((b) =>
     bookingFilter === "all" ? true : b.status === bookingFilter
   );
@@ -2193,7 +2198,9 @@ export default function AdminPwaConsole() {
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         <main
-          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 pt-4"
+          className={`flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 lg:px-8 lg:pb-16 pt-4 ${
+            isSubPageWithBack ? "pb-8" : "pb-28"
+          }`}
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           <div className="max-w-[1120px] w-full mx-auto">
@@ -5767,8 +5774,9 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
+          FLOATING FROSTED SOFT STONE BOTTOM DOCK (HIDDEN ON SUB-PAGES WITH BACK)
          ===================================================================== */}
+      {!isSubPageWithBack && (
       <div className="lg:hidden absolute bottom-3 inset-x-0 z-40 px-3 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
@@ -5810,6 +5818,7 @@ export default function AdminPwaConsole() {
           })}
         </nav>
       </div>
+      )}
         </>
       )}
 
