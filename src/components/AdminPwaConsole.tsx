@@ -3282,9 +3282,10 @@ export default function AdminPwaConsole() {
                             <div ref={chatScrollRef} />
                           </div>
 
-                          {/* Gmail-Style Inline Reply Composer with "Draft with AI" */}
-                          <div className="bg-white rounded-[26px] border border-white shadow-[0_8px_28px_rgba(32,29,24,0.05)] p-4 sm:p-5 space-y-3">
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                          {/* Mobile-First Gmail Reply Composer with "Draft with AI" */}
+                          <div className="bg-white rounded-[24px] border border-white shadow-[0_8px_24px_rgba(32,29,24,0.05)] p-3.5 sm:p-4 space-y-2.5">
+                            {/* Single-row horizontal AI Draft & Tone strip */}
+                            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
                               <button
                                 type="button"
                                 disabled={isDrafting}
@@ -3296,41 +3297,54 @@ export default function AdminPwaConsole() {
                                     ""
                                   )
                                 }
-                                className="min-h-[36px] px-3.5 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                                className="min-h-[34px] px-3 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-60"
                               >
                                 <StarsMinimalisticBold
-                                  size={14}
+                                  size={13}
                                   className={isDrafting ? "animate-spin" : ""}
                                 />
                                 <span>{isDrafting ? "Drafting..." : "Draft with AI"}</span>
                               </button>
 
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                {[
-                                  { label: "Shorter", hint: "Shorter and direct" },
-                                  { label: "Friendly", hint: "Warm Australian tone" },
-                                  {
-                                    label: "Book a Call",
-                                    hint: "Suggest a quick 15-minute phone call this week",
-                                  },
-                                ].map((opt) => (
-                                  <button
-                                    key={opt.label}
-                                    type="button"
-                                    disabled={isDrafting}
-                                    onClick={() =>
-                                      generateAiDraft(
-                                        threadSource,
-                                        senderName,
-                                        latestClientText,
-                                        opt.hint
-                                      )
-                                    }
-                                    className="px-2.5 py-1 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-[11px] font-bold text-[#5A564F] cursor-pointer transition-colors disabled:opacity-50"
-                                  >
-                                    {opt.label}
-                                  </button>
-                                ))}
+                              {[
+                                { label: "Shorter", hint: "Shorter and direct" },
+                                { label: "Friendly", hint: "Warm Australian tone" },
+                                {
+                                  label: "Book a Call",
+                                  hint: "Suggest a quick 15-minute phone call this week",
+                                },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.label}
+                                  type="button"
+                                  disabled={isDrafting}
+                                  onClick={() =>
+                                    generateAiDraft(
+                                      threadSource,
+                                      senderName,
+                                      latestClientText,
+                                      opt.hint
+                                    )
+                                  }
+                                  className="min-h-[34px] px-3 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-[11px] font-bold text-[#5A564F] shrink-0 cursor-pointer transition-colors disabled:opacity-50"
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+
+                            {/* Clean Composer Input */}
+                            <textarea
+                              rows={3}
+                              value={draftReply}
+                              onChange={(e) => setDraftReply(e.target.value)}
+                              placeholder={`Reply to ${senderName}...`}
+                              className="w-full bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/25 rounded-2xl p-3 text-sm text-[#232220] leading-relaxed outline-none resize-none transition-colors"
+                            />
+
+                            {/* Thumb-Friendly Bottom Action Row (Mic + Clear on Left, Send on Right) */}
+                            <div className="flex items-center justify-between gap-2 pt-0.5">
+                              <div className="flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -3338,36 +3352,22 @@ export default function AdminPwaConsole() {
                                       setDraftReply((prev) => (prev ? `${prev} ${t}` : t))
                                     )
                                   }
-                                  className="px-2.5 py-1 rounded-full bg-[#EFF6FD] hover:bg-[#DCEBFA] text-[#2B72B8] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                  aria-label="Dictate reply"
+                                  className="size-10 rounded-full bg-[#EFF6FD] hover:bg-[#DCEBFA] text-[#2B72B8] flex items-center justify-center cursor-pointer transition-colors"
                                 >
-                                  <MicrophoneBold size={12} />
-                                  <span>Speak</span>
+                                  <MicrophoneBold size={17} />
                                 </button>
+                                {draftReply.trim() && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDraftReply("")}
+                                    aria-label="Clear draft"
+                                    className="size-10 rounded-full bg-[#F4F3EF] hover:bg-[#FFF1EE] text-[#8A857D] hover:text-[#D93D2E] flex items-center justify-center cursor-pointer transition-colors"
+                                  >
+                                    <TrashBinMinimalisticBold size={16} />
+                                  </button>
+                                )}
                               </div>
-                            </div>
-
-                            <textarea
-                              rows={4}
-                              value={draftReply}
-                              onChange={(e) => setDraftReply(e.target.value)}
-                              placeholder={`Reply to ${senderName}...`}
-                              className="w-full bg-[#F4F3EF] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl p-3.5 text-sm text-[#232220] outline-none resize-none transition-colors"
-                            />
-
-                            <div className="flex items-center justify-between gap-2.5">
-                              {draftReply.trim() ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setDraftReply("")}
-                                  className="min-h-[42px] px-4 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#6E6A63] cursor-pointer"
-                                >
-                                  Clear
-                                </button>
-                              ) : (
-                                <span className="text-[11px] text-[#8A857D]">
-                                  Replying as Trent Kelly
-                                </span>
-                              )}
 
                               {activeLinkedIn ? (
                                 <CopyButton
@@ -3378,7 +3378,7 @@ export default function AdminPwaConsole() {
                                     void handleSendReply();
                                     window.open(activeLinkedIn.profileUrl, "_blank", "noopener");
                                   }}
-                                  className="!rounded-full !min-h-[42px] !px-5"
+                                  className="!rounded-full !min-h-[40px] !px-5"
                                 />
                               ) : (
                                 <LoadingButton
@@ -3389,7 +3389,7 @@ export default function AdminPwaConsole() {
                                   icon={<PlainBold size={15} />}
                                   variant="primary"
                                   disabled={!draftReply.trim()}
-                                  className="!rounded-full !min-h-[42px] !px-6"
+                                  className="!rounded-full !min-h-[40px] !px-5"
                                 />
                               )}
                             </div>
