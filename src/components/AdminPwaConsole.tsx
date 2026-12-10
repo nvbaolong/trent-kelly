@@ -2449,11 +2449,11 @@ export default function AdminPwaConsole() {
              ===================================================================== */}
           <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 h-full overflow-y-auto p-5 justify-between shrink-0">
         <div className="space-y-6">
-          {/* Company Workspace Switcher (Desktop Sidebar — Gmail-style) */}
-          <div className="relative space-y-2.5">
+          {/* Company Workspace Switcher Button (Opens Left Sidebar Drawer) */}
+          <div>
             <button
               type="button"
-              onClick={() => setCompanyMenuOpen((v) => !v)}
+              onClick={() => setCompanyMenuOpen(true)}
               className="w-full p-2 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white shadow-[0_2px_10px_rgba(32,29,24,0.04)] flex items-center gap-3 text-left transition-colors cursor-pointer"
             >
               <CompanyLogoMark companyId={activeCompany.id} size="md" />
@@ -2465,54 +2465,8 @@ export default function AdminPwaConsole() {
                   {activeCompany.tagline}
                 </p>
               </div>
-              <AltArrowDownLinear
-                size={14}
-                className={`text-[#6E6A63] shrink-0 transition-transform ${
-                  companyMenuOpen ? "rotate-180" : ""
-                }`}
-              />
+              <AltArrowDownLinear size={14} className="text-[#6E6A63] shrink-0" />
             </button>
-
-            <AnimatePresence>
-              {companyMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute left-0 right-0 mt-1.5 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.12)] border border-white p-1.5 z-50 space-y-1"
-                >
-                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                    Switch Workspace
-                  </p>
-                  {COMPANY_WORKSPACES.map((comp) => {
-                    const active = comp.id === activeCompany.id;
-                    const projCount = (data?.projects || []).filter(
-                      (p) => (p.companyId || "tk_turf") === comp.id
-                    ).length;
-                    return (
-                      <button
-                        key={comp.id}
-                        type="button"
-                        onClick={() => switchCompany(comp.id)}
-                        className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
-                          active ? "bg-[#E9E6E0] text-[#232220]" : "hover:bg-[#F2F0EC] text-[#6E6A63]"
-                        }`}
-                      >
-                        <CompanyLogoMark companyId={comp.id} size="sm" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold truncate text-[#232220]">{comp.name}</p>
-                          <p className="text-[10px] opacity-75 truncate">
-                            {projCount} {projCount === 1 ? "project" : "projects"}
-                          </p>
-                        </div>
-                        {active && <CheckCircleBold size={15} className="text-[#232220] shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
           </div>
 
           <nav className="space-y-1">
@@ -2644,7 +2598,7 @@ export default function AdminPwaConsole() {
 
                   <button
                     type="button"
-                    onClick={() => setCompanyMenuOpen((v) => !v)}
+                    onClick={() => setCompanyMenuOpen(true)}
                     className="min-w-0 text-left cursor-pointer"
                   >
                     <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
@@ -2654,67 +2608,9 @@ export default function AdminPwaConsole() {
                       <span className="text-[11px] font-bold text-[#5A564F] truncate">
                         {activeCompany.name}
                       </span>
-                      <AltArrowDownLinear
-                        size={12}
-                        className={`text-[#6E6A63] shrink-0 transition-transform ${
-                          companyMenuOpen ? "rotate-180" : ""
-                        }`}
-                      />
+                      <AltArrowDownLinear size={12} className="text-[#6E6A63] shrink-0" />
                     </div>
                   </button>
-
-                  <AnimatePresence>
-                    {companyMenuOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                        transition={{ duration: 0.15 }}
-                        className="absolute left-0 top-full mt-2 w-72 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.16)] border border-white p-2 z-50 space-y-1"
-                      >
-                        <div className="px-2.5 pt-1 pb-1 flex items-center justify-between">
-                          <p className="text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                            Company Workspaces
-                          </p>
-                          <span className="text-[9px] font-medium text-[#9A958C]">
-                            Swipe logo to switch
-                          </span>
-                        </div>
-                        {COMPANY_WORKSPACES.map((comp) => {
-                          const active = comp.id === activeCompany.id;
-                          const projCount = (data?.projects || []).filter(
-                            (p) => (p.companyId || "tk_turf") === comp.id
-                          ).length;
-                          return (
-                            <button
-                              key={comp.id}
-                              type="button"
-                              onClick={() => switchCompany(comp.id)}
-                              className={`w-full px-2.5 py-2.5 rounded-xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
-                                active
-                                  ? "bg-[#E9E6E0] text-[#232220]"
-                                  : "hover:bg-[#F2F0EC] text-[#6E6A63]"
-                              }`}
-                            >
-                              <CompanyLogoMark companyId={comp.id} size="sm" />
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-extrabold text-[#232220] truncate">
-                                  {comp.name}
-                                </p>
-                                <p className="text-[10px] text-[#6E6A63] truncate">
-                                  {comp.tagline} · {projCount}{" "}
-                                  {projCount === 1 ? "project" : "projects"}
-                                </p>
-                              </div>
-                              {active && (
-                                <CheckCircleBold size={16} className="text-[#232220] shrink-0" />
-                              )}
-                            </button>
-                          );
-                        })}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
                 </div>
 
                 {/* Right: Notification Count + Bell Icon (opens dedicated Notifications page) */}
@@ -7433,6 +7329,232 @@ export default function AdminPwaConsole() {
           </div>
         )}
       </SpringSheet>
+      {/* =====================================================================
+          GMAIL-STYLE LEFT SIDEBAR DRAWER (STATUS CHANGER ON TOP + WORKSPACES BELOW)
+         ===================================================================== */}
+      <AnimatePresence>
+        {companyMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            role="dialog"
+            aria-modal="true"
+            onClick={() => {
+              setCompanyMenuOpen(false);
+              setStatusMenuOpen(false);
+            }}
+            className="fixed inset-0 z-[65] bg-black/50 backdrop-blur-xs flex"
+          >
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", stiffness: 420, damping: 36 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-[300px] max-w-[84vw] h-full bg-[#FBFaf8] shadow-2xl border-r border-white flex flex-col overflow-hidden"
+            >
+              {/* Top Profile + Close */}
+              <div className="px-5 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[#ECE9E3]">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative shrink-0">
+                    <img
+                      src={imgScreenshotTrent}
+                      alt="Trent Kelly"
+                      className="size-11 rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
+                    />
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 size-3 rounded-full ring-2 ring-white ${
+                        data?.trentStatus.tone === "busy"
+                          ? "bg-[#DF6D2D]"
+                          : data?.trentStatus.tone === "regional"
+                          ? "bg-[#8A857D]"
+                          : data?.trentStatus.tone === "onsite"
+                          ? "bg-[#232220]"
+                          : "bg-emerald-500"
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold text-[#232220] truncate">Trent Kelly</p>
+                    <p className="text-[11px] font-medium text-[#8A857D] truncate">
+                      {activeCompany.name}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompanyMenuOpen(false);
+                    setStatusMenuOpen(false);
+                  }}
+                  aria-label="Close sidebar"
+                  className="size-9 rounded-full bg-[#F2F0EC] hover:bg-[#E7E4DE] text-[#5A564F] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <CloseCircleLinear size={19} />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
+                {/* Gmail-Style Status Changer at Top */}
+                <div className="space-y-2">
+                  <p className="px-2 text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A857D]">
+                    Status
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setStatusMenuOpen((v) => !v)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-white border border-[#ECE9E3] shadow-2xs flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`size-2.5 rounded-full shrink-0 ${
+                          data?.trentStatus.tone === "busy"
+                            ? "bg-[#DF6D2D]"
+                            : data?.trentStatus.tone === "regional"
+                            ? "bg-[#8A857D]"
+                            : data?.trentStatus.tone === "onsite"
+                            ? "bg-[#232220]"
+                            : "bg-emerald-500"
+                        }`}
+                      />
+                      <span className="text-xs font-extrabold text-[#232220] truncate">
+                        {data?.trentStatus.label || "Adelaide"}
+                      </span>
+                      <span className="text-[11px] font-medium text-[#8A857D] truncate">
+                        · {data?.trentStatus.detail || "Available"}
+                      </span>
+                    </span>
+                    <AltArrowDownLinear
+                      size={14}
+                      className={`text-[#6E6A63] shrink-0 transition-transform ${
+                        statusMenuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {statusMenuOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="overflow-hidden space-y-1 pt-0.5"
+                      >
+                        {TRENT_STATUS_PRESETS.map((preset) => {
+                          const active = data?.trentStatus.id === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={async () => {
+                                setStatusMenuOpen(false);
+                                await handleSetTrentStatus(preset);
+                              }}
+                              className={`w-full px-3.5 py-2.5 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                active
+                                  ? "bg-[#EFECE7] text-[#232220]"
+                                  : "hover:bg-[#F2F0EC] text-[#6E6A63]"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <span
+                                  className={`size-2 rounded-full shrink-0 ${
+                                    preset.tone === "busy"
+                                      ? "bg-[#DF6D2D]"
+                                      : preset.tone === "regional"
+                                      ? "bg-[#8A857D]"
+                                      : preset.tone === "onsite"
+                                      ? "bg-[#232220]"
+                                      : "bg-emerald-500"
+                                  }`}
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#232220] truncate">
+                                    {preset.label}
+                                  </p>
+                                  <p className="text-[10px] text-[#8A857D] truncate">
+                                    {preset.detail}
+                                  </p>
+                                </div>
+                              </div>
+                              {active && (
+                                <CheckCircleBold size={15} className="text-[#232220] shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Divider */}
+                <div className="border-t border-[#ECE9E3]" />
+
+                {/* Workspaces List Below */}
+                <div className="space-y-2">
+                  <div className="px-2 flex items-center justify-between">
+                    <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#8A857D]">
+                      Workspaces
+                    </p>
+                    <span className="text-[10px] text-[#9A958C]">Swipe logo to switch</span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    {COMPANY_WORKSPACES.map((comp) => {
+                      const active = comp.id === activeCompany.id;
+                      const projCount = (data?.projects || []).filter(
+                        (p) => (p.companyId || "tk_turf") === comp.id
+                      ).length;
+                      return (
+                        <button
+                          key={comp.id}
+                          type="button"
+                          onClick={() => switchCompany(comp.id)}
+                          className={`w-full p-3 rounded-2xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
+                            active
+                              ? "bg-white border border-[#232220]/15 shadow-[0_4px_14px_rgba(32,29,24,0.05)]"
+                              : "hover:bg-[#F2F0EC] border border-transparent"
+                          }`}
+                        >
+                          <CompanyLogoMark companyId={comp.id} size="md" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs sm:text-sm font-extrabold text-[#232220] truncate">
+                              {comp.name}
+                            </p>
+                            <p className="text-[11px] text-[#6E6A63] truncate">{comp.tagline}</p>
+                            <p className="text-[10px] font-mono text-[#8A857D] mt-0.5">
+                              {projCount} {projCount === 1 ? "project" : "projects"}
+                            </p>
+                          </div>
+                          {active && (
+                            <CheckCircleBold size={17} className="text-[#2FA05E] shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Drawer Footer */}
+              <div className="p-4 border-t border-[#ECE9E3]">
+                <Link
+                  href="/"
+                  onClick={() => setCompanyMenuOpen(false)}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-[#ECE9E3] text-xs font-bold text-[#232220] flex items-center justify-between transition-colors"
+                >
+                  <span>View Live Website</span>
+                  <ArrowRightLinear size={15} />
+                </Link>
+              </div>
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* SHARED PROJECT VOICE RECORDING POPUP (WORKS ON BOTH PROJECT DETAIL & NEW/EDIT PROJECT) */}
       <AnimatePresence>
         {projectVoicePopupOpen && (
