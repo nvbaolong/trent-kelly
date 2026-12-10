@@ -84,7 +84,7 @@ const TRENT_STATUS_PRESETS = [
   { id: "matchprep", label: "Match Prep", detail: "Limited", tone: "busy" as const },
 ];
 
-type MainTab = "home" | "schedule" | "business" | "settings" | "inbox";
+type MainTab = "home" | "inbox" | "schedule" | "business" | "settings" | "notifications";
 type InboxChannel = "chat" | "email" | "linkedin";
 type BusinessSubTab = "jobs" | "pitch" | "quotes" | "fleet";
 type SettingsSubTab = "ai" | "user" | "suggest";
@@ -1622,6 +1622,12 @@ export default function AdminPwaConsole() {
   }> = [
     { id: "home", label: "Home", icon: <Home2Bold size={19} /> },
     {
+      id: "inbox",
+      label: "Inbox",
+      icon: <InboxUnreadBold size={19} />,
+      badge: data?.counters.needsReply || 0,
+    },
+    {
       id: "schedule",
       label: "Schedule",
       icon: <CalendarMarkBold size={19} />,
@@ -1639,6 +1645,96 @@ export default function AdminPwaConsole() {
       icon: <SettingsMinimalisticBold size={19} />,
     },
   ];
+
+  // Live Notifications feed (separate from Inbox)
+  const notificationItems: Array<{
+    id: string;
+    category: "Live Chat" | "Email" | "LinkedIn" | "Schedule" | "Quote";
+    title: string;
+    subtitle: string;
+    time: string;
+    accentBg: string;
+    accentText: string;
+    dotColor: string;
+    onOpen: () => void;
+  }> = [];
+
+  if (data) {
+    for (const c of data.conversations.filter((x) => x.unreadByTrent > 0)) {
+      const name = c.visitorName || `Visitor · ${c.id.slice(-5)}`;
+      const lastMsg = c.messages[c.messages.length - 1]?.content || "New website enquiry";
+      notificationItems.push({
+        id: `notif_chat_${c.id}`,
+        category: "Live Chat",
+        title: `New chat from ${name}`,
+        subtitle: lastMsg,
+        time: c.updatedAt,
+        accentBg: "bg-[#EFF6FD]",
+        accentText: "text-[#2B72B8]",
+        dotColor: "bg-[#3B82C4]",
+        onOpen: () => openInboxThread("chat", c.id),
+      });
+    }
+    for (const em of data.emails.filter((x) => x.status === "unread")) {
+      notificationItems.push({
+        id: `notif_email_${em.id}`,
+        category: "Email",
+        title: `${em.fromName} · ${em.subject}`,
+        subtitle: em.organization,
+        time: em.updatedAt,
+        accentBg: "bg-[#FFF1EE]",
+        accentText: "text-[#D93D2E]",
+        dotColor: "bg-[#E54D3E]",
+        onOpen: () => openInboxThread("email", em.id),
+      });
+    }
+    for (const li of data.linkedin.filter((x) => x.status === "unread")) {
+      notificationItems.push({
+        id: `notif_li_${li.id}`,
+        category: "LinkedIn",
+        title: `Message from ${li.senderName}`,
+        subtitle: li.company,
+        time: li.updatedAt,
+        accentBg: "bg-[#FFF9E6]",
+        accentText: "text-[#B5790A]",
+        dotColor: "bg-[#D99B16]",
+        onOpen: () => openInboxThread("linkedin", li.id),
+      });
+    }
+    for (const q of data.quotes.filter((x) => x.status === "new")) {
+      notificationItems.push({
+        id: `notif_quote_${q.id}`,
+        category: "Quote",
+        title: `New POA Quote · ${q.organization}`,
+        subtitle: `${q.name} · ${q.items.join(", ")}`,
+        time: q.createdAt,
+        accentBg: "bg-[#FFF5EA]",
+        accentText: "text-[#C86A1E]",
+        dotColor: "bg-[#E6822E]",
+        onOpen: () => {
+          setActiveTab("business");
+          setBusinessSubTab("quotes");
+        },
+      });
+    }
+    for (const b of data.bookings.filter((x) => x.status === "confirmed").slice(0, 3)) {
+      notificationItems.push({
+        id: `notif_booking_${b.id}`,
+        category: "Schedule",
+        title: `Upcoming call · ${b.name}`,
+        subtitle: `${b.organization} · ${b.date} at ${b.time}`,
+        time: b.createdAt,
+        accentBg: "bg-[#ECF8F0]",
+        accentText: "text-[#22804A]",
+        dotColor: "bg-[#2FA05E]",
+        onOpen: () => {
+          setActiveTab("schedule");
+          setSelectedCalDate(b.date);
+        },
+      });
+    }
+  }
+  const notificationCount = notificationItems.length;
 
   // Derive full month calendar grid safely from client-hydrated baseTodayIso + calMonthOffset
   const monthGridInfo = (() => {
@@ -1824,27 +1920,30 @@ export default function AdminPwaConsole() {
         <div className="space-y-2">
           <button
             type="button"
-            onClick={() => setActiveTab("inbox")}
+            onClick={() => {
+              setActiveTab("notifications");
+              setOpenThreadId(null);
+            }}
             className={`w-full py-2.5 px-4 rounded-2xl border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
-              activeTab === "inbox"
+              activeTab === "notifications"
                 ? "bg-[#232220] border-[#232220] text-white"
                 : "bg-white hover:bg-[#F2F0EC] border-white text-[#232220] shadow-2xs"
             }`}
           >
             <span className="inline-flex items-center gap-2">
               <BellBingBold size={16} />
-              <span>Inbox</span>
+              <span>Notifications</span>
             </span>
             <span
               className={`min-w-5 h-5 px-1.5 rounded-full text-[10px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
-                (data?.counters.needsReply || 0) > 0
+                notificationCount > 0
                   ? "bg-[#E54D3E] text-white"
-                  : activeTab === "inbox"
+                  : activeTab === "notifications"
                   ? "bg-white/20 text-white"
                   : "bg-[#E7E4DE] text-[#6E6A63]"
               }`}
             >
-              {data?.counters.needsReply || 0}
+              {notificationCount}
             </span>
           </button>
           <Link
@@ -1858,132 +1957,156 @@ export default function AdminPwaConsole() {
       </aside>
 
       {/* =====================================================================
-          MAIN VISUAL WORKSPACE — SAME SAFE-AREA APP SHELL AS TRENT AI PAGE
+          MAIN VISUAL WORKSPACE — SCROLLABLE HEADER (NOT STICKY) + MINIMAL PAGE HEADERS
          ===================================================================== */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Non-scrolling Top Header: Comfortable Top Safe-Area Breathing Room on Mobile */}
-        <header className="shrink-0 z-40 bg-[#F4F3EF] px-4 sm:px-6 lg:px-8 pt-4 pb-2.5 flex items-center justify-between gap-3">
-          <div className="relative flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setStatusMenuOpen((v) => !v)}
-              aria-label="Change status"
-              className="relative size-9 rounded-full shrink-0 cursor-pointer group"
-            >
-              <img
-                src={imgScreenshotTrent}
-                alt="Trent Kelly"
-                className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
-              />
-              <span
-                className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-white ${
-                  data?.trentStatus.tone === "busy"
-                    ? "bg-[#DF6D2D]"
-                    : data?.trentStatus.tone === "regional"
-                    ? "bg-[#8A857D]"
-                    : data?.trentStatus.tone === "onsite"
-                    ? "bg-[#232220]"
-                    : "bg-emerald-500"
-                }`}
-              />
-            </button>
-
-            <div className="min-w-0">
-              <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
-                {activeTab === "home"
-                  ? timeGreeting
-                  : activeTab === "schedule"
-                  ? "Schedule"
-                  : activeTab === "business"
-                  ? "Business"
-                  : activeTab === "settings"
-                  ? "Settings"
-                  : "Inbox"}
-              </p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-[11px] font-medium text-[#8A857D] truncate">
-                  {data?.trentStatus.label || "Adelaide"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStatusMenuOpen((v) => !v)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white text-[10px] font-bold text-[#232220] shadow-2xs transition-colors cursor-pointer shrink-0"
-                >
-                  <span>Change</span>
-                  <AltArrowDownLinear
-                    size={11}
-                    className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            <AnimatePresence>
-              {statusMenuOpen && (
-                <motion.div
-                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute left-0 top-full mt-2 w-60 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.14)] border border-white p-1.5 z-50 space-y-1"
-                >
-                  <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                    Website Live Status
-                  </p>
-                  {TRENT_STATUS_PRESETS.map((preset) => {
-                    const active = data?.trentStatus.id === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={async () => {
-                          setStatusMenuOpen(false);
-                          await handleSetTrentStatus(preset);
-                        }}
-                        className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
-                          active ? "bg-[#E9E6E0] text-[#232220]" : "hover:bg-[#F2F0EC] text-[#6E6A63]"
-                        }`}
-                      >
-                        <div>
-                          <p className="text-xs font-bold">{preset.label}</p>
-                          <p className="text-[10px] opacity-75">{preset.detail}</p>
-                        </div>
-                        {active && <CheckCircleBold size={15} className="text-[#232220] shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Right: Notification Count + Bell Icon (opens Inbox) */}
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab("inbox")}
-              aria-label="Open Inbox notifications"
-              className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
-            >
-              <span
-                className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
-                  (data?.counters.needsReply || 0) > 0
-                    ? "bg-[#E54D3E] text-white"
-                    : "bg-[#E7E4DE] text-[#6E6A63]"
-                }`}
-              >
-                {data?.counters.needsReply || 0}
-              </span>
-              <BellBingBold size={18} className="text-[#232220]" />
-            </button>
-          </div>
-        </header>
-
         <main
-          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 pt-1"
+          className="flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 lg:px-8 pb-28 lg:pb-16 pt-4"
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           <div className="max-w-[1120px] w-full mx-auto">
+            {/* Scrollable Page Header (Not sticky!): Full Greeting on Home, Minimal Title (+ Back) on other pages */}
+            {activeTab === "home" ? (
+              <header className="pb-4 flex items-center justify-between gap-3">
+                <div className="relative flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setStatusMenuOpen((v) => !v)}
+                    aria-label="Change status"
+                    className="relative size-9 rounded-full shrink-0 cursor-pointer group"
+                  >
+                    <img
+                      src={imgScreenshotTrent}
+                      alt="Trent Kelly"
+                      className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
+                    />
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-white ${
+                        data?.trentStatus.tone === "busy"
+                          ? "bg-[#DF6D2D]"
+                          : data?.trentStatus.tone === "regional"
+                          ? "bg-[#8A857D]"
+                          : data?.trentStatus.tone === "onsite"
+                          ? "bg-[#232220]"
+                          : "bg-emerald-500"
+                      }`}
+                    />
+                  </button>
+
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
+                      {timeGreeting}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="text-[11px] font-medium text-[#8A857D] truncate">
+                        {data?.trentStatus.label || "Adelaide"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setStatusMenuOpen((v) => !v)}
+                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white text-[10px] font-bold text-[#232220] shadow-2xs transition-colors cursor-pointer shrink-0"
+                      >
+                        <span>Change</span>
+                        <AltArrowDownLinear
+                          size={11}
+                          className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  <AnimatePresence>
+                    {statusMenuOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                        transition={{ duration: 0.15 }}
+                        className="absolute left-0 top-full mt-2 w-60 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.14)] border border-white p-1.5 z-50 space-y-1"
+                      >
+                        <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
+                          Website Live Status
+                        </p>
+                        {TRENT_STATUS_PRESETS.map((preset) => {
+                          const active = data?.trentStatus.id === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              onClick={async () => {
+                                setStatusMenuOpen(false);
+                                await handleSetTrentStatus(preset);
+                              }}
+                              className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                active
+                                  ? "bg-[#E9E6E0] text-[#232220]"
+                                  : "hover:bg-[#F2F0EC] text-[#6E6A63]"
+                              }`}
+                            >
+                              <div>
+                                <p className="text-xs font-bold">{preset.label}</p>
+                                <p className="text-[10px] opacity-75">{preset.detail}</p>
+                              </div>
+                              {active && (
+                                <CheckCircleBold size={15} className="text-[#232220] shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Right: Notification Count + Bell Icon (opens dedicated Notifications page) */}
+                <div className="flex items-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("notifications");
+                      setOpenThreadId(null);
+                    }}
+                    aria-label="Open Notifications"
+                    className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <span
+                      className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
+                        notificationCount > 0
+                          ? "bg-[#E54D3E] text-white"
+                          : "bg-[#E7E4DE] text-[#6E6A63]"
+                      }`}
+                    >
+                      {notificationCount}
+                    </span>
+                    <BellBingBold size={18} className="text-[#232220]" />
+                  </button>
+                </div>
+              </header>
+            ) : activeTab === "inbox" && (activeChat || activeEmail || activeLinkedIn) ? null : (
+              <header className="pb-3.5 flex items-center gap-2.5">
+                {activeTab === "notifications" && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("home")}
+                    aria-label="Back to Home"
+                    className="size-9 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] flex items-center justify-center text-[#232220] cursor-pointer shrink-0 transition-colors"
+                  >
+                    <AltArrowLeftLinear size={18} />
+                  </button>
+                )}
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#232220]">
+                  {activeTab === "inbox"
+                    ? "Inbox"
+                    : activeTab === "schedule"
+                    ? "Schedule"
+                    : activeTab === "business"
+                    ? "Business"
+                    : activeTab === "settings"
+                    ? "Settings"
+                    : "Notifications"}
+                </h1>
+              </header>
+            )}
           {isLoading || !data ? (
             <div className="py-24 text-center text-xs text-[#8A857D]">Loading...</div>
           ) : (
@@ -2478,6 +2601,60 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* =============================================================
+                  NOTIFICATIONS PAGE (SEPARATE FROM INBOX — OPENED FROM BELL ICON)
+                 ============================================================= */}
+              {activeTab === "notifications" && (
+                <div className="space-y-3">
+                  {notificationItems.length === 0 ? (
+                    <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-10 text-center space-y-2">
+                      <CheckCircleBold size={28} className="text-[#2FA05E] mx-auto" />
+                      <p className="text-sm font-extrabold text-[#232220]">All caught up</p>
+                      <p className="text-xs text-[#8A857D]">
+                        No new notifications right now.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] divide-y divide-[#F0EDE8] overflow-hidden">
+                      {notificationItems.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={n.onOpen}
+                          className="w-full px-4 py-3.5 text-left flex items-start gap-3 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                        >
+                          <div
+                            className={`size-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${n.accentBg} ${n.accentText}`}
+                          >
+                            <span className={`size-2.5 rounded-full ${n.dotColor}`} />
+                          </div>
+                          <div className="flex-1 min-w-0 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${n.accentBg} ${n.accentText}`}
+                              >
+                                {n.category}
+                              </span>
+                              <span className="text-[10px] font-mono text-[#9A958C] shrink-0">
+                                {timeAgo(n.time)}
+                              </span>
+                            </div>
+                            <p className="text-sm font-extrabold text-[#232220] truncate pt-0.5">
+                              {n.title}
+                            </p>
+                            <p className="text-xs text-[#6E6A63] line-clamp-1">{n.subtitle}</p>
+                          </div>
+                          <AltArrowRightLinear
+                            size={16}
+                            className="text-[#9A958C] shrink-0 mt-2.5"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -4749,10 +4926,10 @@ export default function AdminPwaConsole() {
       {/* =====================================================================
           FLOATING FROSTED SOFT STONE BOTTOM DOCK (EXACT SCREENSHOT 1 STYLE!)
          ===================================================================== */}
-      <div className="lg:hidden absolute bottom-3 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden absolute bottom-3 inset-x-0 z-40 px-3 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[380px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-2 py-2 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-1"
+          className="pointer-events-auto w-full max-w-[400px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-1.5 py-1.5 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-0.5"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -4766,7 +4943,7 @@ export default function AdminPwaConsole() {
                 }}
                 aria-label={item.label}
                 className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  active ? "px-3.5 text-white" : "flex-1 text-[#9E9990] hover:text-[#232220]"
+                  active ? "px-3 text-white shrink-0" : "flex-1 text-[#9E9990] hover:text-[#232220]"
                 }`}
               >
                 {active && (
