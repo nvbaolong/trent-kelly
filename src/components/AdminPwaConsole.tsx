@@ -2137,29 +2137,49 @@ export default function AdminPwaConsole() {
                 </div>
               </header>
             ) : (activeTab === "inbox" && (activeChat || activeEmail || activeLinkedIn)) ||
-              (activeTab === "business" && openProjectId) ? null : (
-              <header className="pb-3.5 flex items-center gap-2.5">
-                {activeTab === "notifications" && (
+              (activeTab === "business" && (openProjectId || projectModalOpen)) ? null : (
+              <header className="pb-3.5 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {activeTab === "notifications" && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("home")}
+                      aria-label="Back to Home"
+                      className="size-9 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] flex items-center justify-center text-[#232220] cursor-pointer shrink-0 transition-colors"
+                    >
+                      <AltArrowLeftLinear size={18} />
+                    </button>
+                  )}
+                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#232220] truncate">
+                    {activeTab === "inbox"
+                      ? "Inbox"
+                      : activeTab === "schedule"
+                      ? "Schedule"
+                      : activeTab === "business"
+                      ? "Projects"
+                      : activeTab === "settings"
+                      ? "Settings"
+                      : "Notifications"}
+                  </h1>
+                </div>
+
+                {activeTab === "business" && (
                   <button
                     type="button"
-                    onClick={() => setActiveTab("home")}
-                    aria-label="Back to Home"
-                    className="size-9 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] flex items-center justify-center text-[#232220] cursor-pointer shrink-0 transition-colors"
+                    onClick={() => {
+                      setEditingProjectId(null);
+                      setProjectForm({
+                        ...EMPTY_PROJECT_FORM,
+                        startDate: baseTodayIso || new Date().toISOString().slice(0, 10),
+                      });
+                      setProjectModalOpen(true);
+                    }}
+                    className="min-h-[38px] px-3.5 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                   >
-                    <AltArrowLeftLinear size={18} />
+                    <AddCircleBold size={16} />
+                    <span>New Project</span>
                   </button>
                 )}
-                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#232220]">
-                  {activeTab === "inbox"
-                    ? "Inbox"
-                    : activeTab === "schedule"
-                    ? "Schedule"
-                    : activeTab === "business"
-                    ? "Projects"
-                    : activeTab === "settings"
-                    ? "Settings"
-                    : "Notifications"}
-                </h1>
               </header>
             )}
           {isLoading || !data ? (
@@ -4180,15 +4200,6 @@ export default function AdminPwaConsole() {
                   };
                 };
 
-                const openNewProjectModal = () => {
-                  setEditingProjectId(null);
-                  setProjectForm({
-                    ...EMPTY_PROJECT_FORM,
-                    startDate: baseTodayIso || new Date().toISOString().slice(0, 10),
-                  });
-                  setProjectModalOpen(true);
-                };
-
                 const openEditProjectModal = (p: ProjectRecord) => {
                   setEditingProjectId(p.id);
                   setProjectForm({
@@ -4214,7 +4225,7 @@ export default function AdminPwaConsole() {
                   setProjectModalOpen(true);
                 };
 
-                if (activeProject) {
+                if (activeProject && !projectModalOpen) {
                   const st = getStatusStyle(activeProject.status);
                   const pct = getProgressPct(activeProject);
                   const invoicePct =
@@ -4557,85 +4568,431 @@ export default function AdminPwaConsole() {
                   );
                 }
 
-                /* ---------- PROJECTS LIST VIEW ---------- */
+                /* ---------- NEW / EDIT PROJECT FULL SUB-PAGE (WITH BACK BUTTON) ---------- */
+                if (projectModalOpen) {
+                  return (
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setProjectModalOpen(false)}
+                          className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
+                        >
+                          <AltArrowLeftLinear size={17} />
+                          <span>Back</span>
+                        </button>
+                        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220] truncate">
+                          {editingProjectId ? "Edit Project" : "New Project"}
+                        </h1>
+                      </div>
+
+                      <div className="bg-white rounded-[24px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                            Project Name *
+                          </label>
+                          <input
+                            type="text"
+                            value={projectForm.name}
+                            onChange={(e) =>
+                              setProjectForm({ ...projectForm, name: e.target.value })
+                            }
+                            placeholder="e.g. Pre-Season Wicket Renovation"
+                            className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Client Name *
+                            </label>
+                            <input
+                              type="text"
+                              value={projectForm.clientName}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, clientName: e.target.value })
+                              }
+                              placeholder="e.g. St Peter's College"
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Contact Person
+                            </label>
+                            <input
+                              type="text"
+                              value={projectForm.contactName}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, contactName: e.target.value })
+                              }
+                              placeholder="e.g. Lachlan Reid"
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                            Venue / Location
+                          </label>
+                          <input
+                            type="text"
+                            value={projectForm.venue}
+                            onChange={(e) =>
+                              setProjectForm({ ...projectForm, venue: e.target.value })
+                            }
+                            placeholder="e.g. Main Oval · Adelaide SA"
+                            className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Start Date
+                            </label>
+                            <input
+                              type="date"
+                              value={projectForm.startDate}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, startDate: e.target.value })
+                              }
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Target End
+                            </label>
+                            <input
+                              type="date"
+                              value={projectForm.targetEndDate}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, targetEndDate: e.target.value })
+                              }
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Contract Type
+                            </label>
+                            <select
+                              value={projectForm.contractType}
+                              onChange={(e) =>
+                                setProjectForm({
+                                  ...projectForm,
+                                  contractType: e.target.value as ProjectRecord["contractType"],
+                                })
+                              }
+                              className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
+                            >
+                              <option value="Season Retainer">Season Retainer</option>
+                              <option value="Fixed Contract">Fixed Contract</option>
+                              <option value="Advisory + Supply">Advisory + Supply</option>
+                              <option value="Tournament Prep">Tournament Prep</option>
+                            </select>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Status
+                            </label>
+                            <select
+                              value={projectForm.status}
+                              onChange={(e) =>
+                                setProjectForm({
+                                  ...projectForm,
+                                  status: e.target.value as ProjectRecord["status"],
+                                })
+                              }
+                              className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
+                            >
+                              <option value="proposal">Proposal</option>
+                              <option value="active">Active</option>
+                              <option value="completed">Completed</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Contract (AUD)
+                            </label>
+                            <input
+                              type="number"
+                              value={projectForm.contractValueAud}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, contractValueAud: e.target.value })
+                              }
+                              placeholder="42000"
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Invoiced (AUD)
+                            </label>
+                            <input
+                              type="number"
+                              value={projectForm.invoicedAud}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, invoicedAud: e.target.value })
+                              }
+                              placeholder="0"
+                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-2 pt-1">
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
+                              Wickets
+                            </label>
+                            <input
+                              type="number"
+                              value={projectForm.wicketsCount}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, wicketsCount: e.target.value })
+                              }
+                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
+                              Clegg GM
+                            </label>
+                            <input
+                              type="number"
+                              value={projectForm.cleggCiv}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, cleggCiv: e.target.value })
+                              }
+                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
+                              Moist %
+                            </label>
+                            <input
+                              type="number"
+                              value={projectForm.moisturePct}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, moisturePct: e.target.value })
+                              }
+                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
+                              Cut mm
+                            </label>
+                            <input
+                              type="number"
+                              step="0.5"
+                              value={projectForm.cutHeightMm}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, cutHeightMm: e.target.value })
+                              }
+                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Visits Done / Planned
+                            </label>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <input
+                                type="number"
+                                value={projectForm.visitsCompleted}
+                                onChange={(e) =>
+                                  setProjectForm({
+                                    ...projectForm,
+                                    visitsCompleted: e.target.value,
+                                  })
+                                }
+                                placeholder="0"
+                                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
+                              />
+                              <input
+                                type="number"
+                                value={projectForm.visitsPlanned}
+                                onChange={(e) =>
+                                  setProjectForm({ ...projectForm, visitsPlanned: e.target.value })
+                                }
+                                placeholder="10"
+                                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                              Equipment
+                            </label>
+                            <input
+                              type="text"
+                              value={projectForm.equipmentAssigned}
+                              onChange={(e) =>
+                                setProjectForm({
+                                  ...projectForm,
+                                  equipmentAssigned: e.target.value,
+                                })
+                              }
+                              placeholder="MC22 Mower"
+                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="pt-2">
+                          <LoadingButton
+                            onClick={async () => {
+                              if (!projectForm.name.trim() || !projectForm.clientName.trim()) return;
+                              const payload = {
+                                name: projectForm.name.trim(),
+                                clientName: projectForm.clientName.trim(),
+                                contactName: projectForm.contactName.trim(),
+                                venue: projectForm.venue.trim(),
+                                startDate: projectForm.startDate,
+                                targetEndDate: projectForm.targetEndDate,
+                                contractType: projectForm.contractType,
+                                contractValueAud: Number(projectForm.contractValueAud) || 0,
+                                invoicedAud: Number(projectForm.invoicedAud) || 0,
+                                status: projectForm.status,
+                                scopeSummary: projectForm.scopeSummary.trim(),
+                                wicketsCount: Number(projectForm.wicketsCount) || 4,
+                                cleggCiv: Number(projectForm.cleggCiv) || 320,
+                                moisturePct: Number(projectForm.moisturePct) || 24,
+                                cutHeightMm: Number(projectForm.cutHeightMm) || 7.5,
+                                visitsCompleted: Number(projectForm.visitsCompleted) || 0,
+                                visitsPlanned: Number(projectForm.visitsPlanned) || 8,
+                                equipmentAssigned: projectForm.equipmentAssigned.trim(),
+                              };
+                              if (editingProjectId) {
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "update_project",
+                                    projectId: editingProjectId,
+                                    patch: payload,
+                                  }),
+                                });
+                              } else {
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "create_project",
+                                    ...payload,
+                                  }),
+                                });
+                              }
+                              await fetchOverview(true);
+                              setProjectModalOpen(false);
+                            }}
+                            idleLabel={editingProjectId ? "Save Changes" : "Create Project"}
+                            loadingLabel="Saving..."
+                            successLabel="Saved!"
+                            variant="primary"
+                            disabled={!projectForm.name.trim() || !projectForm.clientName.trim()}
+                            className="w-full !rounded-full !min-h-[46px]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                /* ---------- PROJECTS LIST VIEW (CLEAN & CALM) ---------- */
                 return (
                   <div className="space-y-4">
-                    {/* Executive Turf Business KPI Strip */}
+                    {/* Calm Minimal KPI Strip */}
                     <div className="grid grid-cols-3 gap-2.5">
-                      <div className="rounded-[22px] bg-[#ECF8F0] border border-[#D4ECDC] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#22804A]">Active</p>
-                        <p className="text-xl sm:text-2xl font-extrabold text-[#232220] mt-0.5">
+                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Active</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
                           {activeCount}
                         </p>
-                        <p className="text-[10px] font-medium text-[#22804A] mt-0.5">
+                        <p className="text-[10px] text-[#8A857D] mt-0.5">
                           {projects.length} total
                         </p>
                       </div>
-                      <div className="rounded-[22px] bg-[#EFF6FD] border border-[#DCEBFA] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#2B72B8]">Contracts</p>
-                        <p className="text-xl sm:text-2xl font-extrabold text-[#232220] mt-0.5">
+                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Contracts</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
                           {formatAud(totalContractAud)}
                         </p>
-                        <p className="text-[10px] font-medium text-[#2B72B8] mt-0.5">AUD signed</p>
+                        <p className="text-[10px] text-[#8A857D] mt-0.5">AUD signed</p>
                       </div>
-                      <div className="rounded-[22px] bg-[#FFF9E6] border border-[#F7E8B5] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#B5790A]">Invoiced</p>
-                        <p className="text-xl sm:text-2xl font-extrabold text-[#232220] mt-0.5">
+                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Invoiced</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
                           {formatAud(totalInvoicedAud)}
                         </p>
-                        <p className="text-[10px] font-medium text-[#B5790A] mt-0.5">AUD billed</p>
+                        <p className="text-[10px] text-[#8A857D] mt-0.5">AUD billed</p>
                       </div>
                     </div>
 
-                    {/* Filter Pills + New Project Button */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                        {(
-                          [
-                            { id: "all", label: "All" },
-                            { id: "active", label: "Active" },
-                            { id: "proposal", label: "Proposal" },
-                            { id: "completed", label: "Done" },
-                          ] as const
-                        ).map((f) => (
-                          <button
-                            key={f.id}
-                            type="button"
-                            onClick={() => setProjectFilter(f.id)}
-                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                              projectFilter === f.id
-                                ? "bg-[#232220] text-white"
-                                : "bg-white text-[#6E6A63] hover:bg-[#FAF9F6]"
-                            }`}
-                          >
-                            {f.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={openNewProjectModal}
-                        className="min-h-[38px] px-4 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                      >
-                        <AddCircleBold size={16} />
-                        <span>New Project</span>
-                      </button>
+                    {/* Filter Pills */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                      {(
+                        [
+                          { id: "all", label: "All" },
+                          { id: "active", label: "Active" },
+                          { id: "proposal", label: "Proposal" },
+                          { id: "completed", label: "Done" },
+                        ] as const
+                      ).map((f) => (
+                        <button
+                          key={f.id}
+                          type="button"
+                          onClick={() => setProjectFilter(f.id)}
+                          className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                            projectFilter === f.id
+                              ? "bg-[#232220] text-white"
+                              : "bg-white text-[#6E6A63] hover:bg-[#FAF9F6]"
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
                     </div>
 
-                    {/* Project Cards */}
+                    {/* Simplified, Low-Color Project Cards */}
                     {filteredProjects.length === 0 ? (
-                      <div className="bg-white rounded-[26px] border border-white p-10 text-center space-y-2">
+                      <div className="bg-white rounded-[24px] border border-white p-10 text-center space-y-2">
                         <p className="text-sm font-extrabold text-[#232220]">No projects here</p>
                         <p className="text-xs text-[#8A857D]">
-                          Tap &ldquo;New Project&rdquo; to track a client contract and turf metrics.
+                          Tap &ldquo;New Project&rdquo; at the top right to add one.
                         </p>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {filteredProjects.map((p) => {
-                          const st = getStatusStyle(p.status);
                           const pct = getProgressPct(p);
+                          const subtleBadge =
+                            p.status === "active"
+                              ? "bg-[#ECF8F0] text-[#22804A]"
+                              : p.status === "proposal"
+                              ? "bg-[#F4F3EF] text-[#6E6A63]"
+                              : "bg-[#F4F3EF] text-[#5A564F]";
+                          const statusLabel =
+                            p.status === "active"
+                              ? "Active"
+                              : p.status === "proposal"
+                              ? "Proposal"
+                              : "Done";
                           return (
                             <div
                               key={p.id}
@@ -4645,85 +5002,36 @@ export default function AdminPwaConsole() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") setOpenProjectId(p.id);
                               }}
-                              className="bg-white rounded-[24px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.04)] p-4 flex items-stretch gap-3.5 cursor-pointer hover:shadow-[0_10px_28px_rgba(32,29,24,0.07)] transition-shadow"
+                              className="bg-white rounded-[22px] border border-white shadow-[0_4px_16px_rgba(32,29,24,0.035)] p-4 space-y-2.5 cursor-pointer hover:shadow-[0_8px_22px_rgba(32,29,24,0.06)] transition-shadow"
                             >
-                              <span className={`w-1 rounded-full shrink-0 ${st.bar}`} />
-                              <div className="flex-1 min-w-0 space-y-3">
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                      <span
-                                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${st.pill}`}
-                                      >
-                                        {st.label}
-                                      </span>
-                                      <span className="text-[10px] font-mono text-[#8A857D]">
-                                        {p.code}
-                                      </span>
-                                    </div>
-                                    <h3 className="text-sm sm:text-[15px] font-extrabold text-[#232220] leading-snug mt-1 truncate">
-                                      {p.name}
-                                    </h3>
-                                    <p className="text-xs font-semibold text-[#5A564F] truncate">
-                                      {p.clientName}
-                                    </p>
-                                  </div>
-                                  <AltArrowRightLinear
-                                    size={16}
-                                    className="text-[#9A958C] shrink-0 mt-1"
-                                  />
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h3 className="text-sm sm:text-[15px] font-extrabold text-[#232220] leading-snug truncate">
+                                    {p.name}
+                                  </h3>
+                                  <p className="text-xs font-medium text-[#6E6A63] truncate mt-0.5">
+                                    {p.clientName}
+                                  </p>
                                 </div>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${subtleBadge}`}
+                                >
+                                  {statusLabel}
+                                </span>
+                              </div>
 
-                                {/* Start Date & Contract Value */}
-                                <div className="flex items-center justify-between gap-2 text-[11px] bg-[#F8F7F4] rounded-xl px-3 py-2">
-                                  <span className="font-mono text-[#6E6A63]">
-                                    Start: <strong className="text-[#232220]">{p.startDate}</strong>
-                                  </span>
-                                  <span className="font-mono font-extrabold text-[#22804A]">
-                                    ${p.contractValueAud.toLocaleString()} · {p.contractType}
-                                  </span>
-                                </div>
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6E6A63] pt-0.5">
+                                <span className="font-mono">Start {p.startDate}</span>
+                                <span className="font-mono font-bold text-[#232220]">
+                                  ${p.contractValueAud.toLocaleString()} · {p.contractType}
+                                </span>
+                              </div>
 
-                                {/* Turf Business Metrics Mini Strip */}
-                                <div className="grid grid-cols-4 gap-1.5 text-center">
-                                  <div className="rounded-xl bg-[#ECF8F0] py-1.5 px-1">
-                                    <p className="text-[9px] font-bold text-[#22804A]">Clegg</p>
-                                    <p className="text-[11px] font-mono font-extrabold text-[#232220]">
-                                      {p.cleggCiv}
-                                    </p>
-                                  </div>
-                                  <div className="rounded-xl bg-[#EFF6FD] py-1.5 px-1">
-                                    <p className="text-[9px] font-bold text-[#2B72B8]">Moist</p>
-                                    <p className="text-[11px] font-mono font-extrabold text-[#232220]">
-                                      {p.moisturePct}%
-                                    </p>
-                                  </div>
-                                  <div className="rounded-xl bg-[#FFF9E6] py-1.5 px-1">
-                                    <p className="text-[9px] font-bold text-[#B5790A]">Wickets</p>
-                                    <p className="text-[11px] font-mono font-extrabold text-[#232220]">
-                                      {p.wicketsCount}
-                                    </p>
-                                  </div>
-                                  <div className="rounded-xl bg-[#FFF5EA] py-1.5 px-1">
-                                    <p className="text-[9px] font-bold text-[#C86A1E]">Visits</p>
-                                    <p className="text-[11px] font-mono font-extrabold text-[#232220]">
-                                      {p.visitsCompleted}/{p.visitsPlanned}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                {/* Progress Bar */}
-                                <div className="flex items-center gap-2.5">
-                                  <div className="flex-1 h-1.5 rounded-full bg-[#EFECE7] overflow-hidden">
-                                    <div
-                                      className={`h-full rounded-full ${st.bar}`}
-                                      style={{ width: `${pct}%` }}
-                                    />
-                                  </div>
-                                  <span className="text-[10px] font-mono font-bold text-[#6E6A63]">
-                                    {pct}%
-                                  </span>
-                                </div>
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#8A857D] pt-1 border-t border-[#F2EFEA]">
+                                <span>
+                                  {p.wicketsCount} wickets · {p.cleggCiv} GM · {p.moisturePct}%
+                                </span>
+                                <span className="font-mono font-bold text-[#232220]">{pct}%</span>
                               </div>
                             </div>
                           );
@@ -6260,301 +6568,6 @@ export default function AdminPwaConsole() {
             </div>
           </div>
         )}
-      </SpringSheet>
-      {/* NEW / EDIT PROJECT POPUP */}
-      <SpringSheet
-        open={projectModalOpen}
-        onClose={() => setProjectModalOpen(false)}
-        title={editingProjectId ? "Edit Project" : "New Project"}
-        subtitle="Client contract, start date & cricket turf metrics"
-      >
-        <div className="space-y-3.5">
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-              Project Name *
-            </label>
-            <input
-              type="text"
-              value={projectForm.name}
-              onChange={(e) => setProjectForm({ ...projectForm, name: e.target.value })}
-              placeholder="e.g. Pre-Season Wicket Renovation"
-              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Client Name *
-              </label>
-              <input
-                type="text"
-                value={projectForm.clientName}
-                onChange={(e) => setProjectForm({ ...projectForm, clientName: e.target.value })}
-                placeholder="e.g. St Peter's College"
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Contact Person
-              </label>
-              <input
-                type="text"
-                value={projectForm.contactName}
-                onChange={(e) => setProjectForm({ ...projectForm, contactName: e.target.value })}
-                placeholder="e.g. Lachlan Reid"
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-              Venue / Location
-            </label>
-            <input
-              type="text"
-              value={projectForm.venue}
-              onChange={(e) => setProjectForm({ ...projectForm, venue: e.target.value })}
-              placeholder="e.g. Main Oval · Adelaide SA"
-              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">Start Date</label>
-              <input
-                type="date"
-                value={projectForm.startDate}
-                onChange={(e) => setProjectForm({ ...projectForm, startDate: e.target.value })}
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">Target End</label>
-              <input
-                type="date"
-                value={projectForm.targetEndDate}
-                onChange={(e) => setProjectForm({ ...projectForm, targetEndDate: e.target.value })}
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Contract Type
-              </label>
-              <select
-                value={projectForm.contractType}
-                onChange={(e) =>
-                  setProjectForm({
-                    ...projectForm,
-                    contractType: e.target.value as ProjectRecord["contractType"],
-                  })
-                }
-                className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
-              >
-                <option value="Season Retainer">Season Retainer</option>
-                <option value="Fixed Contract">Fixed Contract</option>
-                <option value="Advisory + Supply">Advisory + Supply</option>
-                <option value="Tournament Prep">Tournament Prep</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">Status</label>
-              <select
-                value={projectForm.status}
-                onChange={(e) =>
-                  setProjectForm({
-                    ...projectForm,
-                    status: e.target.value as ProjectRecord["status"],
-                  })
-                }
-                className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
-              >
-                <option value="proposal">Proposal</option>
-                <option value="active">Active</option>
-                <option value="completed">Completed</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Contract (AUD)
-              </label>
-              <input
-                type="number"
-                value={projectForm.contractValueAud}
-                onChange={(e) =>
-                  setProjectForm({ ...projectForm, contractValueAud: e.target.value })
-                }
-                placeholder="42000"
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Invoiced (AUD)
-              </label>
-              <input
-                type="number"
-                value={projectForm.invoicedAud}
-                onChange={(e) => setProjectForm({ ...projectForm, invoicedAud: e.target.value })}
-                placeholder="0"
-                className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase text-[#6E6A63]">Wickets</label>
-              <input
-                type="number"
-                value={projectForm.wicketsCount}
-                onChange={(e) => setProjectForm({ ...projectForm, wicketsCount: e.target.value })}
-                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase text-[#6E6A63]">Clegg GM</label>
-              <input
-                type="number"
-                value={projectForm.cleggCiv}
-                onChange={(e) => setProjectForm({ ...projectForm, cleggCiv: e.target.value })}
-                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase text-[#6E6A63]">Moist %</label>
-              <input
-                type="number"
-                value={projectForm.moisturePct}
-                onChange={(e) => setProjectForm({ ...projectForm, moisturePct: e.target.value })}
-                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
-              />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] font-bold uppercase text-[#6E6A63]">Cut mm</label>
-              <input
-                type="number"
-                step="0.5"
-                value={projectForm.cutHeightMm}
-                onChange={(e) => setProjectForm({ ...projectForm, cutHeightMm: e.target.value })}
-                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                Visits Done / Planned
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                <input
-                  type="number"
-                  value={projectForm.visitsCompleted}
-                  onChange={(e) =>
-                    setProjectForm({ ...projectForm, visitsCompleted: e.target.value })
-                  }
-                  placeholder="0"
-                  className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
-                />
-                <input
-                  type="number"
-                  value={projectForm.visitsPlanned}
-                  onChange={(e) =>
-                    setProjectForm({ ...projectForm, visitsPlanned: e.target.value })
-                  }
-                  placeholder="10"
-                  className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
-                />
-              </div>
-            </div>
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold uppercase text-[#6E6A63]">Equipment</label>
-              <input
-                type="text"
-                value={projectForm.equipmentAssigned}
-                onChange={(e) =>
-                  setProjectForm({ ...projectForm, equipmentAssigned: e.target.value })
-                }
-                placeholder="MC22 Mower"
-                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => setProjectModalOpen(false)}
-              className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <LoadingButton
-              onClick={async () => {
-                if (!projectForm.name.trim() || !projectForm.clientName.trim()) return;
-                const payload = {
-                  name: projectForm.name.trim(),
-                  clientName: projectForm.clientName.trim(),
-                  contactName: projectForm.contactName.trim(),
-                  venue: projectForm.venue.trim(),
-                  startDate: projectForm.startDate,
-                  targetEndDate: projectForm.targetEndDate,
-                  contractType: projectForm.contractType,
-                  contractValueAud: Number(projectForm.contractValueAud) || 0,
-                  invoicedAud: Number(projectForm.invoicedAud) || 0,
-                  status: projectForm.status,
-                  scopeSummary: projectForm.scopeSummary.trim(),
-                  wicketsCount: Number(projectForm.wicketsCount) || 4,
-                  cleggCiv: Number(projectForm.cleggCiv) || 320,
-                  moisturePct: Number(projectForm.moisturePct) || 24,
-                  cutHeightMm: Number(projectForm.cutHeightMm) || 7.5,
-                  visitsCompleted: Number(projectForm.visitsCompleted) || 0,
-                  visitsPlanned: Number(projectForm.visitsPlanned) || 8,
-                  equipmentAssigned: projectForm.equipmentAssigned.trim(),
-                };
-                if (editingProjectId) {
-                  await fetch("/api/admin/actions", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      action: "update_project",
-                      projectId: editingProjectId,
-                      patch: payload,
-                    }),
-                  });
-                } else {
-                  await fetch("/api/admin/actions", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      action: "create_project",
-                      ...payload,
-                    }),
-                  });
-                }
-                await fetchOverview(true);
-                setProjectModalOpen(false);
-              }}
-              idleLabel={editingProjectId ? "Save Changes" : "Create Project"}
-              loadingLabel="Saving..."
-              successLabel="Saved!"
-              variant="primary"
-              disabled={!projectForm.name.trim() || !projectForm.clientName.trim()}
-              className="flex-1 !rounded-full !min-h-[46px]"
-            />
-          </div>
-        </div>
       </SpringSheet>
     </div>
   );
