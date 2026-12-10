@@ -148,6 +148,7 @@ export async function POST(req: NextRequest) {
         visitsCompleted: Number(body.visitsCompleted) || 0,
         visitsPlanned: Number(body.visitsPlanned) || 8,
         equipmentAssigned: String(body.equipmentAssigned || ""),
+        photos: Array.isArray(body.photos) ? body.photos.map(String) : [],
       });
       return NextResponse.json({ ok: true, project }, { status: 201 });
     }

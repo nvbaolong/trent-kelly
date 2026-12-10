@@ -210,6 +210,7 @@ export interface ProjectRecord {
   visitsCompleted: number;
   visitsPlanned: number;
   equipmentAssigned: string;
+  photos?: string[];
   milestones: ProjectMilestone[];
   notes: ProjectNote[];
   updatedAt: string;
@@ -1565,6 +1566,7 @@ export async function createProject(
     visitsCompleted: Number(input.visitsCompleted) || 0,
     visitsPlanned: Number(input.visitsPlanned) || 8,
     equipmentAssigned: input.equipmentAssigned.trim() || "MC22 Pro Wicket Mower",
+    photos: Array.isArray(input.photos) ? input.photos : [],
     milestones:
       input.milestones && input.milestones.length > 0
         ? input.milestones

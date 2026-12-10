@@ -424,6 +424,7 @@ interface ProjectRecord {
   visitsCompleted: number;
   visitsPlanned: number;
   equipmentAssigned: string;
+  photos?: string[];
   milestones: Array<{ id: string; label: string; done: boolean }>;
   notes: Array<{ id: string; body: string; createdAt: string }>;
   updatedAt: string;
@@ -448,6 +449,7 @@ const EMPTY_PROJECT_FORM = {
   visitsCompleted: "0",
   visitsPlanned: "10",
   equipmentAssigned: "MC22 Pro Wicket Mower",
+  photos: [] as string[],
 };
 
 interface BeforeInstallPromptEvent extends Event {
@@ -669,6 +671,261 @@ export default function AdminPwaConsole() {
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projectForm, setProjectForm] = useState(EMPTY_PROJECT_FORM);
   const [projectNoteInput, setProjectNoteInput] = useState<string>("");
+  const [projectAiChatOpen, setProjectAiChatOpen] = useState<boolean>(false);
+  const [projectAiMessages, setProjectAiMessages] = useState<
+    Array<{ id: string; role: "trent" | "ai"; text: string }>
+  >([
+    {
+      id: "proj_ai_welcome",
+      role: "ai",
+      text: "Tell me about the project (client, contract value, start date, wickets, equipment) and I'll fill the form for you.",
+    },
+  ]);
+  const [projectAiInput, setProjectAiInput] = useState<string>("");
+  const [projectAiBusy, setProjectAiBusy] = useState<boolean>(false);
+  const [projectVoiceRecording, setProjectVoiceRecording] = useState<boolean>(false);
+  const [projectVoiceBusy, setProjectVoiceBusy] = useState<boolean>(false);
+  const [projectFillBanner, setProjectFillBanner] = useState<string | null>(null);
+  const projectPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const projectRecorderRef = useRef<MediaRecorder | null>(null);
+  const projectChunksRef = useRef<Blob[]>([]);
+  const projectStreamRef = useRef<MediaStream | null>(null);
+
+  const showProjectBanner = useCallback((msg: string) => {
+    setProjectFillBanner(msg);
+    setTimeout(() => {
+      setProjectFillBanner((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  }, []);
+
+  const applyProjectAiExtraction = useCallback(
+    async (instruction: string, fromChat = false) => {
+      const clean = instruction.trim();
+      if (!clean) return;
+      if (fromChat) {
+        setProjectAiMessages((prev) => [
+          ...prev,
+          { id: `pu_${Date.now()}`, role: "trent", text: clean },
+        ]);
+        setProjectAiInput("");
+      }
+      setProjectAiBusy(true);
+      try {
+        const res = await fetch("/api/admin/ai-assist", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "extract_project",
+            instruction: clean,
+            currentForm: {
+              ...projectForm,
+              photos: undefined,
+            },
+          }),
+        });
+        const json = await res.json();
+        const fields = (json?.fields || {}) as Record<string, unknown>;
+        const updatedKeys: string[] = [];
+        setProjectForm((prev) => {
+          const next = { ...prev };
+          const strKeys = [
+            "name",
+            "clientName",
+            "contactName",
+            "venue",
+            "startDate",
+            "targetEndDate",
+            "contractValueAud",
+            "invoicedAud",
+            "scopeSummary",
+            "wicketsCount",
+            "cleggCiv",
+            "moisturePct",
+            "cutHeightMm",
+            "visitsCompleted",
+            "visitsPlanned",
+            "equipmentAssigned",
+          ] as const;
+          for (const k of strKeys) {
+            if (fields[k] !== undefined && fields[k] !== null && String(fields[k]).trim() !== "") {
+              next[k] = String(fields[k]).trim();
+              updatedKeys.push(k);
+            }
+          }
+          if (
+            fields.contractType === "Season Retainer" ||
+            fields.contractType === "Fixed Contract" ||
+            fields.contractType === "Advisory + Supply" ||
+            fields.contractType === "Tournament Prep"
+          ) {
+            next.contractType = fields.contractType;
+            updatedKeys.push("contractType");
+          }
+          if (
+            fields.status === "proposal" ||
+            fields.status === "active" ||
+            fields.status === "completed"
+          ) {
+            next.status = fields.status;
+            updatedKeys.push("status");
+          }
+          return next;
+        });
+
+        const aiReply =
+          json?.reply ||
+          (updatedKeys.length > 0
+            ? `Filled ${updatedKeys.length} project fields for you.`
+            : "Got it — tell me any client, contract, or turf details to fill in.");
+
+        if (fromChat) {
+          setProjectAiMessages((prev) => [
+            ...prev,
+            { id: `pa_${Date.now()}`, role: "ai", text: aiReply },
+          ]);
+        }
+        if (updatedKeys.length > 0) {
+          showProjectBanner(`AI filled ${updatedKeys.length} fields`);
+        } else if (!fromChat) {
+          showProjectBanner("Heard you — try mentioning client, price, or wickets");
+        }
+      } catch {
+        if (fromChat) {
+          setProjectAiMessages((prev) => [
+            ...prev,
+            {
+              id: `pe_${Date.now()}`,
+              role: "ai",
+              text: "Signal is patchy right now — try again in a moment.",
+            },
+          ]);
+        } else {
+          showProjectBanner("Couldn't reach AI right now");
+        }
+      } finally {
+        setProjectAiBusy(false);
+      }
+    },
+    [projectForm, showProjectBanner]
+  );
+
+  const toggleProjectVoiceAutoFill = useCallback(async () => {
+    if (projectVoiceBusy || projectAiBusy) return;
+
+    // Stop active recording -> transcribe -> AI extract into form
+    if (projectVoiceRecording) {
+      const rec = projectRecorderRef.current;
+      setProjectVoiceRecording(false);
+      if (rec && rec.state !== "inactive") {
+        rec.stop();
+      }
+      return;
+    }
+
+    // Start recording
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      projectStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : "";
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+      projectChunksRef.current = [];
+      projectRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) projectChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        projectStreamRef.current = null;
+        const blob = new Blob(projectChunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        projectChunksRef.current = [];
+        if (blob.size < 400) return;
+
+        setProjectVoiceBusy(true);
+        try {
+          const formData = new FormData();
+          const ext = blob.type.includes("mp4") ? "m4a" : "webm";
+          formData.append("audio", blob, `project-voice.${ext}`);
+          const res = await fetch("/api/admin/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+          const json = (await res.json()) as { transcript?: string };
+          const transcript = (json.transcript || "").trim();
+          if (transcript) {
+            await applyProjectAiExtraction(transcript, false);
+          } else {
+            showProjectBanner("Didn't catch that — try speaking closer to the mic");
+          }
+        } catch {
+          showProjectBanner("Voice transcription failed — try again");
+        } finally {
+          setProjectVoiceBusy(false);
+        }
+      };
+
+      recorder.start(250);
+      setProjectVoiceRecording(true);
+    } catch {
+      showProjectBanner("Please allow microphone access to speak");
+    }
+  }, [
+    projectVoiceRecording,
+    projectVoiceBusy,
+    projectAiBusy,
+    applyProjectAiExtraction,
+    showProjectBanner,
+  ]);
+
+  const handleProjectPhotoFiles = useCallback(async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const urls: string[] = [];
+    for (const file of Array.from(files).slice(0, 6)) {
+      if (!file.type.startsWith("image/")) continue;
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 1000;
+              const scale = img.width > maxW ? maxW / img.width : 1;
+              const w = Math.round(img.width * scale);
+              const h = Math.round(img.height * scale);
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              if (!ctx) return resolve(String(reader.result || ""));
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL("image/jpeg", 0.78));
+            };
+            img.onerror = () => resolve(String(reader.result || ""));
+            img.src = String(reader.result || "");
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl) urls.push(dataUrl);
+      } catch {
+        // ignore bad file
+      }
+    }
+    if (urls.length > 0) {
+      setProjectForm((prev) => ({
+        ...prev,
+        photos: [...prev.photos, ...urls].slice(0, 8),
+      }));
+    }
+  }, []);
   const [activeCompanyId, setActiveCompanyId] = useState<CompanyWorkspaceId>("tk_turf");
   const [companyMenuOpen, setCompanyMenuOpen] = useState<boolean>(false);
   const [companySwitchToast, setCompanySwitchToast] = useState<string | null>(null);
@@ -4429,6 +4686,7 @@ export default function AdminPwaConsole() {
                     visitsCompleted: String(p.visitsCompleted),
                     visitsPlanned: String(p.visitsPlanned),
                     equipmentAssigned: p.equipmentAssigned,
+                    photos: Array.isArray(p.photos) ? p.photos : [],
                   });
                   setProjectModalOpen(true);
                 };
@@ -4700,6 +4958,25 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
 
+                      {/* Project Photos Gallery (when attached) */}
+                      {activeProject.photos && activeProject.photos.length > 0 && (
+                        <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
+                          <h3 className="text-sm font-extrabold text-[#232220]">
+                            Site Photos ({activeProject.photos.length})
+                          </h3>
+                          <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+                            {activeProject.photos.map((src, idx) => (
+                              <img
+                                key={`${activeProject.id}_photo_${idx}`}
+                                src={src}
+                                alt={`Project photo ${idx + 1}`}
+                                className="h-28 w-36 rounded-2xl object-cover shrink-0 bg-[#F4F3EF] border border-[#EAE7E1]"
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {/* Project Field Notes */}
                       <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
                         <h3 className="text-sm font-extrabold text-[#232220]">
@@ -4776,29 +5053,71 @@ export default function AdminPwaConsole() {
                   );
                 }
 
-                /* ---------- NEW / EDIT PROJECT FULL SUB-PAGE (WITH BACK BUTTON) ---------- */
+                /* ---------- NEW / EDIT PROJECT FULL SUB-PAGE (MOBILE-FIRST + PHOTOS + FLOATING AI & SPEAK) ---------- */
                 if (projectModalOpen) {
                   return (
-                    <div className="space-y-4">
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setProjectModalOpen(false)}
-                          className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
-                        >
-                          <AltArrowLeftLinear size={17} />
-                          <span>Back</span>
-                        </button>
-                        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220] truncate">
-                          {editingProjectId ? "Edit Project" : "New Project"}
-                        </h1>
+                    <div className="space-y-4 pb-24">
+                      {/* Top Bar: Back + Title */}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setProjectModalOpen(false);
+                              setProjectAiChatOpen(false);
+                            }}
+                            className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors shrink-0"
+                          >
+                            <AltArrowLeftLinear size={17} />
+                            <span>Back</span>
+                          </button>
+                          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220] truncate">
+                            {editingProjectId ? "Edit Project" : "New Project"}
+                          </h1>
+                        </div>
+                        <span className="text-[11px] font-bold text-[#6E6A63] truncate">
+                          {activeCompany.name}
+                        </span>
                       </div>
 
-                      <div className="bg-white rounded-[24px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                            Project Name *
-                          </label>
+                      {/* AI Auto-Fill Status Banner */}
+                      <AnimatePresence>
+                        {(projectVoiceRecording || projectVoiceBusy || projectAiBusy || projectFillBanner) && (
+                          <motion.div
+                            initial={{ opacity: 0, y: -6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            className={`rounded-2xl px-4 py-2.5 text-xs font-bold flex items-center justify-between gap-2 ${
+                              projectVoiceRecording
+                                ? "bg-[#FFF1EE] border border-[#FCDAD4] text-[#D93D2E]"
+                                : "bg-[#ECF8F0] border border-[#D4ECDC] text-[#22804A]"
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              {projectVoiceRecording && (
+                                <span className="size-2 rounded-full bg-[#E54D3E] animate-pulse" />
+                              )}
+                              <span>
+                                {projectVoiceRecording
+                                  ? "Listening... speak client, price, start date & wickets — tap mic to finish"
+                                  : projectVoiceBusy
+                                  ? "Transcribing your voice note..."
+                                  : projectAiBusy
+                                  ? "AI is filling project details..."
+                                  : projectFillBanner}
+                              </span>
+                            </span>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      {/* Section 1: Client & Project */}
+                      <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-3.5">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8A857D]">
+                          1 · Client &amp; Project
+                        </p>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-[#232220]">Project Name *</label>
                           <input
                             type="text"
                             value={projectForm.name}
@@ -4806,15 +5125,13 @@ export default function AdminPwaConsole() {
                               setProjectForm({ ...projectForm, name: e.target.value })
                             }
                             placeholder="e.g. Pre-Season Wicket Renovation"
-                            className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
                           />
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Client Name *
-                            </label>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Client Name *</label>
                             <input
                               type="text"
                               value={projectForm.clientName}
@@ -4822,11 +5139,11 @@ export default function AdminPwaConsole() {
                                 setProjectForm({ ...projectForm, clientName: e.target.value })
                               }
                               placeholder="e.g. St Peter's College"
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
                               Contact Person
                             </label>
                             <input
@@ -4836,13 +5153,13 @@ export default function AdminPwaConsole() {
                                 setProjectForm({ ...projectForm, contactName: e.target.value })
                               }
                               placeholder="e.g. Lachlan Reid"
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
                             />
                           </div>
                         </div>
 
-                        <div className="space-y-1">
-                          <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-[#232220]">
                             Venue / Location
                           </label>
                           <input
@@ -4852,273 +5169,494 @@ export default function AdminPwaConsole() {
                               setProjectForm({ ...projectForm, venue: e.target.value })
                             }
                             placeholder="e.g. Main Oval · Adelaide SA"
-                            className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                            className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
                           />
+                        </div>
+                      </div>
+
+                      {/* Section 2: Contract & Schedule */}
+                      <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-4">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8A857D]">
+                          2 · Contract &amp; Schedule
+                        </p>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-[#232220]">Contract Type</label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {(
+                              [
+                                "Season Retainer",
+                                "Fixed Contract",
+                                "Advisory + Supply",
+                                "Tournament Prep",
+                              ] as const
+                            ).map((ct) => (
+                              <button
+                                key={ct}
+                                type="button"
+                                onClick={() => setProjectForm({ ...projectForm, contractType: ct })}
+                                className={`min-h-[36px] px-3.5 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                  projectForm.contractType === ct
+                                    ? "bg-[#232220] text-white"
+                                    : "bg-[#F4F3EF] text-[#5A564F] hover:bg-[#EAE7E1]"
+                                }`}
+                              >
+                                {ct}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-[#232220]">Status</label>
+                          <div className="grid grid-cols-3 gap-2">
+                            {(["proposal", "active", "completed"] as const).map((st) => (
+                              <button
+                                key={st}
+                                type="button"
+                                onClick={() => setProjectForm({ ...projectForm, status: st })}
+                                className={`min-h-[40px] rounded-2xl text-xs font-extrabold capitalize cursor-pointer transition-colors ${
+                                  projectForm.status === st
+                                    ? "bg-[#232220] text-white"
+                                    : "bg-[#F4F3EF] text-[#6E6A63]"
+                                }`}
+                              >
+                                {st}
+                              </button>
+                            ))}
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Start Date
-                            </label>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Start Date</label>
                             <input
                               type="date"
                               value={projectForm.startDate}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, startDate: e.target.value })
                               }
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-3.5 text-sm outline-none"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Target End
-                            </label>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Target End</label>
                             <input
                               type="date"
                               value={projectForm.targetEndDate}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, targetEndDate: e.target.value })
                               }
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-3.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-3.5 text-sm outline-none"
                             />
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Contract Type
-                            </label>
-                            <select
-                              value={projectForm.contractType}
-                              onChange={(e) =>
-                                setProjectForm({
-                                  ...projectForm,
-                                  contractType: e.target.value as ProjectRecord["contractType"],
-                                })
-                              }
-                              className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
-                            >
-                              <option value="Season Retainer">Season Retainer</option>
-                              <option value="Fixed Contract">Fixed Contract</option>
-                              <option value="Advisory + Supply">Advisory + Supply</option>
-                              <option value="Tournament Prep">Tournament Prep</option>
-                            </select>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Status
-                            </label>
-                            <select
-                              value={projectForm.status}
-                              onChange={(e) =>
-                                setProjectForm({
-                                  ...projectForm,
-                                  status: e.target.value as ProjectRecord["status"],
-                                })
-                              }
-                              className="w-full min-h-[44px] bg-[#F4F3EF] border border-zinc-200/80 rounded-2xl px-3 text-sm outline-none"
-                            >
-                              <option value="proposal">Proposal</option>
-                              <option value="active">Active</option>
-                              <option value="completed">Completed</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
                               Contract (AUD)
                             </label>
                             <input
                               type="number"
+                              inputMode="numeric"
                               value={projectForm.contractValueAud}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, contractValueAud: e.target.value })
                               }
                               placeholder="42000"
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
                               Invoiced (AUD)
                             </label>
                             <input
                               type="number"
+                              inputMode="numeric"
                               value={projectForm.invoicedAud}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, invoicedAud: e.target.value })
                               }
                               placeholder="0"
-                              className="w-full min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
                         </div>
+                      </div>
 
-                        <div className="grid grid-cols-4 gap-2 pt-1">
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
-                              Wickets
-                            </label>
+                      {/* Section 3: Turf Metrics & Equipment (Spacious 2x2 Grid for Mobile) */}
+                      <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-3.5">
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8A857D]">
+                          3 · Turf Metrics &amp; Equipment
+                        </p>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Wickets</label>
                             <input
                               type="number"
+                              inputMode="numeric"
                               value={projectForm.wicketsCount}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, wicketsCount: e.target.value })
                               }
-                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
-                              Clegg GM
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
+                              Clegg Impact (GM)
                             </label>
                             <input
                               type="number"
+                              inputMode="numeric"
                               value={projectForm.cleggCiv}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, cleggCiv: e.target.value })
                               }
-                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
-                              Moist %
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
+                              Soil Moisture (%)
                             </label>
                             <input
                               type="number"
+                              inputMode="numeric"
                               value={projectForm.moisturePct}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, moisturePct: e.target.value })
                               }
-                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
-                          <div className="space-y-1">
-                            <label className="text-[10px] font-bold uppercase text-[#6E6A63]">
-                              Cut mm
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
+                              Cut Height (mm)
                             </label>
                             <input
                               type="number"
                               step="0.5"
+                              inputMode="decimal"
                               value={projectForm.cutHeightMm}
                               onChange={(e) =>
                                 setProjectForm({ ...projectForm, cutHeightMm: e.target.value })
                               }
-                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-2.5 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Visits Done / Planned
-                            </label>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <input
-                                type="number"
-                                value={projectForm.visitsCompleted}
-                                onChange={(e) =>
-                                  setProjectForm({
-                                    ...projectForm,
-                                    visitsCompleted: e.target.value,
-                                  })
-                                }
-                                placeholder="0"
-                                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
-                              />
-                              <input
-                                type="number"
-                                value={projectForm.visitsPlanned}
-                                onChange={(e) =>
-                                  setProjectForm({ ...projectForm, visitsPlanned: e.target.value })
-                                }
-                                placeholder="10"
-                                className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
-                              />
-                            </div>
-                          </div>
-                          <div className="space-y-1">
-                            <label className="text-[11px] font-bold uppercase text-[#6E6A63]">
-                              Equipment
-                            </label>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Visits Done</label>
                             <input
-                              type="text"
-                              value={projectForm.equipmentAssigned}
+                              type="number"
+                              inputMode="numeric"
+                              value={projectForm.visitsCompleted}
                               onChange={(e) =>
                                 setProjectForm({
                                   ...projectForm,
-                                  equipmentAssigned: e.target.value,
+                                  visitsCompleted: e.target.value,
                                 })
                               }
-                              placeholder="MC22 Mower"
-                              className="w-full min-h-[42px] bg-[#F4F3EF] rounded-xl px-3 text-sm outline-none"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
+                              Visits Planned
+                            </label>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              value={projectForm.visitsPlanned}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, visitsPlanned: e.target.value })
+                              }
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                             />
                           </div>
                         </div>
 
-                        <div className="pt-2">
-                          <LoadingButton
-                            onClick={async () => {
-                              if (!projectForm.name.trim() || !projectForm.clientName.trim()) return;
-                              const payload = {
-                                name: projectForm.name.trim(),
-                                clientName: projectForm.clientName.trim(),
-                                contactName: projectForm.contactName.trim(),
-                                venue: projectForm.venue.trim(),
-                                startDate: projectForm.startDate,
-                                targetEndDate: projectForm.targetEndDate,
-                                contractType: projectForm.contractType,
-                                contractValueAud: Number(projectForm.contractValueAud) || 0,
-                                invoicedAud: Number(projectForm.invoicedAud) || 0,
-                                status: projectForm.status,
-                                scopeSummary: projectForm.scopeSummary.trim(),
-                                wicketsCount: Number(projectForm.wicketsCount) || 4,
-                                cleggCiv: Number(projectForm.cleggCiv) || 320,
-                                moisturePct: Number(projectForm.moisturePct) || 24,
-                                cutHeightMm: Number(projectForm.cutHeightMm) || 7.5,
-                                visitsCompleted: Number(projectForm.visitsCompleted) || 0,
-                                visitsPlanned: Number(projectForm.visitsPlanned) || 8,
-                                equipmentAssigned: projectForm.equipmentAssigned.trim(),
-                              };
-                              if (editingProjectId) {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "update_project",
-                                    projectId: editingProjectId,
-                                    patch: payload,
-                                  }),
-                                });
-                              } else {
-                                await fetch("/api/admin/actions", {
-                                  method: "POST",
-                                  headers: { "Content-Type": "application/json" },
-                                  body: JSON.stringify({
-                                    action: "create_project",
-                                    companyId: activeCompanyId,
-                                    ...payload,
-                                  }),
-                                });
-                              }
-                              await fetchOverview(true);
-                              setProjectModalOpen(false);
-                            }}
-                            idleLabel={editingProjectId ? "Save Changes" : "Create Project"}
-                            loadingLabel="Saving..."
-                            successLabel="Saved!"
-                            variant="primary"
-                            disabled={!projectForm.name.trim() || !projectForm.clientName.trim()}
-                            className="w-full !rounded-full !min-h-[46px]"
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-bold text-[#232220]">
+                            Equipment Assigned
+                          </label>
+                          <input
+                            type="text"
+                            value={projectForm.equipmentAssigned}
+                            onChange={(e) =>
+                              setProjectForm({
+                                ...projectForm,
+                                equipmentAssigned: e.target.value,
+                              })
+                            }
+                            placeholder="e.g. MC22 Pro Wicket Mower · 1.5T Roller"
+                            className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm outline-none"
                           />
                         </div>
                       </div>
+
+                      {/* Section 4: Site Photos & Attachments */}
+                      <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#8A857D]">
+                            4 · Site Photos ({projectForm.photos.length})
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => projectPhotoInputRef.current?.click()}
+                            className="min-h-[36px] px-3.5 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <CameraAddBold size={15} />
+                            <span>Add Photo</span>
+                          </button>
+                          <input
+                            ref={projectPhotoInputRef}
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              void handleProjectPhotoFiles(e.target.files);
+                              e.target.value = "";
+                            }}
+                          />
+                        </div>
+
+                        {/* Quick Turf Sample Presets */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                          {JOB_PHOTO_PRESETS.map((preset) => (
+                            <button
+                              key={preset.url}
+                              type="button"
+                              onClick={() => {
+                                if (!projectForm.photos.includes(preset.url)) {
+                                  setProjectForm((prev) => ({
+                                    ...prev,
+                                    photos: [...prev.photos, preset.url].slice(0, 8),
+                                  }));
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-[11px] font-bold text-[#5A564F] shrink-0 cursor-pointer transition-colors"
+                            >
+                              + {preset.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {projectForm.photos.length > 0 ? (
+                          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                            {projectForm.photos.map((src, idx) => (
+                              <div
+                                key={`pf_photo_${idx}`}
+                                className="relative aspect-square rounded-2xl overflow-hidden bg-[#F4F3EF] border border-[#EAE7E1]"
+                              >
+                                <img
+                                  src={src}
+                                  alt={`Attachment ${idx + 1}`}
+                                  className="size-full object-cover"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setProjectForm((prev) => ({
+                                      ...prev,
+                                      photos: prev.photos.filter((_, i) => i !== idx),
+                                    }))
+                                  }
+                                  aria-label="Remove photo"
+                                  className="absolute top-1.5 right-1.5 size-6 rounded-full bg-black/70 text-white flex items-center justify-center cursor-pointer"
+                                >
+                                  <CloseCircleLinear size={14} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => projectPhotoInputRef.current?.click()}
+                            className="w-full py-6 rounded-2xl border border-dashed border-[#D6D2C9] bg-[#FAF9F6] hover:bg-[#F4F3EF] text-xs font-semibold text-[#8A857D] flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                          >
+                            <CameraAddBold size={22} className="text-[#8A857D]" />
+                            <span>Tap to attach oval, pitch, or equipment photos</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Primary Save Button */}
+                      <LoadingButton
+                        onClick={async () => {
+                          if (!projectForm.name.trim() || !projectForm.clientName.trim()) return;
+                          const payload = {
+                            name: projectForm.name.trim(),
+                            clientName: projectForm.clientName.trim(),
+                            contactName: projectForm.contactName.trim(),
+                            venue: projectForm.venue.trim(),
+                            startDate: projectForm.startDate,
+                            targetEndDate: projectForm.targetEndDate,
+                            contractType: projectForm.contractType,
+                            contractValueAud: Number(projectForm.contractValueAud) || 0,
+                            invoicedAud: Number(projectForm.invoicedAud) || 0,
+                            status: projectForm.status,
+                            scopeSummary: projectForm.scopeSummary.trim(),
+                            wicketsCount: Number(projectForm.wicketsCount) || 4,
+                            cleggCiv: Number(projectForm.cleggCiv) || 320,
+                            moisturePct: Number(projectForm.moisturePct) || 24,
+                            cutHeightMm: Number(projectForm.cutHeightMm) || 7.5,
+                            visitsCompleted: Number(projectForm.visitsCompleted) || 0,
+                            visitsPlanned: Number(projectForm.visitsPlanned) || 8,
+                            equipmentAssigned: projectForm.equipmentAssigned.trim(),
+                            photos: projectForm.photos,
+                          };
+                          if (editingProjectId) {
+                            await fetch("/api/admin/actions", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "update_project",
+                                projectId: editingProjectId,
+                                patch: payload,
+                              }),
+                            });
+                          } else {
+                            await fetch("/api/admin/actions", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                action: "create_project",
+                                companyId: activeCompanyId,
+                                ...payload,
+                              }),
+                            });
+                          }
+                          await fetchOverview(true);
+                          setProjectModalOpen(false);
+                          setProjectAiChatOpen(false);
+                        }}
+                        idleLabel={editingProjectId ? "Save Changes" : "Create Project"}
+                        loadingLabel="Saving..."
+                        successLabel="Saved!"
+                        variant="primary"
+                        disabled={!projectForm.name.trim() || !projectForm.clientName.trim()}
+                        className="w-full !rounded-full !min-h-[48px]"
+                      />
+
+                      {/* Floating Right Controls: AI Avatar (Chat to Fill) + Speak Button (Voice Auto-Fill) */}
+                      <div className="fixed right-4 bottom-6 z-40 flex flex-col items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setProjectAiChatOpen(true)}
+                          aria-label="Chat with AI to fill project"
+                          className="size-13 rounded-full bg-white hover:bg-[#FAF9F6] border-2 border-white shadow-[0_10px_28px_rgba(32,29,24,0.16)] flex items-center justify-center overflow-hidden cursor-pointer active:scale-95 transition-transform"
+                        >
+                          <img
+                            src={imgAiAvatar}
+                            alt="Chat with Trent AI"
+                            className="size-10 object-contain"
+                          />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={toggleProjectVoiceAutoFill}
+                          disabled={projectVoiceBusy || projectAiBusy}
+                          aria-label={
+                            projectVoiceRecording
+                              ? "Stop speaking and auto-fill"
+                              : "Speak to auto-fill project"
+                          }
+                          className={`size-14 rounded-full shadow-[0_12px_30px_rgba(32,29,24,0.22)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60 ${
+                            projectVoiceRecording
+                              ? "bg-[#E54D3E] text-white animate-pulse"
+                              : "bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220]"
+                          }`}
+                        >
+                          {projectVoiceRecording ? (
+                            <StopBold size={22} />
+                          ) : (
+                            <MicrophoneBold size={24} />
+                          )}
+                        </button>
+                      </div>
+
+                      {/* AI Project Assistant Chat Sheet (Tap AI Avatar to chat & auto-fill) */}
+                      <SpringSheet
+                        open={projectAiChatOpen}
+                        onClose={() => setProjectAiChatOpen(false)}
+                        title="Trent AI · Project Assistant"
+                        subtitle="Tell AI the details and it will fill the form live"
+                      >
+                        <div className="space-y-3.5">
+                          <div className="max-h-60 overflow-y-auto space-y-2 rounded-2xl bg-[#F4F3EF] p-3">
+                            {projectAiMessages.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed ${
+                                  m.role === "trent"
+                                    ? "bg-[#232220] text-white ml-8"
+                                    : "bg-white text-[#232220] mr-6 shadow-2xs"
+                                }`}
+                              >
+                                {m.text}
+                              </div>
+                            ))}
+                            {projectAiBusy && (
+                              <div className="inline-block rounded-2xl px-3.5 py-2 bg-white text-xs text-[#8A857D]">
+                                Filling project fields...
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Quick Example Chips */}
+                          <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
+                            {[
+                              "Scotch College, $45k Season Retainer, 6 wickets",
+                              "Set Clegg 330 GM, moisture 23%, cut 7mm",
+                              "Assign MC22 mower and 1.5T roller",
+                            ].map((sample) => (
+                              <button
+                                key={sample}
+                                type="button"
+                                disabled={projectAiBusy}
+                                onClick={() => void applyProjectAiExtraction(sample, true)}
+                                className="px-3 py-1.5 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-bold shrink-0 cursor-pointer transition-colors"
+                              >
+                                {sample}
+                              </button>
+                            ))}
+                          </div>
+
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void applyProjectAiExtraction(projectAiInput, true);
+                            }}
+                            className="flex items-center gap-2"
+                          >
+                            <input
+                              type="text"
+                              value={projectAiInput}
+                              onChange={(e) => setProjectAiInput(e.target.value)}
+                              placeholder="Ask AI to fill client, contract, metrics..."
+                              className="flex-1 min-w-0 min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-full px-4 text-sm outline-none"
+                            />
+                            <button
+                              type="submit"
+                              disabled={!projectAiInput.trim() || projectAiBusy}
+                              aria-label="Send to AI"
+                              className="size-11 rounded-full bg-[#232220] hover:bg-black disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                            >
+                              <PlainBold size={18} />
+                            </button>
+                          </form>
+                        </div>
+                      </SpringSheet>
                     </div>
                   );
                 }

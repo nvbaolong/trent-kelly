@@ -374,6 +374,70 @@ Rules:
       });
     }
 
+    if (mode === "extract_project") {
+      const instruction = String(body.instruction || "").trim();
+      const currentForm = body.currentForm || {};
+      const todayIso = formatDateISO(new Date());
+
+      const prompt = `You are Trent Kelly's AI project assistant for TK Turf Services (cricket turf agronomy, wicket engineering & machinery supply).
+Today's date is ${todayIso}.
+Current project form state: ${JSON.stringify(currentForm)}
+
+Trent's spoken/typed instruction:
+"${instruction}"
+
+Extract any project fields mentioned or implied by Trent and return STRICT JSON ONLY (no markdown fences):
+{
+  "reply": "Short friendly Australian English confirmation (1-2 sentences) summarizing which fields you filled.",
+  "fields": {
+    "name": "string (only include if mentioned/inferred)",
+    "clientName": "string",
+    "contactName": "string",
+    "venue": "string",
+    "startDate": "YYYY-MM-DD",
+    "targetEndDate": "YYYY-MM-DD",
+    "contractType": "Season Retainer | Fixed Contract | Advisory + Supply | Tournament Prep",
+    "contractValueAud": "numeric string e.g. 45000",
+    "invoicedAud": "numeric string",
+    "status": "proposal | active | completed",
+    "wicketsCount": "numeric string",
+    "cleggCiv": "numeric string",
+    "moisturePct": "numeric string",
+    "cutHeightMm": "numeric string",
+    "visitsCompleted": "numeric string",
+    "visitsPlanned": "numeric string",
+    "equipmentAssigned": "string"
+  }
+}
+
+Rules:
+- ONLY include keys inside "fields" that Trent actually mentioned or clearly implied. Omit untouched fields.
+- NEVER mention SACA or Karen Rolton Oval.
+- Convert shorthand like "$45k" to "45000", relative dates like "next Monday" to YYYY-MM-DD based on ${todayIso}.`;
+
+      const raw = await askGeminiSimple(prompt, 420);
+      const jsonMatch = raw.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          const fields =
+            parsed.fields && typeof parsed.fields === "object" ? parsed.fields : {};
+          return NextResponse.json({
+            ok: true,
+            reply: String(parsed.reply || "Sorted — I've updated the project fields for you."),
+            fields,
+          });
+        } catch {
+          // fall through
+        }
+      }
+      return NextResponse.json({
+        ok: true,
+        reply: raw || "Got it — let me know which details you'd like me to fill in.",
+        fields: {},
+      });
+    }
+
     return NextResponse.json({ error: "Unknown AI assist mode" }, { status: 400 });
   } catch (err) {
     console.error("POST /api/admin/ai-assist error:", err);
