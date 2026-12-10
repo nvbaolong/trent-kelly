@@ -77,6 +77,139 @@ const JOB_PHOTO_PRESETS = [
   { label: "Stadium", url: "/images/stadium-1.png" },
 ];
 
+type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy";
+
+interface CompanyWorkspace {
+  id: CompanyWorkspaceId;
+  name: string;
+  shortName: string;
+  tagline: string;
+  logoBg: string;
+  logoAccent: string;
+  analyticsScale: number;
+  analyticsPages: Array<{ label: string; count: number }>;
+  analyticsLocations: Array<{ label: string; count: number }>;
+}
+
+const COMPANY_WORKSPACES: CompanyWorkspace[] = [
+  {
+    id: "tk_turf",
+    name: "TK Turf Services",
+    shortName: "TK",
+    tagline: "Turf Agronomy & Pitch Advisory",
+    logoBg: "bg-[#1E1D1B]",
+    logoAccent: "#F2C94C",
+    analyticsScale: 1,
+    analyticsPages: [
+      { label: "/", count: 14 },
+      { label: "/agronomy", count: 9 },
+      { label: "/pitch-testing", count: 7 },
+      { label: "/contact", count: 5 },
+      { label: "/case-studies", count: 4 },
+    ],
+    analyticsLocations: [
+      { label: "SA · Adelaide", count: 12 },
+      { label: "VIC · Melbourne", count: 7 },
+      { label: "NSW · Sydney", count: 5 },
+      { label: "WA · Perth", count: 4 },
+      { label: "UK · London", count: 3 },
+    ],
+  },
+  {
+    id: "tk_machinery",
+    name: "TK Turf Machinery",
+    shortName: "TM",
+    tagline: "Commercial Mowers & Fleet Supply",
+    logoBg: "bg-[#1F5E3B]",
+    logoAccent: "#A3E6B8",
+    analyticsScale: 0.78,
+    analyticsPages: [
+      { label: "/machinery", count: 18 },
+      { label: "/machinery/mc22-pro-wicket-cylinder-mower", count: 12 },
+      { label: "/machinery/mc26-wide-table-cylinder-mower", count: 9 },
+      { label: "/machinery/sc18-pro-turf-scarifier-verticutter", count: 6 },
+      { label: "/quotes", count: 5 },
+    ],
+    analyticsLocations: [
+      { label: "VIC · Geelong", count: 11 },
+      { label: "SA · Barossa", count: 9 },
+      { label: "NSW · Newcastle", count: 6 },
+      { label: "QLD · Brisbane", count: 4 },
+      { label: "US · Dallas", count: 3 },
+    ],
+  },
+  {
+    id: "tk_academy",
+    name: "22 Yards Consulting",
+    shortName: "22Y",
+    tagline: "Drop-In & Tournament Wickets",
+    logoBg: "bg-[#1F4A78]",
+    logoAccent: "#F8DC6C",
+    analyticsScale: 0.62,
+    analyticsPages: [
+      { label: "/drop-in-wickets", count: 15 },
+      { label: "/tournament-prep", count: 10 },
+      { label: "/clegg-diagnostics", count: 8 },
+      { label: "/international-advisory", count: 5 },
+      { label: "/book-call", count: 4 },
+    ],
+    analyticsLocations: [
+      { label: "VIC · Melbourne", count: 10 },
+      { label: "WA · Perth", count: 8 },
+      { label: "UK · London", count: 6 },
+      { label: "US · New York", count: 5 },
+      { label: "SA · Adelaide", count: 4 },
+    ],
+  },
+];
+
+function CompanyLogoMark({
+  companyId,
+  size = "md",
+}: {
+  companyId: CompanyWorkspaceId;
+  size?: "sm" | "md" | "lg";
+}) {
+  const dim = size === "sm" ? "size-8 rounded-xl" : size === "lg" ? "size-11 rounded-2xl" : "size-10 rounded-2xl";
+  if (companyId === "tk_machinery") {
+    return (
+      <span
+        className={`${dim} bg-[#1F5E3B] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
+      >
+        <svg viewBox="0 0 28 28" className="size-5" fill="none">
+          <rect x="4" y="13" width="20" height="8" rx="3" stroke="#A3E6B8" strokeWidth="2.2" />
+          <path d="M8 13V8.5C8 7.1 9.1 6 10.5 6H17.5C18.9 6 20 7.1 20 8.5V13" stroke="white" strokeWidth="2.2" />
+          <circle cx="9.5" cy="17" r="1.5" fill="white" />
+          <circle cx="18.5" cy="17" r="1.5" fill="white" />
+        </svg>
+      </span>
+    );
+  }
+  if (companyId === "tk_academy") {
+    return (
+      <span
+        className={`${dim} bg-[#1F4A78] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
+      >
+        <svg viewBox="0 0 28 28" className="size-5" fill="none">
+          <path d="M9 7V21M14 7V21M19 7V21" stroke="white" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M7.5 7H20.5" stroke="#F8DC6C" strokeWidth="2.4" strokeLinecap="round" />
+        </svg>
+      </span>
+    );
+  }
+  return (
+    <span
+      className={`${dim} bg-[#1E1D1B] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
+    >
+      <svg viewBox="0 0 28 28" className="size-5" fill="none">
+        <rect x="6" y="4.5" width="16" height="19" rx="3.5" stroke="#F2C94C" strokeWidth="2.1" />
+        <path d="M9.5 10.5H18.5M9.5 17.5H18.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="14" cy="14" r="1.6" fill="#F2C94C" />
+      </svg>
+    </span>
+  );
+}
+
 const TRENT_STATUS_PRESETS = [
   { id: "adelaide", label: "Adelaide", detail: "Available", tone: "available" as const },
   { id: "onsite", label: "On-Site", detail: "Replies evening", tone: "onsite" as const },
@@ -271,6 +404,7 @@ interface AdminData {
 
 interface ProjectRecord {
   id: string;
+  companyId?: CompanyWorkspaceId;
   code: string;
   name: string;
   clientName: string;
@@ -535,6 +669,39 @@ export default function AdminPwaConsole() {
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
   const [projectForm, setProjectForm] = useState(EMPTY_PROJECT_FORM);
   const [projectNoteInput, setProjectNoteInput] = useState<string>("");
+  const [activeCompanyId, setActiveCompanyId] = useState<CompanyWorkspaceId>("tk_turf");
+  const [companyMenuOpen, setCompanyMenuOpen] = useState<boolean>(false);
+  const [companySwitchToast, setCompanySwitchToast] = useState<string | null>(null);
+  const logoSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const logoDidSwipeRef = useRef<boolean>(false);
+
+  const activeCompany =
+    COMPANY_WORKSPACES.find((c) => c.id === activeCompanyId) || COMPANY_WORKSPACES[0];
+
+  const switchCompany = useCallback((nextId: CompanyWorkspaceId, showToast = false) => {
+    setActiveCompanyId(nextId);
+    setCompanyMenuOpen(false);
+    setOpenProjectId(null);
+    setProjectModalOpen(false);
+    if (showToast) {
+      const found = COMPANY_WORKSPACES.find((c) => c.id === nextId);
+      if (found) {
+        setCompanySwitchToast(found.name);
+        setTimeout(() => {
+          setCompanySwitchToast((prev) => (prev === found.name ? null : prev));
+        }, 1600);
+      }
+    }
+  }, []);
+
+  const cycleCompany = useCallback(
+    (delta: 1 | -1) => {
+      const idx = COMPANY_WORKSPACES.findIndex((c) => c.id === activeCompanyId);
+      const nextIdx = (idx + delta + COMPANY_WORKSPACES.length) % COMPANY_WORKSPACES.length;
+      switchCompany(COMPANY_WORKSPACES[nextIdx].id, true);
+    },
+    [activeCompanyId, switchCompany]
+  );
   const [showBlackoutDrawer, setShowBlackoutDrawer] = useState<boolean>(false);
   const [tasksExpanded, setTasksExpanded] = useState<boolean>(true);
   const [todayDateHeading, setTodayDateHeading] = useState<string>("Today");
@@ -1482,13 +1649,45 @@ export default function AdminPwaConsole() {
   // DERIVED STATE & DYNAMIC AI TO-DO SUGGESTIONS
   // =========================================================================
 
-  const bucket = data
+  const rawBucket = data
     ? analyticsRange === "today"
       ? data.analytics.today
       : data.analytics.week
     : null;
+  const bucket = rawBucket
+    ? activeCompanyId === "tk_turf"
+      ? rawBucket
+      : {
+          uniqueVisitors: Math.max(
+            4,
+            Math.round(rawBucket.uniqueVisitors * activeCompany.analyticsScale)
+          ),
+          pageViews: Math.max(
+            9,
+            Math.round(rawBucket.pageViews * activeCompany.analyticsScale)
+          ),
+          topLocations: activeCompany.analyticsLocations.map((loc) => ({
+            label: loc.label,
+            count:
+              analyticsRange === "today"
+                ? Math.max(1, Math.round(loc.count * 0.45))
+                : loc.count,
+          })),
+          topPages: activeCompany.analyticsPages.map((pg) => ({
+            label: pg.label,
+            count:
+              analyticsRange === "today"
+                ? Math.max(1, Math.round(pg.count * 0.45))
+                : pg.count,
+          })),
+        }
+    : null;
   const maxLocCount = Math.max(1, ...(bucket?.topLocations.map((l) => l.count) || [1]));
   const maxPageCount = Math.max(1, ...(bucket?.topPages.map((p) => p.count) || [1]));
+
+  const workspaceProjects = (data?.projects || []).filter(
+    (p) => (p.companyId || "tk_turf") === activeCompanyId
+  );
 
   const filteredBookings = (data?.bookings || []).filter((b) =>
     bookingFilter === "all" ? true : b.status === bookingFilter
@@ -1691,7 +1890,7 @@ export default function AdminPwaConsole() {
       id: "business",
       label: "Projects",
       icon: <CaseRoundMinimalisticBold size={19} />,
-      badge: (data?.projects || []).filter((p) => p.status === "active").length,
+      badge: workspaceProjects.filter((p) => p.status === "active").length,
     },
     {
       id: "settings",
@@ -1846,83 +2045,62 @@ export default function AdminPwaConsole() {
              ===================================================================== */}
           <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 h-full overflow-y-auto p-5 justify-between shrink-0">
         <div className="space-y-6">
-          {/* Avatar + Time Greeting + Change Status Dropdown */}
+          {/* Company Workspace Switcher (Desktop Sidebar — Gmail-style) */}
           <div className="relative space-y-2.5">
-            <div className="flex items-center gap-3">
-              <div className="relative shrink-0">
-                <img
-                  src={imgScreenshotTrent}
-                  alt="Trent Kelly"
-                  className="size-11 rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
-                />
-                <span
-                  className={`absolute -bottom-0.5 -right-0.5 size-3.5 rounded-full ring-2 ring-white ${
-                    data?.trentStatus.tone === "busy"
-                      ? "bg-[#DF6D2D]"
-                      : data?.trentStatus.tone === "regional"
-                      ? "bg-[#8A857D]"
-                      : data?.trentStatus.tone === "onsite"
-                      ? "bg-[#232220]"
-                      : "bg-emerald-500"
-                  }`}
-                />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-medium text-[#8A857D] leading-none truncate">
-                  {todayDateHeading}
-                </p>
-                <p className="text-sm font-extrabold text-[#232220] leading-tight truncate mt-1">
-                  {timeGreeting}
-                </p>
-                <p className="text-[11px] font-medium text-[#8A857D] truncate mt-0.5">
-                  {data?.trentStatus.label || "Adelaide"} · {data?.trentStatus.detail || "Available"}
-                </p>
-              </div>
-            </div>
-
             <button
               type="button"
-              onClick={() => setStatusMenuOpen((v) => !v)}
-              className="w-full min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-white text-xs font-bold text-[#232220] shadow-[0_2px_8px_rgba(32,29,24,0.04)] flex items-center justify-between gap-2 transition-colors cursor-pointer"
+              onClick={() => setCompanyMenuOpen((v) => !v)}
+              className="w-full p-2 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white shadow-[0_2px_10px_rgba(32,29,24,0.04)] flex items-center gap-3 text-left transition-colors cursor-pointer"
             >
-              <span>Change status</span>
+              <CompanyLogoMark companyId={activeCompany.id} size="md" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-extrabold text-[#232220] leading-tight truncate">
+                  {activeCompany.name}
+                </p>
+                <p className="text-[10px] font-medium text-[#8A857D] truncate mt-0.5">
+                  {activeCompany.tagline}
+                </p>
+              </div>
               <AltArrowDownLinear
                 size={14}
-                className={`text-[#232220] transition-transform ${
-                  statusMenuOpen ? "rotate-180" : ""
+                className={`text-[#6E6A63] shrink-0 transition-transform ${
+                  companyMenuOpen ? "rotate-180" : ""
                 }`}
               />
             </button>
 
             <AnimatePresence>
-              {statusMenuOpen && (
+              {companyMenuOpen && (
                 <motion.div
                   initial={{ opacity: 0, y: 6, scale: 0.98 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 6, scale: 0.98 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute left-0 right-0 mt-2 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.12)] border border-white p-1.5 z-50 space-y-1"
+                  className="absolute left-0 right-0 mt-1.5 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.12)] border border-white p-1.5 z-50 space-y-1"
                 >
                   <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                    Website Live Status
+                    Switch Workspace
                   </p>
-                  {TRENT_STATUS_PRESETS.map((preset) => {
-                    const active = data?.trentStatus.id === preset.id;
+                  {COMPANY_WORKSPACES.map((comp) => {
+                    const active = comp.id === activeCompany.id;
+                    const projCount = (data?.projects || []).filter(
+                      (p) => (p.companyId || "tk_turf") === comp.id
+                    ).length;
                     return (
                       <button
-                        key={preset.id}
+                        key={comp.id}
                         type="button"
-                        onClick={async () => {
-                          setStatusMenuOpen(false);
-                          await handleSetTrentStatus(preset);
-                        }}
-                        className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        onClick={() => switchCompany(comp.id)}
+                        className={`w-full px-2.5 py-2 rounded-xl text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
                           active ? "bg-[#E9E6E0] text-[#232220]" : "hover:bg-[#F2F0EC] text-[#6E6A63]"
                         }`}
                       >
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold truncate">{preset.label}</p>
-                          <p className="text-[10px] opacity-75 truncate">{preset.detail}</p>
+                        <CompanyLogoMark companyId={comp.id} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold truncate text-[#232220]">{comp.name}</p>
+                          <p className="text-[10px] opacity-75 truncate">
+                            {projCount} {projCount === 1 ? "project" : "projects"}
+                          </p>
                         </div>
                         {active && <CheckCircleBold size={15} className="text-[#232220] shrink-0" />}
                       </button>
@@ -2023,86 +2201,107 @@ export default function AdminPwaConsole() {
             {activeTab === "home" ? (
               <header className="pb-4 flex items-center justify-between gap-3">
                 <div className="relative flex items-center gap-2.5 min-w-0">
+                  {/* Swipeable Gmail-Style Company Logo Switcher (Tap = Dropdown, Swipe = Instant Switch) */}
                   <button
                     type="button"
-                    onClick={() => setStatusMenuOpen((v) => !v)}
-                    aria-label="Change status"
-                    className="relative size-9 rounded-full shrink-0 cursor-pointer group"
+                    onTouchStart={(e) => {
+                      const t = e.touches[0];
+                      logoSwipeStartRef.current = { x: t.clientX, y: t.clientY };
+                      logoDidSwipeRef.current = false;
+                    }}
+                    onTouchEnd={(e) => {
+                      const start = logoSwipeStartRef.current;
+                      logoSwipeStartRef.current = null;
+                      if (!start) return;
+                      const t = e.changedTouches[0];
+                      const dx = t.clientX - start.x;
+                      const dy = t.clientY - start.y;
+                      if (Math.abs(dy) >= 22 || Math.abs(dx) >= 22) {
+                        logoDidSwipeRef.current = true;
+                        const delta =
+                          Math.abs(dy) >= Math.abs(dx) ? (dy > 0 ? 1 : -1) : dx < 0 ? 1 : -1;
+                        cycleCompany(delta);
+                      }
+                    }}
+                    onClick={() => {
+                      if (logoDidSwipeRef.current) {
+                        logoDidSwipeRef.current = false;
+                        return;
+                      }
+                      setCompanyMenuOpen((v) => !v);
+                    }}
+                    aria-label="Switch company workspace (tap or swipe)"
+                    className="relative shrink-0 cursor-pointer active:scale-95 transition-transform touch-none"
                   >
-                    <img
-                      src={imgScreenshotTrent}
-                      alt="Trent Kelly"
-                      className="size-full rounded-full object-cover object-top ring-2 ring-white shadow-2xs"
-                    />
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-white ${
-                        data?.trentStatus.tone === "busy"
-                          ? "bg-[#DF6D2D]"
-                          : data?.trentStatus.tone === "regional"
-                          ? "bg-[#8A857D]"
-                          : data?.trentStatus.tone === "onsite"
-                          ? "bg-[#232220]"
-                          : "bg-emerald-500"
-                      }`}
-                    />
+                    <CompanyLogoMark companyId={activeCompany.id} size="md" />
                   </button>
 
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setCompanyMenuOpen((v) => !v)}
+                    className="min-w-0 text-left cursor-pointer"
+                  >
                     <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
                       {timeGreeting}
                     </p>
-                    <div className="flex items-center gap-1.5 mt-0.5">
-                      <span className="text-[11px] font-medium text-[#8A857D] truncate">
-                        {data?.trentStatus.label || "Adelaide"}
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="text-[11px] font-bold text-[#5A564F] truncate">
+                        {activeCompany.name}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setStatusMenuOpen((v) => !v)}
-                        className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white text-[10px] font-bold text-[#232220] shadow-2xs transition-colors cursor-pointer shrink-0"
-                      >
-                        <span>Change</span>
-                        <AltArrowDownLinear
-                          size={11}
-                          className={`transition-transform ${statusMenuOpen ? "rotate-180" : ""}`}
-                        />
-                      </button>
+                      <AltArrowDownLinear
+                        size={12}
+                        className={`text-[#6E6A63] shrink-0 transition-transform ${
+                          companyMenuOpen ? "rotate-180" : ""
+                        }`}
+                      />
                     </div>
-                  </div>
+                  </button>
 
                   <AnimatePresence>
-                    {statusMenuOpen && (
+                    {companyMenuOpen && (
                       <motion.div
                         initial={{ opacity: 0, y: 6, scale: 0.98 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: 6, scale: 0.98 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute left-0 top-full mt-2 w-60 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.14)] border border-white p-1.5 z-50 space-y-1"
+                        className="absolute left-0 top-full mt-2 w-72 bg-[#FBFaf8] rounded-2xl shadow-[0_16px_40px_rgba(32,29,24,0.16)] border border-white p-2 z-50 space-y-1"
                       >
-                        <p className="px-2.5 pt-1 pb-0.5 text-[10px] font-mono font-bold uppercase text-[#8A857D]">
-                          Website Live Status
-                        </p>
-                        {TRENT_STATUS_PRESETS.map((preset) => {
-                          const active = data?.trentStatus.id === preset.id;
+                        <div className="px-2.5 pt-1 pb-1 flex items-center justify-between">
+                          <p className="text-[10px] font-mono font-bold uppercase text-[#8A857D]">
+                            Company Workspaces
+                          </p>
+                          <span className="text-[9px] font-medium text-[#9A958C]">
+                            Swipe logo to switch
+                          </span>
+                        </div>
+                        {COMPANY_WORKSPACES.map((comp) => {
+                          const active = comp.id === activeCompany.id;
+                          const projCount = (data?.projects || []).filter(
+                            (p) => (p.companyId || "tk_turf") === comp.id
+                          ).length;
                           return (
                             <button
-                              key={preset.id}
+                              key={comp.id}
                               type="button"
-                              onClick={async () => {
-                                setStatusMenuOpen(false);
-                                await handleSetTrentStatus(preset);
-                              }}
-                              className={`w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 cursor-pointer ${
+                              onClick={() => switchCompany(comp.id)}
+                              className={`w-full px-2.5 py-2.5 rounded-xl text-left flex items-center gap-3 transition-colors cursor-pointer ${
                                 active
                                   ? "bg-[#E9E6E0] text-[#232220]"
                                   : "hover:bg-[#F2F0EC] text-[#6E6A63]"
                               }`}
                             >
-                              <div>
-                                <p className="text-xs font-bold">{preset.label}</p>
-                                <p className="text-[10px] opacity-75">{preset.detail}</p>
+                              <CompanyLogoMark companyId={comp.id} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-extrabold text-[#232220] truncate">
+                                  {comp.name}
+                                </p>
+                                <p className="text-[10px] text-[#6E6A63] truncate">
+                                  {comp.tagline} · {projCount}{" "}
+                                  {projCount === 1 ? "project" : "projects"}
+                                </p>
                               </div>
                               {active && (
-                                <CheckCircleBold size={15} className="text-[#232220] shrink-0" />
+                                <CheckCircleBold size={16} className="text-[#232220] shrink-0" />
                               )}
                             </button>
                           );
@@ -2216,7 +2415,9 @@ export default function AdminPwaConsole() {
                             />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-semibold text-[#288450]">Today Summary</p>
+                            <p className="text-xs font-semibold text-[#288450]">
+                              {activeCompany.name} · Today Summary
+                            </p>
                             <p className="text-sm sm:text-base font-extrabold text-[#232220] leading-snug">
                               {summary.remaining > 0 ? (
                                 <>
@@ -4155,7 +4356,7 @@ export default function AdminPwaConsole() {
                   TAB 4: PROJECTS (CLIENT · START DATE · CONTRACT · TURF METRICS)
                  ============================================================= */}
               {activeTab === "business" && (() => {
-                const projects = data.projects || [];
+                const projects = workspaceProjects;
                 const activeProject = openProjectId
                   ? projects.find((p) => p.id === openProjectId) || null
                   : null;
@@ -4894,6 +5095,7 @@ export default function AdminPwaConsole() {
                                   headers: { "Content-Type": "application/json" },
                                   body: JSON.stringify({
                                     action: "create_project",
+                                    companyId: activeCompanyId,
                                     ...payload,
                                   }),
                                 });
@@ -5541,6 +5743,24 @@ export default function AdminPwaConsole() {
                   <CloseCircleLinear size={18} />
                 </button>
               </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Quick-Swipe Company Switch Toast */}
+      <AnimatePresence>
+        {companySwitchToast && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.16 }}
+            className="fixed bottom-20 inset-x-0 z-50 flex justify-center pointer-events-none px-4"
+          >
+            <div className="px-4 py-2 rounded-full bg-[#232220] text-white text-xs font-bold shadow-lg inline-flex items-center gap-2">
+              <CompanyLogoMark companyId={activeCompany.id} size="sm" />
+              <span>Switched to {companySwitchToast}</span>
             </div>
           </motion.div>
         )}

@@ -125,6 +125,10 @@ export async function POST(req: NextRequest) {
         );
       }
       const project = await createProject({
+        companyId:
+          body.companyId === "tk_machinery" || body.companyId === "tk_academy"
+            ? body.companyId
+            : "tk_turf",
         code: body.code ? String(body.code) : undefined,
         name: String(body.name),
         clientName: String(body.clientName),

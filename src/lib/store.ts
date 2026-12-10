@@ -186,8 +186,11 @@ export interface ProjectNote {
   createdAt: string;
 }
 
+export type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy";
+
 export interface ProjectRecord {
   id: string;
+  companyId: CompanyWorkspaceId;
   code: string;
   name: string;
   clientName: string;
@@ -453,6 +456,7 @@ function createSeedDatabase(): CrmDatabase {
     projects: [
       {
         id: "proj_seed_1",
+        companyId: "tk_turf",
         code: "TK-2026-014",
         name: "Pre-Season Wicket Renovation & Retainer",
         clientName: "St Peter's College Adelaide",
@@ -489,7 +493,8 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "proj_seed_2",
-        code: "TK-2026-018",
+        companyId: "tk_academy",
+        code: "22Y-2026-018",
         name: "Drop-In Wicket Tray Engineering",
         clientName: "Melbourne Grammar Cricket",
         contactName: "Marcus Henderson",
@@ -525,7 +530,8 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "proj_seed_3",
-        code: "TK-2026-021",
+        companyId: "tk_machinery",
+        code: "TM-2026-021",
         name: "Outfield Renovation & Machinery Supply",
         clientName: "Barossa District Cricket",
         contactName: "Sam Gallagher",
@@ -560,6 +566,7 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "proj_seed_4",
+        companyId: "tk_turf",
         code: "TK-2026-009",
         name: "Summer Carnival Pitch Readiness",
         clientName: "Adelaide Metro Turf",
@@ -592,6 +599,78 @@ function createSeedDatabase(): CrmDatabase {
           },
         ],
         updatedAt: d(12),
+      },
+      {
+        id: "proj_seed_5",
+        companyId: "tk_machinery",
+        code: "TM-2026-024",
+        name: "MC26 Fleet Commissioning & Training",
+        clientName: "Geelong Turf Precinct",
+        contactName: "Tom Henderson",
+        venue: "Kardinia South · Geelong VIC",
+        startDate: "2026-11-05",
+        targetEndDate: "2027-02-20",
+        contractType: "Advisory + Supply",
+        contractValueAud: 54000,
+        invoicedAud: 27000,
+        status: "active",
+        scopeSummary: "2x MC26 Wide-Table Mowers + Curator Training",
+        wicketsCount: 7,
+        cleggCiv: 318,
+        moisturePct: 25,
+        cutHeightMm: 8.0,
+        visitsCompleted: 3,
+        visitsPlanned: 6,
+        equipmentAssigned: "2x MC26 Wide-Table Mower",
+        milestones: [
+          { id: "m15", label: "Fleet delivery & blade calibration", done: true },
+          { id: "m16", label: "Curator cylinder-grinding workshop", done: true },
+          { id: "m17", label: "90-day mechanical service check", done: false },
+        ],
+        notes: [
+          {
+            id: "pn5",
+            body: "Both MC26 units commissioned on site. Head curator signed off on cut quality.",
+            createdAt: d(2),
+          },
+        ],
+        updatedAt: h(6),
+      },
+      {
+        id: "proj_seed_6",
+        companyId: "tk_academy",
+        code: "22Y-2026-027",
+        name: "Portable Wicket Drainage & Compaction Audit",
+        clientName: "Perth Coastal Oval",
+        contactName: "Ben Mitchell",
+        venue: "Fremantle Precinct · WA",
+        startDate: "2026-11-28",
+        targetEndDate: "2027-03-10",
+        contractType: "Fixed Contract",
+        contractValueAud: 38000,
+        invoicedAud: 19000,
+        status: "active",
+        scopeSummary: "3 Drop-In Wickets · Sub-Surface Moisture Telemetry",
+        wicketsCount: 3,
+        cleggCiv: 332,
+        moisturePct: 21,
+        cutHeightMm: 6.5,
+        visitsCompleted: 2,
+        visitsPlanned: 6,
+        equipmentAssigned: "Clegg Impact Hammer · Moisture Probe",
+        milestones: [
+          { id: "m18", label: "Baseline infiltration & clay lab report", done: true },
+          { id: "m19", label: "Rolling weight progression plan", done: false },
+          { id: "m20", label: "Match-week pace verification", done: false },
+        ],
+        notes: [
+          {
+            id: "pn6",
+            body: "Initial readings strong at 332 GM. Adjusting watering cycle to hold 22% moisture in coastal wind.",
+            createdAt: d(1),
+          },
+        ],
+        updatedAt: h(8),
       },
     ],
   };
@@ -650,7 +729,12 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
       ? parsed.siteEditRequests
       : seed.siteEditRequests,
     customTodos: Array.isArray(parsed.customTodos) ? parsed.customTodos : seed.customTodos,
-    projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
+    projects: Array.isArray(parsed.projects)
+      ? parsed.projects.map((p) => ({
+          ...p,
+          companyId: p.companyId || "tk_turf",
+        }))
+      : seed.projects,
   };
 }
 
@@ -1452,10 +1536,17 @@ export async function createProject(
   }
 ): Promise<ProjectRecord> {
   const db = await readDb();
-  const nextNum = String(db.projects.length + 22).padStart(3, "0");
+  const nextNum = String(db.projects.length + 28).padStart(3, "0");
+  const prefix =
+    input.companyId === "tk_machinery"
+      ? "TM"
+      : input.companyId === "tk_academy"
+      ? "22Y"
+      : "TK";
   const record: ProjectRecord = {
     id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    code: input.code?.trim() || `TK-${new Date().getFullYear()}-${nextNum}`,
+    companyId: input.companyId || "tk_turf",
+    code: input.code?.trim() || `${prefix}-${new Date().getFullYear()}-${nextNum}`,
     name: input.name.trim(),
     clientName: input.clientName.trim(),
     contactName: input.contactName.trim(),
