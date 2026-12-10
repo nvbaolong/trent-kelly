@@ -174,6 +174,44 @@ export interface SiteEditRequestRecord {
   createdAt: string;
 }
 
+export interface ProjectMilestone {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface ProjectNote {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface ProjectRecord {
+  id: string;
+  code: string;
+  name: string;
+  clientName: string;
+  contactName: string;
+  venue: string;
+  startDate: string;
+  targetEndDate: string;
+  contractType: "Season Retainer" | "Fixed Contract" | "Advisory + Supply" | "Tournament Prep";
+  contractValueAud: number;
+  invoicedAud: number;
+  status: "proposal" | "active" | "completed";
+  scopeSummary: string;
+  wicketsCount: number;
+  cleggCiv: number;
+  moisturePct: number;
+  cutHeightMm: number;
+  visitsCompleted: number;
+  visitsPlanned: number;
+  equipmentAssigned: string;
+  milestones: ProjectMilestone[];
+  notes: ProjectNote[];
+  updatedAt: string;
+}
+
 export interface CrmDatabase {
   conversations: Record<string, ConversationSession>;
   bookings: BookingRecord[];
@@ -190,6 +228,7 @@ export interface CrmDatabase {
   siteContent: SiteContentConfig;
   siteEditRequests: SiteEditRequestRecord[];
   customTodos: CustomTodoRecord[];
+  projects: ProjectRecord[];
 }
 
 const DATA_FILE =
@@ -411,6 +450,150 @@ function createSeedDatabase(): CrmDatabase {
         createdAt: h(2),
       },
     ],
+    projects: [
+      {
+        id: "proj_seed_1",
+        code: "TK-2026-014",
+        name: "Pre-Season Wicket Renovation & Retainer",
+        clientName: "St Peter's College Adelaide",
+        contactName: "Lachlan Reid",
+        venue: "Main Oval · Adelaide SA",
+        startDate: "2026-09-15",
+        targetEndDate: "2027-03-30",
+        contractType: "Season Retainer",
+        contractValueAud: 42000,
+        invoicedAud: 28000,
+        status: "active",
+        scopeSummary: "6 Centre Wickets · Soil Agronomy & Match Prep",
+        wicketsCount: 6,
+        cleggCiv: 325,
+        moisturePct: 24,
+        cutHeightMm: 7.5,
+        visitsCompleted: 8,
+        visitsPlanned: 12,
+        equipmentAssigned: "MC22 Pro Wicket Mower · 1.5T Roller",
+        milestones: [
+          { id: "m1", label: "Clay profile & soil core lab analysis", done: true },
+          { id: "m2", label: "Pre-season scarification & top-dressing", done: true },
+          { id: "m3", label: "Mid-season Clegg & moisture audit", done: true },
+          { id: "m4", label: "Finals series match-day pitch sign-off", done: false },
+        ],
+        notes: [
+          {
+            id: "pn1",
+            body: "Wicket #2 and #3 hit 325 GM with uniform 24% moisture after heavy rolling. Ready for First XI fixture.",
+            createdAt: d(1),
+          },
+        ],
+        updatedAt: h(4),
+      },
+      {
+        id: "proj_seed_2",
+        code: "TK-2026-018",
+        name: "Drop-In Wicket Tray Engineering",
+        clientName: "Melbourne Grammar Cricket",
+        contactName: "Marcus Henderson",
+        venue: "South Yarra Oval · Melbourne VIC",
+        startDate: "2026-10-20",
+        targetEndDate: "2027-02-28",
+        contractType: "Fixed Contract",
+        contractValueAud: 68500,
+        invoicedAud: 34250,
+        status: "active",
+        scopeSummary: "4 Portable Drop-In Trays · Clay Compaction & Advisory",
+        wicketsCount: 4,
+        cleggCiv: 340,
+        moisturePct: 22,
+        cutHeightMm: 7.0,
+        visitsCompleted: 5,
+        visitsPlanned: 10,
+        equipmentAssigned: "MC26 Wide-Table Mower · SC18 Scarifier",
+        milestones: [
+          { id: "m5", label: "Tray drainage & sub-base inspection", done: true },
+          { id: "m6", label: "Clay blend moisture equilibration", done: true },
+          { id: "m7", label: "Crane lift & centre square levelling", done: false },
+          { id: "m8", label: "Post-install bounce & pace calibration", done: false },
+        ],
+        notes: [
+          {
+            id: "pn2",
+            body: "Clay compaction at 340 GM across trays 1–4. Scheduling crane installation for next Tuesday morning.",
+            createdAt: d(2),
+          },
+        ],
+        updatedAt: h(10),
+      },
+      {
+        id: "proj_seed_3",
+        code: "TK-2026-021",
+        name: "Outfield Renovation & Machinery Supply",
+        clientName: "Barossa District Cricket",
+        contactName: "Sam Gallagher",
+        venue: "Tanunda Recreation Park · SA",
+        startDate: "2027-01-10",
+        targetEndDate: "2027-04-15",
+        contractType: "Advisory + Supply",
+        contractValueAud: 31000,
+        invoicedAud: 0,
+        status: "proposal",
+        scopeSummary: "5 Centre Wickets · SC18 Scarifier Commissioning",
+        wicketsCount: 5,
+        cleggCiv: 295,
+        moisturePct: 27,
+        cutHeightMm: 9.0,
+        visitsCompleted: 1,
+        visitsPlanned: 6,
+        equipmentAssigned: "SC18 Turf Scarifier · Pitch Roller",
+        milestones: [
+          { id: "m9", label: "Initial site walk & turf audit", done: true },
+          { id: "m10", label: "Contract & equipment POA sign-off", done: false },
+          { id: "m11", label: "Machine delivery & curator handover", done: false },
+        ],
+        notes: [
+          {
+            id: "pn3",
+            body: "Club committee reviewing final contract value ($31k AUD incl. SC18 setup and 6 seasonal visits).",
+            createdAt: d(3),
+          },
+        ],
+        updatedAt: d(1),
+      },
+      {
+        id: "proj_seed_4",
+        code: "TK-2026-009",
+        name: "Summer Carnival Pitch Readiness",
+        clientName: "Adelaide Metro Turf",
+        contactName: "David Clarke",
+        venue: "Parklands Precinct · Adelaide SA",
+        startDate: "2026-07-01",
+        targetEndDate: "2026-11-18",
+        contractType: "Tournament Prep",
+        contractValueAud: 24500,
+        invoicedAud: 24500,
+        status: "completed",
+        scopeSummary: "8 Match Wickets · 5-Day Carnival Rotation",
+        wicketsCount: 8,
+        cleggCiv: 335,
+        moisturePct: 23,
+        cutHeightMm: 7.0,
+        visitsCompleted: 10,
+        visitsPlanned: 10,
+        equipmentAssigned: "MC22 Pro Wicket Mower",
+        milestones: [
+          { id: "m12", label: "Pre-carnival thatch removal", done: true },
+          { id: "m13", label: "Daily match pitch rolling schedule", done: true },
+          { id: "m14", label: "Post-tournament recovery report", done: true },
+        ],
+        notes: [
+          {
+            id: "pn4",
+            body: "All 8 pitches delivered consistent pace and bounce across the 5-day carnival. Final invoice settled.",
+            createdAt: d(14),
+          },
+        ],
+        updatedAt: d(12),
+      },
+    ],
   };
 }
 
@@ -467,6 +650,7 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
       ? parsed.siteEditRequests
       : seed.siteEditRequests,
     customTodos: Array.isArray(parsed.customTodos) ? parsed.customTodos : seed.customTodos,
+    projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
   };
 }
 
@@ -1259,4 +1443,105 @@ export async function toggleChecklistItem(
     await writeDb(db);
   }
   return changed;
+}
+
+export async function createProject(
+  input: Omit<ProjectRecord, "id" | "code" | "milestones" | "notes" | "updatedAt"> & {
+    code?: string;
+    milestones?: ProjectMilestone[];
+  }
+): Promise<ProjectRecord> {
+  const db = await readDb();
+  const nextNum = String(db.projects.length + 22).padStart(3, "0");
+  const record: ProjectRecord = {
+    id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    code: input.code?.trim() || `TK-${new Date().getFullYear()}-${nextNum}`,
+    name: input.name.trim(),
+    clientName: input.clientName.trim(),
+    contactName: input.contactName.trim(),
+    venue: input.venue.trim(),
+    startDate: input.startDate || new Date().toISOString().slice(0, 10),
+    targetEndDate: input.targetEndDate || "",
+    contractType: input.contractType || "Season Retainer",
+    contractValueAud: Number(input.contractValueAud) || 0,
+    invoicedAud: Number(input.invoicedAud) || 0,
+    status: input.status || "active",
+    scopeSummary: input.scopeSummary.trim() || "Turf Agronomy & Wicket Advisory",
+    wicketsCount: Number(input.wicketsCount) || 4,
+    cleggCiv: Number(input.cleggCiv) || 320,
+    moisturePct: Number(input.moisturePct) || 24,
+    cutHeightMm: Number(input.cutHeightMm) || 7.5,
+    visitsCompleted: Number(input.visitsCompleted) || 0,
+    visitsPlanned: Number(input.visitsPlanned) || 8,
+    equipmentAssigned: input.equipmentAssigned.trim() || "MC22 Pro Wicket Mower",
+    milestones:
+      input.milestones && input.milestones.length > 0
+        ? input.milestones
+        : [
+            { id: `ms_${Date.now()}_1`, label: "Initial site walk & soil core lab test", done: false },
+            { id: `ms_${Date.now()}_2`, label: "Contract & scope sign-off", done: false },
+            { id: `ms_${Date.now()}_3`, label: "Pre-season preparation & Clegg audit", done: false },
+          ],
+    notes: [],
+    updatedAt: new Date().toISOString(),
+  };
+  db.projects.unshift(record);
+  await writeDb(db);
+  return record;
+}
+
+export async function updateProject(
+  projectId: string,
+  patch: Partial<Omit<ProjectRecord, "id">>
+): Promise<ProjectRecord | null> {
+  const db = await readDb();
+  const project = db.projects.find((p) => p.id === projectId);
+  if (!project) return null;
+  Object.assign(project, patch, { updatedAt: new Date().toISOString() });
+  await writeDb(db);
+  return project;
+}
+
+export async function toggleProjectMilestone(
+  projectId: string,
+  milestoneId: string,
+  done: boolean
+): Promise<ProjectRecord | null> {
+  const db = await readDb();
+  const project = db.projects.find((p) => p.id === projectId);
+  if (!project) return null;
+  const ms = project.milestones.find((m) => m.id === milestoneId);
+  if (!ms) return null;
+  ms.done = done;
+  project.updatedAt = new Date().toISOString();
+  await writeDb(db);
+  return project;
+}
+
+export async function addProjectNote(
+  projectId: string,
+  body: string
+): Promise<ProjectRecord | null> {
+  const db = await readDb();
+  const project = db.projects.find((p) => p.id === projectId);
+  if (!project || !body.trim()) return null;
+  project.notes.unshift({
+    id: `pn_${Date.now()}`,
+    body: body.trim(),
+    createdAt: new Date().toISOString(),
+  });
+  project.updatedAt = new Date().toISOString();
+  await writeDb(db);
+  return project;
+}
+
+export async function deleteProject(projectId: string): Promise<boolean> {
+  const db = await readDb();
+  const before = db.projects.length;
+  db.projects = db.projects.filter((p) => p.id !== projectId);
+  if (db.projects.length !== before) {
+    await writeDb(db);
+    return true;
+  }
+  return false;
 }

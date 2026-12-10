@@ -1,18 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  addProjectNote,
   createCustomTodo,
   createPitchReport,
+  createProject,
   createQuote,
   createSiteEditRequest,
   deleteCustomTodo,
+  deleteProject,
   publishFieldJob,
   replyEmailThread,
   replyLinkedInThread,
   setTrentStatus,
   toggleBlackoutDate,
   toggleChecklistItem,
+  toggleProjectMilestone,
   updateBookingStatus,
   updateBotControls,
+  updateProject,
   updateQuote,
   updateSiteContent,
 } from "@/lib/store";
@@ -109,6 +114,67 @@ export async function POST(req: NextRequest) {
 
     if (action === "delete_custom_todo") {
       const ok = await deleteCustomTodo(String(body.todoId || ""));
+      return NextResponse.json({ ok });
+    }
+
+    if (action === "create_project") {
+      if (!body.name || !String(body.name).trim() || !body.clientName || !String(body.clientName).trim()) {
+        return NextResponse.json(
+          { error: "Project name and client name are required" },
+          { status: 400 }
+        );
+      }
+      const project = await createProject({
+        code: body.code ? String(body.code) : undefined,
+        name: String(body.name),
+        clientName: String(body.clientName),
+        contactName: String(body.contactName || ""),
+        venue: String(body.venue || ""),
+        startDate: String(body.startDate || new Date().toISOString().slice(0, 10)),
+        targetEndDate: String(body.targetEndDate || ""),
+        contractType: body.contractType || "Season Retainer",
+        contractValueAud: Number(body.contractValueAud) || 0,
+        invoicedAud: Number(body.invoicedAud) || 0,
+        status: body.status || "active",
+        scopeSummary: String(body.scopeSummary || ""),
+        wicketsCount: Number(body.wicketsCount) || 4,
+        cleggCiv: Number(body.cleggCiv) || 320,
+        moisturePct: Number(body.moisturePct) || 24,
+        cutHeightMm: Number(body.cutHeightMm) || 7.5,
+        visitsCompleted: Number(body.visitsCompleted) || 0,
+        visitsPlanned: Number(body.visitsPlanned) || 8,
+        equipmentAssigned: String(body.equipmentAssigned || ""),
+      });
+      return NextResponse.json({ ok: true, project }, { status: 201 });
+    }
+
+    if (action === "update_project") {
+      const updated = await updateProject(String(body.projectId || ""), body.patch || {});
+      if (!updated) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, project: updated });
+    }
+
+    if (action === "toggle_project_milestone") {
+      const updated = await toggleProjectMilestone(
+        String(body.projectId || ""),
+        String(body.milestoneId || ""),
+        Boolean(body.done)
+      );
+      if (!updated) return NextResponse.json({ error: "Project milestone not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, project: updated });
+    }
+
+    if (action === "add_project_note") {
+      const updated = await addProjectNote(
+        String(body.projectId || ""),
+        String(body.body || "")
+      );
+      if (!updated) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, project: updated });
+    }
+
+    if (action === "delete_project") {
+      const ok = await deleteProject(String(body.projectId || ""));
       return NextResponse.json({ ok });
     }
 

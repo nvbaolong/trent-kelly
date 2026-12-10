@@ -113,6 +113,7 @@ export async function GET() {
       botControls: db.botControls,
       siteContent: db.siteContent,
       siteEditRequests: db.siteEditRequests,
+      projects: db.projects || [],
       customTodos: db.customTodos || [],
       dailyChecklist,
       checklistSummary: {
