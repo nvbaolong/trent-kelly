@@ -479,7 +479,6 @@ export default function AdminPwaConsole() {
   const [calMonthOffset, setCalMonthOffset] = useState<number>(0);
   const [fullCalExpanded, setFullCalExpanded] = useState<boolean>(false);
   const [showAddTaskDrawer, setShowAddTaskDrawer] = useState<boolean>(false);
-  const [manualReplyOpen, setManualReplyOpen] = useState<boolean>(false);
   const [editingQuote, setEditingQuote] = useState<QuoteRecord | null>(null);
   const [quoteModalStatus, setQuoteModalStatus] = useState<"new" | "quoted" | "won">("quoted");
   const [showBlackoutDrawer, setShowBlackoutDrawer] = useState<boolean>(false);
@@ -1163,17 +1162,12 @@ export default function AdminPwaConsole() {
     []
   );
 
-  const openThreadWithDraft = (
-    channel: "chat" | "email" | "linkedin",
-    id: string,
-    senderName: string,
-    latestText: string
-  ) => {
+  const openInboxThread = (channel: "chat" | "email" | "linkedin", id: string) => {
+    setAiModalOpen(false);
+    setActiveTab("inbox");
     setInboxChannel(channel);
     setOpenThreadId(id);
     setDraftReply("");
-    setManualReplyOpen(true);
-    generateAiDraft(channel, senderName, latestText);
   };
 
   // =========================================================================
@@ -1463,7 +1457,7 @@ export default function AdminPwaConsole() {
   const nextBooking = data?.bookings.find((b) => b.status === "confirmed");
   const nextQuote = data?.quotes.find((q) => q.status === "new");
 
-  // Live smart to-do carousel cards: white fill + thin 1px matching stroke + agentic AI prompt
+  // Live smart to-do carousel cards: tapping any card navigates directly to that exact page/thread
   const aiSuggestedTodos: Array<{
     id: string;
     tag: string;
@@ -1472,10 +1466,7 @@ export default function AdminPwaConsole() {
     subtitle: string;
     cardStyle: string;
     ctaLabel: string;
-    aiPrompt: string;
     onTap: () => void;
-    secondaryCtaLabel?: string;
-    onSecondaryTap?: () => void;
   }> = [];
 
   if (nextUnreadChat) {
@@ -1495,15 +1486,8 @@ export default function AdminPwaConsole() {
       title: `Website Chat: ${visitorLabel}`,
       subtitle: shortBrief,
       cardStyle: "bg-white border border-red-400",
-      ctaLabel: "Let AI Reply",
-      aiPrompt: `Continue replying politely and concisely to website visitor ${visitorLabel} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`,
-      onTap: () =>
-        runPersonalAiCommand(
-          `Continue replying politely and concisely to website visitor ${visitorLabel} (session ${nextUnreadChat.id}) about: "${lastVisitorMsg}".`
-        ),
-      secondaryCtaLabel: "Reply Myself",
-      onSecondaryTap: () =>
-        openThreadWithDraft("chat", nextUnreadChat.id, visitorLabel, lastVisitorMsg),
+      ctaLabel: "Open Chat",
+      onTap: () => openInboxThread("chat", nextUnreadChat.id),
     });
   }
   if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
@@ -1514,12 +1498,8 @@ export default function AdminPwaConsole() {
       title: `Reply to ${nextUnreadEmail.fromName}`,
       subtitle: nextUnreadEmail.organization,
       cardStyle: "bg-white border border-red-400",
-      ctaLabel: "Let AI Reply",
-      aiPrompt: `Draft and send a friendly, concise email reply to ${nextUnreadEmail.fromName} (thread ${nextUnreadEmail.id}) about "${nextUnreadEmail.subject}" offering a 30-min call this week.`,
-      onTap: () =>
-        runPersonalAiCommand(
-          `Draft and send a friendly, concise email reply to ${nextUnreadEmail.fromName} (thread ${nextUnreadEmail.id}) about "${nextUnreadEmail.subject}" offering a 30-min call this week.`
-        ),
+      ctaLabel: "Open Email",
+      onTap: () => openInboxThread("email", nextUnreadEmail.id),
     });
   }
   if (data?.linkedin.find((l) => l.status === "unread")) {
@@ -1531,12 +1511,8 @@ export default function AdminPwaConsole() {
       title: `Reply to ${li.senderName}`,
       subtitle: li.company,
       cardStyle: "bg-white border border-red-400",
-      ctaLabel: "Draft Reply",
-      aiPrompt: `Draft a short LinkedIn reply I can copy for ${li.senderName} from ${li.company}.`,
-      onTap: () =>
-        runPersonalAiCommand(
-          `Draft a short LinkedIn reply I can copy for ${li.senderName} from ${li.company}.`
-        ),
+      ctaLabel: "Open Message",
+      onTap: () => openInboxThread("linkedin", li.id),
     });
   }
   if (nextBooking) {
@@ -1547,12 +1523,12 @@ export default function AdminPwaConsole() {
       title: `Call with ${nextBooking.name}`,
       subtitle: `${nextBooking.date} · ${nextBooking.time}`,
       cardStyle: "bg-white border border-red-400",
-      ctaLabel: "Brief Me",
-      aiPrompt: `Give me a quick 2-sentence prep brief for my upcoming call with ${nextBooking.name} from ${nextBooking.organization}.`,
-      onTap: () =>
-        runPersonalAiCommand(
-          `Give me a quick 2-sentence prep brief for my upcoming call with ${nextBooking.name} from ${nextBooking.organization}.`
-        ),
+      ctaLabel: "View Schedule",
+      onTap: () => {
+        setAiModalOpen(false);
+        setActiveTab("schedule");
+        setSelectedCalDate(nextBooking.date);
+      },
     });
   }
   if (nextQuote) {
@@ -1563,12 +1539,12 @@ export default function AdminPwaConsole() {
       title: `POA Quote: ${nextQuote.organization}`,
       subtitle: nextQuote.items.join(", "),
       cardStyle: "bg-white border border-sky-400",
-      ctaLabel: "Review Quote",
-      aiPrompt: `Summarize the equipment quote request from ${nextQuote.name} at ${nextQuote.organization}.`,
-      onTap: () =>
-        runPersonalAiCommand(
-          `Summarize the equipment quote request from ${nextQuote.name} at ${nextQuote.organization}.`
-        ),
+      ctaLabel: "View Quote",
+      onTap: () => {
+        setAiModalOpen(false);
+        setActiveTab("business");
+        setBusinessSubTab("quotes");
+      },
     });
   }
 
@@ -2506,98 +2482,162 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  INBOX VIEW (Opened from Top-Right Notification Pill or Task)
+                  GMAIL-STYLE INBOX & THREAD DETAIL SUB-PAGE (NO POPUPS/MODALS)
                  ============================================================= */}
               {activeTab === "inbox" && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between gap-2 overflow-x-auto pb-1 scrollbar-none">
-                    <div className="flex items-center gap-1.5">
-                      {[
-                        { id: "chat" as const, label: `Chat (${data.conversations.length})` },
-                        { id: "email" as const, label: `Email (${data.emails.length})` },
-                        { id: "linkedin" as const, label: `LinkedIn (${data.linkedin.length})` },
-                      ].map((ch) => (
-                        <button
-                          key={ch.id}
-                          type="button"
-                          onClick={() => {
-                            setInboxChannel(ch.id);
-                            setOpenThreadId(null);
-                            setDraftReply("");
-                          }}
-                          className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
-                            inboxChannel === ch.id
-                              ? "bg-[#232220] text-white"
-                              : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
-                          }`}
-                        >
-                          {ch.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                <div className="space-y-3.5">
+                  {!(activeChat || activeEmail || activeLinkedIn) ? (
+                    /* ---------- GMAIL INBOX LIST VIEW ---------- */
+                    <>
+                      {/* Channel Tabs (Chat / Email / LinkedIn) with Unread Counters */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                        {[
+                          {
+                            id: "chat" as const,
+                            label: "Chat",
+                            unread: data.conversations.filter((c) => c.unreadByTrent > 0).length,
+                            total: data.conversations.length,
+                          },
+                          {
+                            id: "email" as const,
+                            label: "Email",
+                            unread: data.emails.filter((e) => e.status === "unread").length,
+                            total: data.emails.length,
+                          },
+                          {
+                            id: "linkedin" as const,
+                            label: "LinkedIn",
+                            unread: data.linkedin.filter((l) => l.status === "unread").length,
+                            total: data.linkedin.length,
+                          },
+                        ].map((ch) => {
+                          const selected = inboxChannel === ch.id;
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => {
+                                setInboxChannel(ch.id);
+                                setOpenThreadId(null);
+                                setDraftReply("");
+                              }}
+                              className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                                selected
+                                  ? "bg-[#232220] text-white shadow-2xs"
+                                  : "bg-[#FBFaf8] border border-white text-[#6E6A63] hover:bg-white"
+                              }`}
+                            >
+                              <span>{ch.label}</span>
+                              {ch.unread > 0 ? (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold leading-none ${
+                                    selected
+                                      ? "bg-[#E54D3E] text-white"
+                                      : "bg-[#FFF1EE] text-[#D93D2E]"
+                                  }`}
+                                >
+                                  {ch.unread}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-mono opacity-60">{ch.total}</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                      <div
-                        className={`md:col-span-5 space-y-2.5 ${
-                          openThreadId ? "hidden md:block" : "block"
-                        }`}
-                      >
+                      {/* Gmail-Style Thread List */}
+                      <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] divide-y divide-[#F0EDE8] overflow-hidden">
                         {inboxChannel === "chat" &&
                           (data.conversations.length === 0 ? (
-                            <div className="bg-white rounded-[24px] p-6 text-center text-xs text-zinc-400">
-                              No chats yet.
+                            <div className="p-10 text-center text-xs text-[#8A857D]">
+                              No website chats yet.
                             </div>
                           ) : (
                             data.conversations.map((c) => {
                               const lastMsg = c.messages[c.messages.length - 1];
                               const name = c.visitorName || `Visitor · ${c.id.slice(-5)}`;
-                              const isDone = c.unreadByTrent === 0;
+                              const isUnread = c.unreadByTrent > 0;
+                              const initial = name.trim().charAt(0).toUpperCase() || "V";
                               return (
                                 <div
                                   key={c.id}
-                                  className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
-                                    openThreadId === c.id
-                                      ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
-                                      : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
+                                  onClick={() => openInboxThread("chat", c.id)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      openInboxThread("chat", c.id);
+                                    }
+                                  }}
+                                  className={`px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                                    isUnread
+                                      ? "bg-[#FCFBF9] hover:bg-[#F7F5F0]"
+                                      : "bg-white hover:bg-[#FAF9F6]"
                                   }`}
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleToggleChecklistItem("chat", c.id, !isDone)
-                                    }
-                                    aria-label={isDone ? "Mark chat unread" : "Mark chat done"}
-                                    className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                      isDone
-                                        ? "bg-[#232220] text-white"
-                                        : "border-2 border-zinc-300 hover:border-[#141414]"
+                                  <div
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                      isUnread
+                                        ? "bg-[#EFF6FD] text-[#2B72B8]"
+                                        : "bg-[#F2F0EC] text-[#8A857D]"
                                     }`}
                                   >
-                                    {isDone && <CheckCircleBold size={13} />}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      openThreadWithDraft("chat", c.id, name, lastMsg?.content || "")
-                                    }
-                                    className="flex-1 min-w-0 text-left cursor-pointer"
-                                  >
-                                    <div className="flex justify-between gap-2">
+                                    {initial}
+                                  </div>
+                                  <div className="flex-1 min-w-0 space-y-0.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {isUnread && (
+                                          <span className="size-2 rounded-full bg-[#3B82C4] shrink-0" />
+                                        )}
+                                        <p
+                                          className={`text-sm truncate ${
+                                            isUnread
+                                              ? "font-extrabold text-[#232220]"
+                                              : "font-semibold text-[#6E6A63]"
+                                          }`}
+                                        >
+                                          {name}
+                                        </p>
+                                      </div>
                                       <span
-                                        className={`text-xs font-bold truncate ${
-                                          isDone ? "line-through text-zinc-400" : "text-[#232220]"
+                                        className={`text-[11px] font-mono shrink-0 ${
+                                          isUnread
+                                            ? "font-bold text-[#2B72B8]"
+                                            : "text-[#9A958C]"
                                         }`}
                                       >
-                                        {name}
-                                      </span>
-                                      <span className="text-[10px] font-mono text-zinc-400">
                                         {timeAgo(c.updatedAt)}
                                       </span>
                                     </div>
-                                    <p className="text-[11px] text-zinc-500 line-clamp-1 mt-1">
-                                      {lastMsg?.content || "Chat"}
+                                    <p
+                                      className={`text-xs truncate ${
+                                        isUnread
+                                          ? "font-bold text-[#232220]"
+                                          : "font-medium text-[#6E6A63]"
+                                      }`}
+                                    >
+                                      {c.visitorOrg || "Website Live Chat"}
                                     </p>
+                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                      {lastMsg?.content || "New conversation"}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleChecklistItem("chat", c.id, isUnread);
+                                    }}
+                                    aria-label={isUnread ? "Mark as read" : "Mark as unread"}
+                                    className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      !isUnread
+                                        ? "bg-[#ECF8F0] text-[#22804A]"
+                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                    }`}
+                                  >
+                                    <CheckCircleBold size={17} />
                                   </button>
                                 </div>
                               );
@@ -2605,254 +2645,497 @@ export default function AdminPwaConsole() {
                           ))}
 
                         {inboxChannel === "email" &&
-                          data.emails.map((em) => {
-                            const isDone = em.status === "replied";
-                            return (
-                              <div
-                                key={em.id}
-                                className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
-                                  openThreadId === em.id
-                                    ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
-                                    : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleToggleChecklistItem("email", em.id, !isDone)
-                                  }
-                                  aria-label={isDone ? "Mark email unread" : "Mark email done"}
-                                  className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                    isDone
-                                      ? "bg-[#232220] text-white"
-                                      : "border-2 border-zinc-300 hover:border-[#141414]"
+                          (data.emails.length === 0 ? (
+                            <div className="p-10 text-center text-xs text-[#8A857D]">
+                              No emails yet.
+                            </div>
+                          ) : (
+                            data.emails.map((em) => {
+                              const isUnread = em.status === "unread";
+                              const lastBody =
+                                em.messages[em.messages.length - 1]?.body || em.subject;
+                              const initial = em.fromName.trim().charAt(0).toUpperCase() || "E";
+                              return (
+                                <div
+                                  key={em.id}
+                                  onClick={() => openInboxThread("email", em.id)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      openInboxThread("email", em.id);
+                                    }
+                                  }}
+                                  className={`px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                                    isUnread
+                                      ? "bg-[#FCFBF9] hover:bg-[#F7F5F0]"
+                                      : "bg-white hover:bg-[#FAF9F6]"
                                   }`}
                                 >
-                                  {isDone && <CheckCircleBold size={13} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openThreadWithDraft(
-                                      "email",
-                                      em.id,
-                                      em.fromName,
-                                      em.messages[em.messages.length - 1]?.body || em.subject
-                                    )
-                                  }
-                                  className="flex-1 min-w-0 text-left cursor-pointer"
-                                >
-                                  <div className="flex justify-between gap-2">
-                                    <span
-                                      className={`text-xs font-bold truncate ${
-                                        isDone ? "line-through text-zinc-400" : "text-[#232220]"
+                                  <div
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                      isUnread
+                                        ? "bg-[#FFF1EE] text-[#D93D2E]"
+                                        : "bg-[#F2F0EC] text-[#8A857D]"
+                                    }`}
+                                  >
+                                    {initial}
+                                  </div>
+                                  <div className="flex-1 min-w-0 space-y-0.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {isUnread && (
+                                          <span className="size-2 rounded-full bg-[#E54D3E] shrink-0" />
+                                        )}
+                                        <p
+                                          className={`text-sm truncate ${
+                                            isUnread
+                                              ? "font-extrabold text-[#232220]"
+                                              : "font-semibold text-[#6E6A63]"
+                                          }`}
+                                        >
+                                          {em.fromName}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`text-[11px] font-mono shrink-0 ${
+                                          isUnread
+                                            ? "font-bold text-[#D93D2E]"
+                                            : "text-[#9A958C]"
+                                        }`}
+                                      >
+                                        {timeAgo(em.updatedAt)}
+                                      </span>
+                                    </div>
+                                    <p
+                                      className={`text-xs truncate ${
+                                        isUnread
+                                          ? "font-bold text-[#232220]"
+                                          : "font-medium text-[#6E6A63]"
                                       }`}
                                     >
-                                      {em.fromName}
-                                    </span>
-                                    <span className="text-[10px] font-mono text-zinc-400">
-                                      {timeAgo(em.updatedAt)}
-                                    </span>
+                                      {em.subject}
+                                    </p>
+                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                      {em.organization} · {lastBody}
+                                    </p>
                                   </div>
-                                  <p className="text-[11px] text-zinc-600 truncate mt-0.5">
-                                    {em.subject}
-                                  </p>
-                                </button>
-                              </div>
-                            );
-                          })}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleChecklistItem("email", em.id, isUnread);
+                                    }}
+                                    aria-label={isUnread ? "Mark as replied" : "Mark as unread"}
+                                    className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      !isUnread
+                                        ? "bg-[#ECF8F0] text-[#22804A]"
+                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                    }`}
+                                  >
+                                    <CheckCircleBold size={17} />
+                                  </button>
+                                </div>
+                              );
+                            })
+                          ))}
 
                         {inboxChannel === "linkedin" &&
-                          data.linkedin.map((li) => {
-                            const isDone = li.status === "replied";
-                            return (
-                              <div
-                                key={li.id}
-                                className={`w-full p-3.5 rounded-[20px] flex items-start gap-2.5 transition-colors ${
-                                  openThreadId === li.id
-                                    ? "bg-white border border-[#232220]/25 shadow-[0_6px_18px_rgba(32,29,24,0.06)]"
-                                    : "bg-[#FBFaf8] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
-                                }`}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleToggleChecklistItem("linkedin", li.id, !isDone)
-                                  }
-                                  aria-label={isDone ? "Mark LinkedIn unread" : "Mark LinkedIn done"}
-                                  className={`mt-0.5 size-5 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                                    isDone
-                                      ? "bg-[#232220] text-white"
-                                      : "border-2 border-zinc-300 hover:border-[#141414]"
+                          (data.linkedin.length === 0 ? (
+                            <div className="p-10 text-center text-xs text-[#8A857D]">
+                              No LinkedIn messages yet.
+                            </div>
+                          ) : (
+                            data.linkedin.map((li) => {
+                              const isUnread = li.status === "unread";
+                              const lastBody =
+                                li.messages[li.messages.length - 1]?.body || li.company;
+                              const initial = li.senderName.trim().charAt(0).toUpperCase() || "L";
+                              return (
+                                <div
+                                  key={li.id}
+                                  onClick={() => openInboxThread("linkedin", li.id)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      openInboxThread("linkedin", li.id);
+                                    }
+                                  }}
+                                  className={`px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                                    isUnread
+                                      ? "bg-[#FCFBF9] hover:bg-[#F7F5F0]"
+                                      : "bg-white hover:bg-[#FAF9F6]"
                                   }`}
                                 >
-                                  {isDone && <CheckCircleBold size={13} />}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    openThreadWithDraft(
-                                      "linkedin",
-                                      li.id,
-                                      li.senderName,
-                                      li.messages[li.messages.length - 1]?.body || ""
-                                    )
-                                  }
-                                  className="flex-1 min-w-0 text-left cursor-pointer"
-                                >
-                                  <div className="flex justify-between gap-2">
-                                    <span
-                                      className={`text-xs font-bold truncate ${
-                                        isDone ? "line-through text-zinc-400" : "text-[#232220]"
+                                  <div
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                      isUnread
+                                        ? "bg-[#FFF9E6] text-[#B5790A]"
+                                        : "bg-[#F2F0EC] text-[#8A857D]"
+                                    }`}
+                                  >
+                                    {initial}
+                                  </div>
+                                  <div className="flex-1 min-w-0 space-y-0.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {isUnread && (
+                                          <span className="size-2 rounded-full bg-[#D99B16] shrink-0" />
+                                        )}
+                                        <p
+                                          className={`text-sm truncate ${
+                                            isUnread
+                                              ? "font-extrabold text-[#232220]"
+                                              : "font-semibold text-[#6E6A63]"
+                                          }`}
+                                        >
+                                          {li.senderName}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`text-[11px] font-mono shrink-0 ${
+                                          isUnread
+                                            ? "font-bold text-[#B5790A]"
+                                            : "text-[#9A958C]"
+                                        }`}
+                                      >
+                                        {timeAgo(li.updatedAt)}
+                                      </span>
+                                    </div>
+                                    <p
+                                      className={`text-xs truncate ${
+                                        isUnread
+                                          ? "font-bold text-[#232220]"
+                                          : "font-medium text-[#6E6A63]"
                                       }`}
                                     >
-                                      {li.senderName}
-                                    </span>
-                                    <span className="text-[10px] font-mono text-zinc-400">
-                                      {timeAgo(li.updatedAt)}
-                                    </span>
+                                      {li.company}
+                                    </p>
+                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                      {lastBody}
+                                    </p>
                                   </div>
-                                  <p className="text-[11px] text-zinc-600 truncate mt-0.5">
-                                    {li.company}
-                                  </p>
-                                </button>
-                              </div>
-                            );
-                          })}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleChecklistItem("linkedin", li.id, isUnread);
+                                    }}
+                                    aria-label={isUnread ? "Mark as replied" : "Mark as unread"}
+                                    className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      !isUnread
+                                        ? "bg-[#ECF8F0] text-[#22804A]"
+                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                    }`}
+                                  >
+                                    <CheckCircleBold size={17} />
+                                  </button>
+                                </div>
+                              );
+                            })
+                          ))}
                       </div>
+                    </>
+                  ) : (
+                    /* ---------- GMAIL-STYLE THREAD DETAIL SUB-PAGE ---------- */
+                    (() => {
+                      const senderName = activeChat
+                        ? activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`
+                        : activeEmail
+                        ? activeEmail.fromName
+                        : activeLinkedIn
+                        ? activeLinkedIn.senderName
+                        : "Client";
+                      const subjectLine = activeChat
+                        ? activeChat.visitorOrg || "Website Live Chat"
+                        : activeEmail
+                        ? activeEmail.subject
+                        : activeLinkedIn
+                        ? `LinkedIn · ${activeLinkedIn.company}`
+                        : "";
+                      const channelLabel = activeChat
+                        ? "Live Chat"
+                        : activeEmail
+                        ? "Email"
+                        : "LinkedIn";
+                      const channelBadge = activeChat
+                        ? "bg-[#EFF6FD] text-[#2B72B8]"
+                        : activeEmail
+                        ? "bg-[#FFF1EE] text-[#D93D2E]"
+                        : "bg-[#FFF9E6] text-[#B5790A]";
+                      const isDone = activeChat
+                        ? activeChat.unreadByTrent === 0
+                        : activeEmail
+                        ? activeEmail.status === "replied"
+                        : activeLinkedIn
+                        ? activeLinkedIn.status === "replied"
+                        : false;
+                      const threadSource = activeChat
+                        ? "chat"
+                        : activeEmail
+                        ? "email"
+                        : "linkedin";
+                      const threadId = activeChat?.id || activeEmail?.id || activeLinkedIn?.id || "";
+                      const latestClientText =
+                        activeChat?.messages[activeChat.messages.length - 1]?.content ||
+                        activeEmail?.messages[activeEmail.messages.length - 1]?.body ||
+                        activeLinkedIn?.messages[activeLinkedIn.messages.length - 1]?.body ||
+                        subjectLine;
 
-                      <div
-                        className={`md:col-span-7 bg-white rounded-[28px] flex flex-col overflow-hidden min-h-[460px] ${
-                          openThreadId ? "flex" : "hidden md:flex"
-                        }`}
-                      >
-                        {!activeChat && !activeEmail && !activeLinkedIn ? (
-                          <div className="flex-1 flex items-center justify-center p-8 text-xs text-zinc-400">
-                            Select a conversation
-                          </div>
-                        ) : (
-                          <>
-                            <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between gap-2.5">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <button
-                                  type="button"
-                                  onClick={() => setOpenThreadId(null)}
-                                  className="md:hidden size-9 rounded-full bg-[#F2F0EC] flex items-center justify-center cursor-pointer shrink-0"
+                      return (
+                        <div className="space-y-3.5">
+                          {/* Gmail Top Action Bar: Back + Mark Done/Unread + Quick Link */}
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenThreadId(null);
+                                setDraftReply("");
+                              }}
+                              className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
+                            >
+                              <AltArrowLeftLinear size={17} />
+                              <span>Back</span>
+                            </button>
+
+                            <div className="flex items-center gap-2">
+                              {activeLinkedIn?.profileUrl && (
+                                <a
+                                  href={activeLinkedIn.profileUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="min-h-[38px] px-3.5 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-2xs inline-flex items-center gap-1 text-[11px] font-bold text-[#232220]"
                                 >
-                                  <AltArrowLeftLinear size={18} />
-                                </button>
-                                <p className="text-sm font-extrabold truncate">
-                                  {activeChat &&
-                                    (activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`)}
-                                  {activeEmail && activeEmail.fromName}
-                                  {activeLinkedIn && activeLinkedIn.senderName}
-                                </p>
-                              </div>
+                                  <span>Profile ↗</span>
+                                </a>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => setManualReplyOpen(true)}
-                                className="px-3 py-1.5 rounded-full bg-[#232220] text-white text-[11px] font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                                onClick={() =>
+                                  handleToggleChecklistItem(threadSource, threadId, !isDone)
+                                }
+                                className={`min-h-[38px] px-3.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                  isDone
+                                    ? "bg-[#ECF8F0] text-[#22804A] border border-[#D4ECDC]"
+                                    : "bg-white hover:bg-[#FAF9F6] text-[#232220] border border-white shadow-2xs"
+                                }`}
                               >
-                                <Pen2Linear size={13} />
-                                <span>Manual Reply</span>
+                                <CheckCircleBold size={15} />
+                                <span>{isDone ? "Done" : "Mark Done"}</span>
                               </button>
                             </div>
+                          </div>
 
-                            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#F7F8FA] max-h-[280px]">
-                              {activeChat?.messages.map((m) => (
-                                <div
-                                  key={m.id}
-                                  className={`p-3 rounded-2xl text-xs ${
-                                    m.role === "user"
-                                      ? "bg-white mr-8"
-                                      : m.role === "trent"
-                                      ? "bg-[#232220] text-white ml-8"
-                                      : "bg-[#ECE9E3] ml-8"
-                                  }`}
-                                >
-                                  {m.content}
-                                </div>
-                              ))}
-                              {activeEmail?.messages.map((m) => (
-                                <div
-                                  key={m.id}
-                                  className={`p-3 rounded-2xl text-xs ${
-                                    m.sender === "client"
-                                      ? "bg-white mr-6"
-                                      : "bg-[#232220] text-white ml-6"
-                                  }`}
-                                >
-                                  {m.body}
-                                </div>
-                              ))}
-                              {activeLinkedIn?.messages.map((m) => (
-                                <div
-                                  key={m.id}
-                                  className={`p-3 rounded-2xl text-xs ${
-                                    m.sender === "contact"
-                                      ? "bg-white mr-6"
-                                      : "bg-[#232220] text-white ml-6"
-                                  }`}
-                                >
-                                  {m.body}
-                                </div>
-                              ))}
-                              <div ref={chatScrollRef} />
+                          {/* Gmail Subject & Sender Header */}
+                          <div className="bg-white rounded-[24px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
+                            <div className="flex items-start justify-between gap-3">
+                              <h2 className="text-base sm:text-lg font-extrabold text-[#232220] leading-snug">
+                                {subjectLine}
+                              </h2>
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${channelBadge}`}
+                              >
+                                {channelLabel}
+                              </span>
                             </div>
 
-                            <div className="p-4 bg-[#F7F7F5] border-t border-zinc-200/70 space-y-2.5">
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-extrabold inline-flex items-center gap-1">
-                                  <MagicStick3Bold size={13} />
-                                  <span>{isDrafting ? "Drafting..." : "AI Draft"}</span>
-                                </span>
-                                <div className="flex gap-1.5">
+                            <div className="flex items-center gap-3 pt-1 border-t border-[#F2EFEA]">
+                              <div
+                                className={`size-9 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 ${channelBadge}`}
+                              >
+                                {senderName.trim().charAt(0).toUpperCase() || "C"}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs sm:text-sm font-extrabold text-[#232220] truncate">
+                                  {senderName}
+                                </p>
+                                <p className="text-[11px] text-[#8A857D] truncate">
+                                  {activeEmail
+                                    ? `${activeEmail.organization} · ${activeEmail.fromEmail}`
+                                    : activeLinkedIn
+                                    ? activeLinkedIn.company
+                                    : activeChat?.visitorEmail || "Live website visitor"}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Gmail Message Stack */}
+                          <div className="space-y-2.5">
+                            {activeChat?.messages.map((m) => {
+                              const isFromClient = m.role === "user";
+                              const who = isFromClient
+                                ? senderName
+                                : m.role === "trent"
+                                ? "Trent Kelly"
+                                : "Trent AI";
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                    isFromClient
+                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
+                                      : m.role === "trent"
+                                      ? "bg-[#ECF8F0] border-[#D4ECDC]"
+                                      : "bg-[#F8F7F4] border-[#EAE7E1]"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-extrabold text-[#232220]">
+                                      {who}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                      {timeAgo(m.timestamp)}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                    {m.content}
+                                  </p>
+                                </div>
+                              );
+                            })}
+
+                            {activeEmail?.messages.map((m) => {
+                              const isFromClient = m.sender === "client";
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                    isFromClient
+                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
+                                      : "bg-[#ECF8F0] border-[#D4ECDC]"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-extrabold text-[#232220]">
+                                      {isFromClient ? activeEmail.fromName : "Trent Kelly"}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                      {timeAgo(m.timestamp)}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                    {m.body}
+                                  </p>
+                                </div>
+                              );
+                            })}
+
+                            {activeLinkedIn?.messages.map((m) => {
+                              const isFromClient = m.sender === "contact";
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                    isFromClient
+                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
+                                      : "bg-[#ECF8F0] border-[#D4ECDC]"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-extrabold text-[#232220]">
+                                      {isFromClient ? activeLinkedIn.senderName : "Trent Kelly"}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                      {timeAgo(m.timestamp)}
+                                    </span>
+                                  </div>
+                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                    {m.body}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                            <div ref={chatScrollRef} />
+                          </div>
+
+                          {/* Gmail-Style Inline Reply Composer with "Draft with AI" */}
+                          <div className="bg-white rounded-[26px] border border-white shadow-[0_8px_28px_rgba(32,29,24,0.05)] p-4 sm:p-5 space-y-3">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                disabled={isDrafting}
+                                onClick={() =>
+                                  generateAiDraft(
+                                    threadSource,
+                                    senderName,
+                                    latestClientText,
+                                    ""
+                                  )
+                                }
+                                className="min-h-[36px] px-3.5 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60"
+                              >
+                                <StarsMinimalisticBold
+                                  size={14}
+                                  className={isDrafting ? "animate-spin" : ""}
+                                />
+                                <span>{isDrafting ? "Drafting..." : "Draft with AI"}</span>
+                              </button>
+
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {[
+                                  { label: "Shorter", hint: "Shorter and direct" },
+                                  { label: "Friendly", hint: "Warm Australian tone" },
+                                  {
+                                    label: "Book a Call",
+                                    hint: "Suggest a quick 15-minute phone call this week",
+                                  },
+                                ].map((opt) => (
                                   <button
+                                    key={opt.label}
                                     type="button"
-                                    onClick={() => {
-                                      const sender =
-                                        activeChat?.visitorName ||
-                                        activeEmail?.fromName ||
-                                        activeLinkedIn?.senderName ||
-                                        "Client";
-                                      const ctx =
-                                        activeChat?.messages[activeChat.messages.length - 1]?.content ||
-                                        activeEmail?.messages[activeEmail.messages.length - 1]?.body ||
-                                        activeLinkedIn?.messages[activeLinkedIn.messages.length - 1]?.body ||
-                                        "";
-                                      generateAiDraft(
-                                        inboxChannel as "chat" | "email" | "linkedin",
-                                        sender,
-                                        ctx,
-                                        "Shorter"
-                                      );
-                                    }}
-                                    className="px-2.5 py-1 rounded-full bg-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <RestartBold size={12} className={isDrafting ? "animate-spin" : ""} />
-                                    <span>Retry</span>
-                                  </button>
-                                  <button
-                                    type="button"
+                                    disabled={isDrafting}
                                     onClick={() =>
-                                      startVoiceDictation((t) =>
-                                        setDraftReply((prev) => (prev ? `${prev} ${t}` : t))
+                                      generateAiDraft(
+                                        threadSource,
+                                        senderName,
+                                        latestClientText,
+                                        opt.hint
                                       )
                                     }
-                                    className="px-2.5 py-1 rounded-full bg-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                    className="px-2.5 py-1 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-[11px] font-bold text-[#5A564F] cursor-pointer transition-colors disabled:opacity-50"
                                   >
-                                    <MicrophoneBold size={12} />
-                                    <span>Speak</span>
+                                    {opt.label}
                                   </button>
-                                </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    startVoiceDictation((t) =>
+                                      setDraftReply((prev) => (prev ? `${prev} ${t}` : t))
+                                    )
+                                  }
+                                  className="px-2.5 py-1 rounded-full bg-[#EFF6FD] hover:bg-[#DCEBFA] text-[#2B72B8] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                  <MicrophoneBold size={12} />
+                                  <span>Speak</span>
+                                </button>
                               </div>
+                            </div>
 
-                              <textarea
-                                rows={3}
-                                value={draftReply}
-                                onChange={(e) => setDraftReply(e.target.value)}
-                                className="w-full bg-white rounded-2xl p-3 text-xs outline-none resize-none"
-                              />
+                            <textarea
+                              rows={4}
+                              value={draftReply}
+                              onChange={(e) => setDraftReply(e.target.value)}
+                              placeholder={`Reply to ${senderName}...`}
+                              className="w-full bg-[#F4F3EF] focus:bg-white border border-transparent focus:border-[#232220]/30 rounded-2xl p-3.5 text-sm text-[#232220] outline-none resize-none transition-colors"
+                            />
+
+                            <div className="flex items-center justify-between gap-2.5">
+                              {draftReply.trim() ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setDraftReply("")}
+                                  className="min-h-[42px] px-4 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#6E6A63] cursor-pointer"
+                                >
+                                  Clear
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-[#8A857D]">
+                                  Replying as Trent Kelly
+                                </span>
+                              )}
 
                               {activeLinkedIn ? (
                                 <CopyButton
@@ -2860,10 +3143,10 @@ export default function AdminPwaConsole() {
                                   label="Copy & Open LinkedIn ↗"
                                   copiedLabel="Copied!"
                                   onAfterCopy={() => {
-                                    handleSendReply();
+                                    void handleSendReply();
                                     window.open(activeLinkedIn.profileUrl, "_blank", "noopener");
                                   }}
-                                  className="w-full !rounded-full"
+                                  className="!rounded-full !min-h-[42px] !px-5"
                                 />
                               ) : (
                                 <LoadingButton
@@ -2874,14 +3157,15 @@ export default function AdminPwaConsole() {
                                   icon={<PlainBold size={15} />}
                                   variant="primary"
                                   disabled={!draftReply.trim()}
-                                  className="w-full !rounded-full"
+                                  className="!rounded-full !min-h-[42px] !px-6"
                                 />
                               )}
                             </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  )}
                 </div>
               )}
 
@@ -4605,7 +4889,16 @@ export default function AdminPwaConsole() {
                     {aiSuggestedTodos.map((todo) => (
                       <div
                         key={todo.id}
-                        className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[26px] p-5 flex flex-col justify-between min-h-[186px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.08)] ${todo.cardStyle}`}
+                        onClick={todo.onTap}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            todo.onTap();
+                          }
+                        }}
+                        className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[26px] p-5 flex flex-col justify-between min-h-[186px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.08)] cursor-pointer active:scale-[0.99] transition-transform ${todo.cardStyle}`}
                       >
                         <div className="space-y-2">
                           <div className="flex items-center gap-1.5">
@@ -4633,34 +4926,10 @@ export default function AdminPwaConsole() {
                           </p>
                         </div>
 
-                        {todo.secondaryCtaLabel && todo.onSecondaryTap ? (
-                          <div className="mt-4 grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={todo.onTap}
-                              disabled={isAiThinking}
-                              className="min-h-[42px] px-2.5 rounded-full bg-[#232220] hover:bg-black disabled:opacity-50 text-white text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
-                            >
-                              {todo.ctaLabel}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={todo.onSecondaryTap}
-                              className="min-h-[42px] px-2.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-[#121212]/25 text-[#232220] text-[11px] font-bold cursor-pointer active:scale-95 transition-transform"
-                            >
-                              {todo.secondaryCtaLabel}
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={todo.onTap}
-                            disabled={isAiThinking}
-                            className="mt-4 w-full min-h-[42px] rounded-full bg-[#232220] hover:bg-black disabled:opacity-50 text-white text-xs font-bold cursor-pointer active:scale-95 transition-transform"
-                          >
-                            {todo.ctaLabel}
-                          </button>
-                        )}
+                        <div className="mt-4 w-full min-h-[42px] px-4 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors">
+                          <span>{todo.ctaLabel}</span>
+                          <AltArrowRightLinear size={14} />
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -4756,7 +5025,7 @@ export default function AdminPwaConsole() {
                                         : msg
                                     )
                                   );
-                                  openThreadWithDraft("chat", h.sessionId, h.visitorName, h.lastMsg);
+                                  openInboxThread("chat", h.sessionId);
                                 }}
                                 className="min-h-[36px] px-3.5 rounded-full bg-white hover:bg-[#F2F0EC] border border-[#121212]/25 text-[#232220] text-xs font-bold cursor-pointer transition-colors"
                               >
@@ -5402,183 +5671,6 @@ export default function AdminPwaConsole() {
               disabled={!newTodoTitle.trim()}
               className="flex-1 !rounded-full !min-h-[46px]"
             />
-          </div>
-        </div>
-      </SpringSheet>
-
-      {/* MANUAL REPLY POPUP (WEBSITE CHAT / EMAIL / LINKEDIN) */}
-      <SpringSheet
-        open={manualReplyOpen && Boolean(activeChat || activeEmail || activeLinkedIn)}
-        onClose={() => setManualReplyOpen(false)}
-        title={
-          activeChat
-            ? `Reply to ${activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`}`
-            : activeEmail
-            ? `Reply to ${activeEmail.fromName}`
-            : activeLinkedIn
-            ? `Reply to ${activeLinkedIn.senderName}`
-            : "Manual Reply"
-        }
-        subtitle={
-          activeChat
-            ? "Website Live Chat · Human Takeover"
-            : activeEmail
-            ? `Email · ${activeEmail.subject}`
-            : activeLinkedIn
-            ? `LinkedIn · ${activeLinkedIn.company}`
-            : ""
-        }
-      >
-        <div className="space-y-4">
-          {/* Recent conversation context */}
-          <div className="max-h-44 overflow-y-auto rounded-2xl bg-[#F4F3EF] p-3 space-y-2">
-            {activeChat &&
-              activeChat.messages.slice(-4).map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    m.role === "user"
-                      ? "bg-white text-[#232220] mr-6"
-                      : "bg-[#232220] text-white ml-6"
-                  }`}
-                >
-                  {m.content}
-                </div>
-              ))}
-            {activeEmail &&
-              activeEmail.messages.slice(-4).map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    m.sender === "client"
-                      ? "bg-white text-[#232220] mr-6"
-                      : "bg-[#232220] text-white ml-6"
-                  }`}
-                >
-                  {m.body}
-                </div>
-              ))}
-            {activeLinkedIn &&
-              activeLinkedIn.messages.slice(-4).map((m) => (
-                <div
-                  key={m.id}
-                  className={`rounded-2xl px-3 py-2 text-xs leading-relaxed ${
-                    m.sender === "contact"
-                      ? "bg-white text-[#232220] mr-6"
-                      : "bg-[#232220] text-white ml-6"
-                  }`}
-                >
-                  {m.body}
-                </div>
-              ))}
-          </div>
-
-          {/* Quick AI Tone / Draft Options + Voice */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63] inline-flex items-center gap-1">
-                <MagicStick3Bold size={13} className="text-[#D99B16]" />
-                <span>{isDrafting ? "Drafting reply..." : "Quick AI Draft"}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  startVoiceDictation((t) =>
-                    setDraftReply((prev) => (prev ? `${prev} ${t}` : t))
-                  )
-                }
-                className="px-3 py-1 rounded-full bg-[#EFF6FD] text-[#2B72B8] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <MicrophoneBold size={12} />
-                <span>Speak</span>
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                { label: "AI Draft", hint: "" },
-                { label: "Shorter", hint: "Shorter and direct" },
-                { label: "Friendly", hint: "Warm Australian tone" },
-                { label: "Book a Call", hint: "Suggest a quick 15-minute phone call this week" },
-              ].map((opt) => (
-                <button
-                  key={opt.label}
-                  type="button"
-                  onClick={() => {
-                    const sender =
-                      activeChat?.visitorName ||
-                      activeEmail?.fromName ||
-                      activeLinkedIn?.senderName ||
-                      "Client";
-                    const ctx =
-                      activeChat?.messages[activeChat.messages.length - 1]?.content ||
-                      activeEmail?.messages[activeEmail.messages.length - 1]?.body ||
-                      activeLinkedIn?.messages[activeLinkedIn.messages.length - 1]?.body ||
-                      "";
-                    generateAiDraft(
-                      inboxChannel as "chat" | "email" | "linkedin",
-                      sender,
-                      ctx,
-                      opt.hint
-                    );
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-extrabold cursor-pointer transition-colors"
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Reply Input Field */}
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
-              Your Message
-            </label>
-            <textarea
-              rows={4}
-              value={draftReply}
-              onChange={(e) => setDraftReply(e.target.value)}
-              placeholder="Write your reply..."
-              className="w-full bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl p-3.5 text-sm text-[#232220] outline-none resize-none transition-colors"
-            />
-          </div>
-
-          {/* Send Action */}
-          <div className="flex gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setManualReplyOpen(false)}
-              className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
-            >
-              Cancel
-            </button>
-            {activeLinkedIn ? (
-              <CopyButton
-                text={draftReply}
-                label="Copy & Open LinkedIn ↗"
-                copiedLabel="Copied!"
-                onAfterCopy={() => {
-                  void handleSendReply();
-                  setManualReplyOpen(false);
-                  window.open(activeLinkedIn.profileUrl, "_blank", "noopener");
-                }}
-                className="flex-1 !rounded-full !min-h-[46px]"
-              />
-            ) : (
-              <LoadingButton
-                onClick={async () => {
-                  await handleSendReply();
-                  setManualReplyOpen(false);
-                }}
-                idleLabel="Send Reply"
-                loadingLabel="Sending..."
-                successLabel="Sent!"
-                icon={<PlainBold size={15} />}
-                variant="primary"
-                disabled={!draftReply.trim()}
-                className="flex-1 !rounded-full !min-h-[46px]"
-              />
-            )}
           </div>
         </div>
       </SpringSheet>
