@@ -685,11 +685,15 @@ export default function AdminPwaConsole() {
   const [projectAiBusy, setProjectAiBusy] = useState<boolean>(false);
   const [projectVoiceRecording, setProjectVoiceRecording] = useState<boolean>(false);
   const [projectVoiceBusy, setProjectVoiceBusy] = useState<boolean>(false);
+  const [projectVoicePopupOpen, setProjectVoicePopupOpen] = useState<boolean>(false);
+  const [projectVoiceSeconds, setProjectVoiceSeconds] = useState<number>(0);
   const [projectFillBanner, setProjectFillBanner] = useState<string | null>(null);
   const projectPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const projectRecorderRef = useRef<MediaRecorder | null>(null);
   const projectChunksRef = useRef<Blob[]>([]);
   const projectStreamRef = useRef<MediaStream | null>(null);
+  const projectVoiceDiscardRef = useRef<boolean>(false);
+  const projectVoiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const showProjectBanner = useCallback((msg: string) => {
     setProjectFillBanner(msg);
@@ -809,20 +813,54 @@ export default function AdminPwaConsole() {
     [projectForm, showProjectBanner]
   );
 
+  const stopProjectVoiceTimer = useCallback(() => {
+    if (projectVoiceTimerRef.current) {
+      clearInterval(projectVoiceTimerRef.current);
+      projectVoiceTimerRef.current = null;
+    }
+  }, []);
+
+  const cancelProjectVoicePopup = useCallback(() => {
+    projectVoiceDiscardRef.current = true;
+    stopProjectVoiceTimer();
+    setProjectVoiceRecording(false);
+    setProjectVoiceBusy(false);
+    setProjectVoicePopupOpen(false);
+    setProjectVoiceSeconds(0);
+    const rec = projectRecorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try {
+        rec.stop();
+      } catch {
+        // ignore
+      }
+    }
+    if (projectStreamRef.current) {
+      projectStreamRef.current.getTracks().forEach((t) => t.stop());
+      projectStreamRef.current = null;
+    }
+  }, [stopProjectVoiceTimer]);
+
   const toggleProjectVoiceAutoFill = useCallback(async () => {
     if (projectVoiceBusy || projectAiBusy) return;
 
     // Stop active recording -> transcribe -> AI extract into form
     if (projectVoiceRecording) {
-      const rec = projectRecorderRef.current;
+      projectVoiceDiscardRef.current = false;
+      stopProjectVoiceTimer();
       setProjectVoiceRecording(false);
+      const rec = projectRecorderRef.current;
       if (rec && rec.state !== "inactive") {
         rec.stop();
       }
       return;
     }
 
-    // Start recording
+    // Open responsive voice popup immediately & start recording
+    projectVoiceDiscardRef.current = false;
+    setProjectVoiceSeconds(0);
+    setProjectVoicePopupOpen(true);
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       projectStreamRef.current = stream;
@@ -841,13 +879,21 @@ export default function AdminPwaConsole() {
         if (ev.data.size > 0) projectChunksRef.current.push(ev.data);
       };
       recorder.onstop = async () => {
+        stopProjectVoiceTimer();
         stream.getTracks().forEach((t) => t.stop());
         projectStreamRef.current = null;
+        if (projectVoiceDiscardRef.current) {
+          projectChunksRef.current = [];
+          return;
+        }
         const blob = new Blob(projectChunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
         projectChunksRef.current = [];
-        if (blob.size < 400) return;
+        if (blob.size < 400) {
+          setProjectVoicePopupOpen(false);
+          return;
+        }
 
         setProjectVoiceBusy(true);
         try {
@@ -869,12 +915,17 @@ export default function AdminPwaConsole() {
           showProjectBanner("Voice transcription failed — try again");
         } finally {
           setProjectVoiceBusy(false);
+          setProjectVoicePopupOpen(false);
         }
       };
 
       recorder.start(250);
       setProjectVoiceRecording(true);
+      projectVoiceTimerRef.current = setInterval(() => {
+        setProjectVoiceSeconds((s) => s + 1);
+      }, 1000);
     } catch {
+      setProjectVoicePopupOpen(false);
       showProjectBanner("Please allow microphone access to speak");
     }
   }, [
@@ -883,6 +934,7 @@ export default function AdminPwaConsole() {
     projectAiBusy,
     applyProjectAiExtraction,
     showProjectBanner,
+    stopProjectVoiceTimer,
   ]);
 
   const handleProjectPhotoFiles = useCallback(async (files: FileList | null) => {
@@ -5057,12 +5109,13 @@ export default function AdminPwaConsole() {
                 if (projectModalOpen) {
                   return (
                     <div className="space-y-4 pb-24">
-                      {/* Top Bar: Back + Title */}
+                      {/* Top Bar: Back + Title (Left) & AI Avatar Chat Button (Top-Right) */}
                       <div className="flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <button
                             type="button"
                             onClick={() => {
+                              cancelProjectVoicePopup();
                               setProjectModalOpen(false);
                               setProjectAiChatOpen(false);
                             }}
@@ -5075,9 +5128,19 @@ export default function AdminPwaConsole() {
                             {editingProjectId ? "Edit Project" : "New Project"}
                           </h1>
                         </div>
-                        <span className="text-[11px] font-bold text-[#6E6A63] truncate">
-                          {activeCompany.name}
-                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => setProjectAiChatOpen(true)}
+                          aria-label="Chat with AI to fill project"
+                          className="size-11 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_6px_18px_rgba(32,29,24,0.08)] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer active:scale-95 transition-transform"
+                        >
+                          <img
+                            src={imgAiAvatar}
+                            alt="Chat with Trent AI"
+                            className="size-8 object-contain"
+                          />
+                        </button>
                       </div>
 
                       {/* AI Auto-Fill Status Banner */}
@@ -5547,43 +5610,147 @@ export default function AdminPwaConsole() {
                         className="w-full !rounded-full !min-h-[48px]"
                       />
 
-                      {/* Floating Right Controls: AI Avatar (Chat to Fill) + Speak Button (Voice Auto-Fill) */}
-                      <div className="fixed right-4 bottom-6 z-40 flex flex-col items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setProjectAiChatOpen(true)}
-                          aria-label="Chat with AI to fill project"
-                          className="size-13 rounded-full bg-white hover:bg-[#FAF9F6] border-2 border-white shadow-[0_10px_28px_rgba(32,29,24,0.16)] flex items-center justify-center overflow-hidden cursor-pointer active:scale-95 transition-transform"
-                        >
-                          <img
-                            src={imgAiAvatar}
-                            alt="Chat with Trent AI"
-                            className="size-10 object-contain"
-                          />
-                        </button>
-
+                      {/* Floating Speak Button (Bottom-Right — opens simple animated recording popup) */}
+                      <div className="fixed right-4 bottom-6 z-40">
                         <button
                           type="button"
                           onClick={toggleProjectVoiceAutoFill}
                           disabled={projectVoiceBusy || projectAiBusy}
-                          aria-label={
-                            projectVoiceRecording
-                              ? "Stop speaking and auto-fill"
-                              : "Speak to auto-fill project"
-                          }
-                          className={`size-14 rounded-full shadow-[0_12px_30px_rgba(32,29,24,0.22)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60 ${
-                            projectVoiceRecording
-                              ? "bg-[#E54D3E] text-white animate-pulse"
-                              : "bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220]"
-                          }`}
+                          aria-label="Speak to auto-fill project"
+                          className="size-14 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220] shadow-[0_12px_30px_rgba(32,29,24,0.22)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
                         >
-                          {projectVoiceRecording ? (
-                            <StopBold size={22} />
-                          ) : (
-                            <MicrophoneBold size={24} />
-                          )}
+                          <MicrophoneBold size={24} />
                         </button>
                       </div>
+
+                      {/* Simple Responsive Voice Recording & AI Auto-Fill Popup */}
+                      <AnimatePresence>
+                        {projectVoicePopupOpen && (
+                          <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={{ duration: 0.16 }}
+                            role="dialog"
+                            aria-modal="true"
+                            className="fixed inset-0 z-[65] bg-black/55 backdrop-blur-xs flex items-center justify-center p-5"
+                          >
+                            <motion.div
+                              initial={{ scale: 0.94, opacity: 0 }}
+                              animate={{ scale: 1, opacity: 1 }}
+                              exit={{ scale: 0.94, opacity: 0 }}
+                              transition={{ duration: 0.16 }}
+                              className="w-full max-w-xs bg-white rounded-[28px] shadow-2xl border border-white p-6 flex flex-col items-center text-center space-y-5"
+                            >
+                              {/* Simple Animated Listening Pulse + Equalizer */}
+                              <div className="relative size-24 flex items-center justify-center">
+                                {projectVoiceRecording && (
+                                  <>
+                                    <motion.span
+                                      animate={{ scale: [1, 1.55], opacity: [0.45, 0] }}
+                                      transition={{
+                                        repeat: Infinity,
+                                        duration: 1.4,
+                                        ease: "easeOut",
+                                      }}
+                                      className="absolute inset-0 rounded-full bg-[#FFD23F]"
+                                    />
+                                    <motion.span
+                                      animate={{ scale: [1, 1.3], opacity: [0.55, 0] }}
+                                      transition={{
+                                        repeat: Infinity,
+                                        duration: 1.4,
+                                        delay: 0.35,
+                                        ease: "easeOut",
+                                      }}
+                                      className="absolute inset-0 rounded-full bg-[#E54D3E]/50"
+                                    />
+                                  </>
+                                )}
+                                <div
+                                  className={`relative z-10 size-16 rounded-full flex items-center justify-center shadow-md ${
+                                    projectVoiceRecording
+                                      ? "bg-[#E54D3E] text-white"
+                                      : "bg-[#ECF8F0] text-[#22804A]"
+                                  }`}
+                                >
+                                  {projectVoiceRecording ? (
+                                    <MicrophoneBold size={28} />
+                                  ) : (
+                                    <img
+                                      src={imgAiAvatar}
+                                      alt="Trent AI"
+                                      className="size-11 object-contain animate-pulse"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Simple Animated Sound Wave Bars */}
+                              <div className="flex items-center justify-center gap-1.5 h-6">
+                                {[0, 1, 2, 3, 4].map((i) => (
+                                  <motion.span
+                                    key={i}
+                                    animate={
+                                      projectVoiceRecording
+                                        ? {
+                                            height: [8, 22, 10, 20, 8],
+                                          }
+                                        : {
+                                            height: [8, 14, 8],
+                                          }
+                                    }
+                                    transition={{
+                                      repeat: Infinity,
+                                      duration: projectVoiceRecording ? 0.9 : 1.1,
+                                      delay: i * 0.12,
+                                      ease: "easeInOut",
+                                    }}
+                                    className={`w-1.5 rounded-full ${
+                                      projectVoiceRecording ? "bg-[#E54D3E]" : "bg-[#2FA05E]"
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+
+                              <div className="space-y-1">
+                                <p className="text-base font-extrabold text-[#232220]">
+                                  {projectVoiceRecording
+                                    ? `Listening · ${formatTimer(projectVoiceSeconds)}`
+                                    : projectVoiceBusy
+                                    ? "Transcribing voice..."
+                                    : "AI is filling project..."}
+                                </p>
+                                <p className="text-xs text-[#6E6A63] leading-relaxed">
+                                  {projectVoiceRecording
+                                    ? "Speak client name, contract value, start date & wickets"
+                                    : "Updating your project form automatically"}
+                                </p>
+                              </div>
+
+                              {/* Cancel / Stop & Fill Actions */}
+                              <div className="w-full grid grid-cols-2 gap-2.5 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={cancelProjectVoicePopup}
+                                  className="min-h-[44px] rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer transition-colors"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={toggleProjectVoiceAutoFill}
+                                  disabled={!projectVoiceRecording}
+                                  className="min-h-[44px] rounded-full bg-[#232220] hover:bg-black disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <StopBold size={14} />
+                                  <span>Stop &amp; Fill</span>
+                                </button>
+                              </div>
+                            </motion.div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
 
                       {/* AI Project Assistant Chat Sheet (Tap AI Avatar to chat & auto-fill) */}
                       <SpringSheet
