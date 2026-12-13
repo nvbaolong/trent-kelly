@@ -4698,7 +4698,7 @@ export default function AdminPwaConsole() {
                         </span>
                       </button>
 
-                      {/* Right Quick Buttons: Block Dates + Add Task (Circular White Buttons) */}
+                      {/* Right Quick Button: Block Dates (New Task is now in the bottom '+' button!) */}
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
@@ -4714,21 +4714,6 @@ export default function AdminPwaConsole() {
                           }`}
                         >
                           <CalendarMarkBold size={17} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowAddTaskDrawer((v) => !v);
-                            setShowBlackoutDrawer(false);
-                          }}
-                          aria-label="Add new task"
-                          className={`size-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
-                            showAddTaskDrawer
-                              ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
-                              : "bg-white border-black/[0.04] text-[#1C1C1C] shadow-[0_2px_10px_rgba(28,26,23,0.04)]"
-                          }`}
-                        >
-                          <AddCircleBold size={18} />
                         </button>
                       </div>
                     </div>

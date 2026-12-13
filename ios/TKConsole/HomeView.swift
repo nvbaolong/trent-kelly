@@ -4,7 +4,6 @@ struct HomeSuggestItem: Identifiable {
     let id: String
     let tag: String
     let title: String
-    let subtitle: String
     let isUrgent: Bool
     let action: () -> Void
 }
@@ -12,7 +11,7 @@ struct HomeSuggestItem: Identifiable {
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @Binding var hideBottomDock: Bool
-    @State private var selectedDayIndex = 0
+    @State private var selectedDayIndex: Int? = nil
     @State private var suggestIndex = 0
     @State private var analyticsRange: String = "week"
 
@@ -24,7 +23,7 @@ struct HomeView: View {
 
                     if let ov = store.overview {
                         todaySummaryCard(ov)
-                        yourDayCard(ov)
+                        compactCalendarCard(ov)
                         todayTasksSection(ov)
                         activeProjectsSection
                         analyticsSection(ov)
@@ -56,15 +55,15 @@ struct HomeView: View {
                 HStack(spacing: 10) {
                     CompanyLogoBadge(company: store.activeCompany, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
+                        Text("Morning, Trent")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
                         HStack(spacing: 4) {
                             Text(store.activeCompany.name)
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                            WonderIcon(name: .chevronDown, size: 13, color: TKTheme.secondaryInk)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            WonderIcon(name: .chevronDown, size: 12, color: TKTheme.secondaryInk)
                         }
-                        Text(store.overview?.trentStatus.label ?? "In Adelaide, SA")
-                            .font(.caption)
-                            .foregroundStyle(TKTheme.secondaryInk)
                     }
                 }
             }
@@ -87,21 +86,23 @@ struct HomeView: View {
             Button {
                 store.showNotifications = true
             } label: {
-                HStack(spacing: 6) {
+                ZStack(alignment: .topTrailing) {
+                    WonderIcon(name: .bell, size: 18, color: TKTheme.ink)
+                        .frame(width: 40, height: 40)
+                        .tkLiquidGlassCapsule(tint: .white, dark: false)
+
                     if store.unreadNotificationsCount > 0 {
                         Text("\(store.unreadNotificationsCount)")
-                            .font(.caption2.weight(.bold))
+                            .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
                             .background(TKTheme.accentRed)
                             .clipShape(Capsule())
+                            .overlay(Capsule().stroke(TKTheme.canvas, lineWidth: 2))
+                            .offset(x: 3, y: -3)
                     }
-                    WonderIcon(name: .bell, size: 18, color: TKTheme.ink)
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 40)
-                .tkLiquidGlassCapsule(tint: .white, dark: false)
             }
             .buttonStyle(.plain)
         }
@@ -114,9 +115,8 @@ struct HomeView: View {
             list.append(
                 HomeSuggestItem(
                     id: "sug_email_\(em.id)",
-                    tag: em.isLiveGmail ? "Gmail · Urgent" : "Email · Urgent",
-                    title: "Reply to \(em.fromName)",
-                    subtitle: "\(em.organization) · \(em.subject)",
+                    tag: em.isLiveGmail ? "Gmail" : "Email · Urgent",
+                    title: "Answer \(em.fromName) (\(em.organization))",
                     isUrgent: true,
                     action: {
                         store.selectedInboxChannel = .email
@@ -131,9 +131,8 @@ struct HomeView: View {
             list.append(
                 HomeSuggestItem(
                     id: "sug_chat_\(chat.id)",
-                    tag: "Live Chat · Urgent",
-                    title: "Website Chat: \(chat.visitorName ?? "Visitor")",
-                    subtitle: chat.messages.last?.content ?? "New website enquiry",
+                    tag: "Live Chat",
+                    title: "Reply to \(chat.visitorName ?? "Visitor") in live chat",
                     isUrgent: true,
                     action: {
                         store.selectedInboxChannel = .chat
@@ -144,30 +143,12 @@ struct HomeView: View {
             )
         }
 
-        if let li = ov.linkedin.first(where: { $0.status == "unread" }) {
-            list.append(
-                HomeSuggestItem(
-                    id: "sug_li_\(li.id)",
-                    tag: "LinkedIn",
-                    title: "LinkedIn: \(li.senderName)",
-                    subtitle: li.company,
-                    isUrgent: true,
-                    action: {
-                        store.selectedInboxChannel = .linkedin
-                        store.activeTab = .inbox
-                        store.deepLinkLinkedIn = li
-                    }
-                )
-            )
-        }
-
         if let bk = ov.bookings.first(where: { $0.status == "confirmed" }) {
             list.append(
                 HomeSuggestItem(
                     id: "sug_bk_\(bk.id)",
-                    tag: "Upcoming Call",
-                    title: "Call with \(bk.name)",
-                    subtitle: "\(bk.organization) · \(bk.date) at \(bk.time)",
+                    tag: "Schedule · Call",
+                    title: "Prep brief before \(bk.name) call (\(bk.time))",
                     isUrgent: false,
                     action: {
                         store.activeTab = .schedule
@@ -181,9 +162,8 @@ struct HomeView: View {
             list.append(
                 HomeSuggestItem(
                     id: "sug_proj_\(proj.id)",
-                    tag: "Project Milestone",
-                    title: proj.name,
-                    subtitle: ms.displayTitle,
+                    tag: "Project",
+                    title: "\(proj.clientName): \(ms.displayTitle)",
                     isUrgent: false,
                     action: {
                         if let cid = proj.companyId, let ws = CompanyWorkspaceID(rawValue: cid) {
@@ -199,252 +179,216 @@ struct HomeView: View {
         return list
     }
 
+    // 1. Warm Alabaster Monochrome Today Summary Card (Matches PWA Production 100%)
     private func todaySummaryCard(_ ov: OverviewResponse) -> some View {
         let suggestions = buildSuggestions(ov)
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Top Summary Row (Tapping opens Trent AI full page)
             Button {
                 store.showTrentAI = true
             } label: {
                 HStack(spacing: 12) {
-                    AIAvatarBadge(size: 52)
+                    AIAvatarBadge(size: 46)
+                        .frame(width: 56, height: 56)
+                        .background(TKTheme.surfaceSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .stroke(TKTheme.border, lineWidth: 1)
+                        )
+
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Today Summary")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(TKTheme.accentGreen)
-                        Text("\(ov.checklistSummary.remaining) tasks left · \(ov.checklistSummary.urgentRemaining) urgent")
+                        Text(ov.checklistSummary.remaining > 0
+                             ? "\(ov.checklistSummary.remaining) tasks left today"
+                             : "All tasks complete")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
-                        HStack(spacing: 3) {
-                            Text("Tap for detail")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(TKTheme.accentGreen)
-                            WonderIcon(name: .chevronRight, size: 12, color: TKTheme.accentGreen)
-                        }
+                            .lineLimit(1)
+                        Text(ov.checklistSummary.urgentRemaining > 0
+                             ? "\(ov.checklistSummary.urgentRemaining) urgent across all businesses"
+                             : "All businesses on track")
+                            .font(.caption)
+                            .foregroundStyle(TKTheme.secondaryInk)
+                            .lineLimit(1)
                     }
+
                     Spacer()
+
+                    Text("Check now")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
                 }
-                .padding(13)
-                .background(TKTheme.accentGreenSoft.opacity(0.78))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
             .buttonStyle(.plain)
 
-            // Swipeable AI Suggest Carousel (Swipe between suggestions & tap to jump straight to action!)
+            // Swipeable AI Suggest Pill (Monochrome #F4F3F0 — Swipe + Tap to Action!)
             if !suggestions.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 6) {
                     TabView(selection: $suggestIndex) {
                         ForEach(Array(suggestions.enumerated()), id: \.element.id) { idx, item in
                             Button {
                                 item.action()
                             } label: {
-                                HStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(item.isUrgent ? TKTheme.accentRed : TKTheme.accentGreen)
-                                        .frame(width: 4, height: 42)
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        HStack(spacing: 6) {
-                                            Text("AI SUGGEST · \(item.tag.uppercased())")
-                                                .font(.system(size: 9, weight: .bold))
-                                                .foregroundStyle(item.isUrgent ? TKTheme.accentRed : TKTheme.accentGreen)
-                                            Spacer()
-                                            Text("Open →")
-                                                .font(.caption2.weight(.bold))
+                                VStack(alignment: .leading, spacing: 5) {
+                                    HStack {
+                                        HStack(spacing: 4) {
+                                            WonderIcon(name: .star, size: 11, color: TKTheme.ink)
+                                            Text("NEXT · \(item.tag.uppercased())")
+                                                .font(.system(size: 10, weight: .bold))
                                                 .foregroundStyle(TKTheme.secondaryInk)
                                         }
+                                        Spacer()
+                                        HStack(spacing: 4) {
+                                            ForEach(0..<suggestions.count, id: \.self) { dot in
+                                                Capsule()
+                                                    .fill(dot == suggestIndex ? TKTheme.ink : Color(hex: 0xCBC8C2))
+                                                    .frame(width: dot == suggestIndex ? 14 : 5, height: 4)
+                                            }
+                                        }
+                                    }
+
+                                    HStack(spacing: 6) {
                                         Text(item.title)
-                                            .font(.subheadline.weight(.bold))
+                                            .font(.caption.weight(.semibold))
                                             .foregroundStyle(TKTheme.ink)
                                             .lineLimit(1)
-                                        Text(item.subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(TKTheme.secondaryInk)
-                                            .lineLimit(1)
+                                        Spacer()
+                                        WonderIcon(name: .chevronRight, size: 13, color: TKTheme.secondaryInk)
                                     }
                                 }
-                                .padding(.horizontal, 12)
+                                .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
-                                .background(TKTheme.surfaceSubtle)
+                                .background(TKTheme.surfaceSoft)
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .stroke(TKTheme.border, lineWidth: 1)
-                                )
                             }
                             .buttonStyle(.plain)
                             .tag(idx)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
-                    .frame(height: 76)
-
-                    // Subtle swipe page indicator dots
-                    if suggestions.count > 1 {
-                        HStack(spacing: 5) {
-                            ForEach(0..<suggestions.count, id: \.self) { idx in
-                                Capsule()
-                                    .fill(idx == suggestIndex ? TKTheme.ink : TKTheme.mutedInk.opacity(0.3))
-                                    .frame(width: idx == suggestIndex ? 16 : 5, height: 5)
-                                    .animation(.spring(response: 0.25, dampingFraction: 0.8), value: suggestIndex)
-                            }
-                            Spacer()
-                            Text("Swipe for next")
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(TKTheme.mutedInk)
-                        }
-                        .padding(.horizontal, 4)
-                    }
+                    .frame(height: 60)
                 }
             }
 
-            // Progress Bar
+            // Sleek Thin Monochrome Progress Bar (#1C1C1C)
             VStack(spacing: 6) {
+                Divider().overlay(Color(hex: 0xF2F0EC))
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(TKTheme.surfaceSoft)
+                        Capsule().fill(TKTheme.canvas)
                         Capsule()
-                            .fill(TKTheme.accentGreen)
-                            .frame(width: max(18, geo.size.width * CGFloat(ov.checklistSummary.pct) / 100.0))
+                            .fill(TKTheme.ink)
+                            .frame(width: max(12, geo.size.width * CGFloat(ov.checklistSummary.pct) / 100.0))
                     }
                 }
-                .frame(height: 10)
+                .frame(height: 6)
 
                 HStack {
                     Text("\(ov.checklistSummary.done) of \(ov.checklistSummary.total) done")
-                        .font(.caption)
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(TKTheme.secondaryInk)
                     Spacer()
                     Text("\(ov.checklistSummary.pct)%")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(TKTheme.accentGreen)
+                        .font(.caption2.monospaced().weight(.semibold))
+                        .foregroundStyle(TKTheme.ink)
                 }
             }
         }
         .tkCard()
     }
 
-    private func yourDayCard(_ ov: OverviewResponse) -> some View {
+    // 2. Compact Calendar Card on Home (7-Day Strip — NO Timeline! Matches PWA Production)
+    private func compactCalendarCard(_ ov: OverviewResponse) -> some View {
         let cal = Calendar.current
         let today = Date()
         let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }
         let callsCount = ov.bookings.filter { $0.status == "confirmed" }.count
-        let openTasks = ov.checklistSummary.remaining
+        let openDays = max(0, 5 - ov.blackoutDates.count)
 
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your day")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(TKTheme.ink)
-                    Text("\(callsCount) calls · \(openTasks) open items")
-                        .font(.caption)
-                        .foregroundStyle(TKTheme.secondaryInk)
-                }
+                Text("Calendar")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(TKTheme.ink)
                 Spacer()
+                Text("\(callsCount) calls · \(openDays) open")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(TKTheme.secondaryInk)
                 Button {
                     store.activeTab = .schedule
                 } label: {
                     Text("Full Calendar")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(TKTheme.accentGreen)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(TKTheme.accentGreenSoft)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(TKTheme.ink)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(TKTheme.surfaceSoft)
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
 
-            // Day Focus Timeline Bar (Matches PWA!)
-            VStack(spacing: 6) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(TKTheme.surfaceSoft)
-                        HStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(TKTheme.accentBlueSoft)
-                                .frame(width: geo.size.width * 0.2)
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(TKTheme.accentYellowSoft)
-                                .frame(width: geo.size.width * 0.3)
-                            Spacer()
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(TKTheme.accentGreenSoft)
-                                .frame(width: geo.size.width * 0.2)
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(TKTheme.accentRedSoft)
-                                .frame(width: geo.size.width * 0.16)
-                        }
-                        .padding(4)
-
-                        // Current time vertical pin
-                        VStack(spacing: 0) {
-                            Circle().fill(TKTheme.ink).frame(width: 7, height: 7)
-                            Rectangle().fill(TKTheme.ink).frame(width: 1.5, height: 34)
-                        }
-                        .offset(x: geo.size.width * 0.42, y: -3)
-                    }
-                }
-                .frame(height: 36)
-
-                HStack {
-                    ForEach(["8", "10", "12", "2", "4", "6", "8"], id: \.self) { hr in
-                        Text(hr)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(TKTheme.mutedInk)
-                        if hr != "8" || false { Spacer() }
-                    }
-                }
-
-                HStack(spacing: 14) {
-                    legendDot(color: TKTheme.accentBlue, label: "\(callsCount) calls")
-                    legendDot(color: TKTheme.accentYellow, label: "Field focus")
-                    legendDot(color: TKTheme.accentGreen, label: "\(openTasks) tasks")
-                    Spacer()
-                }
-            }
-
-            // 7-Day Strip
             HStack(spacing: 6) {
                 ForEach(Array(days.enumerated()), id: \.offset) { idx, date in
-                    let isSelected = idx == selectedDayIndex
+                    let isSelected = selectedDayIndex == idx
+                    let isToday = idx == 0
+                    let hasCall = idx == 1 || idx == 2
                     Button {
-                        selectedDayIndex = idx
+                        selectedDayIndex = (selectedDayIndex == idx) ? nil : idx
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3) {
                             Text(date.formatted(.dateTime.weekday(.abbreviated)))
-                                .font(.caption2.weight(.medium))
-                                .foregroundStyle(isSelected ? .white.opacity(0.8) : TKTheme.secondaryInk)
+                                .font(.system(size: 9, weight: .medium))
+                                .foregroundStyle(isSelected ? .white.opacity(0.75) : TKTheme.mutedInk)
                             Text(date.formatted(.dateTime.day()))
-                                .font(.subheadline.weight(.bold))
+                                .font(.caption.weight(.bold))
                                 .foregroundStyle(isSelected ? .white : TKTheme.ink)
                             Circle()
-                                .fill(idx == 1 || idx == 3 ? (isSelected ? TKTheme.accentYellow : TKTheme.accentGreen) : Color.clear)
-                                .frame(width: 4, height: 4)
+                                .fill(hasCall ? (isSelected ? .white : TKTheme.ink) : Color.clear)
+                                .frame(width: 5, height: 5)
                         }
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(isSelected ? TKTheme.ink : TKTheme.surfaceSubtle)
+                        .padding(.vertical, 8)
+                        .background(
+                            isSelected
+                                ? TKTheme.ink
+                                : (isToday ? TKTheme.surfaceSoft : Color.clear)
+                        )
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
+
+            // Booked Calls Preview
+            let confirmed = ov.bookings.filter { $0.status == "confirmed" }.prefix(2)
+            if !confirmed.isEmpty {
+                VStack(spacing: 8) {
+                    Divider().overlay(Color(hex: 0xF2F0EC))
+                    ForEach(Array(confirmed)) { b in
+                        HStack(spacing: 10) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(TKTheme.ink)
+                                .frame(width: 3, height: 28)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(b.name)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text("\(b.organization) · \(b.date) · \(b.time)")
+                                    .font(.caption2)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                        }
+                    }
+                }
+            }
         }
         .tkCard()
-    }
-
-    private func legendDot(color: Color, label: String) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(color)
-                .frame(width: 8, height: 8)
-            Text(label)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(TKTheme.secondaryInk)
-        }
     }
 
     private func todayTasksSection(_ ov: OverviewResponse) -> some View {
@@ -473,9 +417,9 @@ struct HomeView: View {
                     HStack(spacing: 12) {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.accentGreen)
-                            .frame(width: 4, height: 46)
+                            .frame(width: 3.5, height: 42)
 
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 3) {
                             Text(item.title)
                                 .font(.subheadline.weight(.bold))
                                 .foregroundStyle(item.done ? TKTheme.mutedInk : TKTheme.ink)
@@ -485,20 +429,6 @@ struct HomeView: View {
                                 .font(.caption)
                                 .foregroundStyle(TKTheme.secondaryInk)
                                 .lineLimit(1)
-                            HStack(spacing: 6) {
-                                if item.priority == "urgent" {
-                                    Text("Urgent")
-                                        .font(.system(size: 10, weight: .bold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 2)
-                                        .background(TKTheme.accentRed)
-                                        .clipShape(Capsule())
-                                }
-                                Text(item.source.capitalized)
-                                    .font(.caption2)
-                                    .foregroundStyle(TKTheme.mutedInk)
-                            }
                         }
 
                         Spacer()
@@ -576,10 +506,10 @@ struct HomeView: View {
                                         Spacer()
                                         Text(project.status.capitalized)
                                             .font(.caption2.weight(.bold))
-                                            .foregroundStyle(TKTheme.accentGreen)
+                                            .foregroundStyle(TKTheme.ink)
                                             .padding(.horizontal, 8)
                                             .padding(.vertical, 3)
-                                            .background(TKTheme.accentGreenSoft)
+                                            .background(TKTheme.surfaceSoft)
                                             .clipShape(Capsule())
                                     }
 
@@ -627,7 +557,6 @@ struct HomeView: View {
         let maxPage = max(1, rawBucket.topPages.map(\.count).max() ?? 1)
 
         return VStack(alignment: .leading, spacing: 14) {
-            // Website Visitors Card with 24h / 7d Toggle + Bar Chart (Matches PWA!)
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -660,7 +589,6 @@ struct HomeView: View {
                     .clipShape(Capsule())
                 }
 
-                // Location Columns
                 HStack(alignment: .bottom, spacing: 10) {
                     ForEach(Array(locs)) { loc in
                         let isPeak = loc.count == maxLoc
@@ -685,7 +613,6 @@ struct HomeView: View {
             }
             .tkCard()
 
-            // Most Visited Pages Card
             if !rawBucket.topPages.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Most Visited Pages")

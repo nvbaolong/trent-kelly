@@ -4,14 +4,28 @@ struct ScheduleView: View {
     @Environment(AppStore.self) private var store
     @State private var selectedDate = Date()
     @State private var showFullMonth = false
+    @State private var showBlackoutDrawer = false
     @State private var todoFilter = "all"
     @State private var aiAssistTask: DailyChecklistItem?
 
     private var filteredTasks: [DailyChecklistItem] {
         (store.overview?.dailyChecklist ?? []).filter { item in
+            if item.source == "booking" { return false }
             switch todoFilter {
+            case "pending": return !item.done
             case "urgent": return item.priority == "urgent" && !item.done
             case "done": return item.done
+            default: return true
+            }
+        }
+    }
+
+    private var visibleBookings: [BookingRecord] {
+        (store.overview?.bookings ?? []).filter { b in
+            if b.status == "cancelled" { return false }
+            switch todoFilter {
+            case "pending", "urgent": return b.status == "confirmed"
+            case "done": return b.status == "completed"
             default: return true
             }
         }
@@ -20,25 +34,13 @@ struct ScheduleView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    // Header with Expandable Full Calendar + Context-Aware AI Avatar
+                VStack(alignment: .leading, spacing: 16) {
+                    // Top Row: Schedule Title + Context-Aware AI Avatar (NO New Task button — '+' is in bottom bar!)
                     HStack {
-                        Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                                showFullMonth.toggle()
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text(selectedDate.formatted(.dateTime.month(.wide).year()))
-                                    .font(.title2.weight(.bold))
-                                    .foregroundStyle(TKTheme.ink)
-                                WonderIcon(name: showFullMonth ? .chevronUp : .chevronDown, size: 15, color: TKTheme.secondaryInk)
-                            }
-                        }
-                        .buttonStyle(.plain)
-
+                        Text("Schedule")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
                         Spacer()
-
                         PageAIAvatarButton(
                             title: "Schedule AI Assistant",
                             subtitle: "Prioritize tasks, calls & daily focus",
@@ -51,7 +53,48 @@ struct ScheduleView: View {
                         )
                     }
 
-                    // Expandable Full Month Calendar or Compact 7-day Strip
+                    // Month Dropdown + Block Dates Button (Matches PWA Production)
+                    HStack {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                showFullMonth.toggle()
+                            }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(selectedDate.formatted(.dateTime.month(.wide).year()))
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                WonderIcon(name: showFullMonth ? .chevronUp : .chevronDown, size: 13, color: TKTheme.secondaryInk)
+                                    .frame(width: 24, height: 24)
+                                    .background(Color.white)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                            }
+                        }
+                        .buttonStyle(.plain)
+
+                        Spacer()
+
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                showBlackoutDrawer.toggle()
+                            }
+                        } label: {
+                            WonderIcon(
+                                name: .clockBadge,
+                                size: 17,
+                                color: showBlackoutDrawer ? .white : TKTheme.ink
+                            )
+                            .frame(width: 38, height: 38)
+                            .background(showBlackoutDrawer ? TKTheme.ink : Color.white)
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Block out dates")
+                    }
+
+                    // 7-Day Week Strip (Selected Day = Crisp White Vertical Pill on Warm Canvas, Matches PWA!)
                     if showFullMonth {
                         DatePicker(
                             "Select Date",
@@ -65,161 +108,236 @@ struct ScheduleView: View {
                         weekStrip
                     }
 
-                    // Compact Vertical Hourly Timeline (Only near scheduled calls + Red current-time line!)
-                    if let bookings = store.overview?.bookings.filter({ $0.status != "cancelled" }), !bookings.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text("Timeline")
-                                    .font(.headline.weight(.bold))
-                                    .foregroundStyle(TKTheme.ink)
-                                Spacer()
-                                Text("\(bookings.count) scheduled")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(TKTheme.secondaryInk)
-                            }
-
-                            VStack(spacing: 0) {
-                                ForEach(Array(bookings.prefix(4).enumerated()), id: \.element.id) { idx, booking in
-                                    if idx == 0 {
-                                        // Red current-time line shown near first task
-                                        HStack(spacing: 8) {
-                                            Text(Date().formatted(date: .omitted, time: .shortened))
-                                                .font(.system(size: 10, weight: .bold))
-                                                .foregroundStyle(TKTheme.accentRed)
-                                                .frame(width: 54, alignment: .trailing)
-                                            Circle()
-                                                .fill(TKTheme.accentRed)
-                                                .frame(width: 8, height: 8)
-                                            Rectangle()
-                                                .fill(TKTheme.accentRed)
-                                                .frame(height: 1.5)
-                                        }
-                                        .padding(.bottom, 8)
-                                    }
-
-                                    HStack(alignment: .top, spacing: 10) {
-                                        Text(booking.time)
-                                            .font(.system(size: 11, weight: .semibold))
-                                            .foregroundStyle(TKTheme.secondaryInk)
-                                            .frame(width: 54, alignment: .trailing)
-                                            .padding(.top, 12)
-
-                                        HStack(spacing: 10) {
-                                            RoundedRectangle(cornerRadius: 3)
-                                                .fill(TKTheme.accentBlue)
-                                                .frame(width: 4, height: 42)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(booking.name)
-                                                    .font(.subheadline.weight(.bold))
-                                                    .foregroundStyle(TKTheme.ink)
-                                                Text("\(booking.organization) · \(booking.date)")
-                                                    .font(.caption)
-                                                    .foregroundStyle(TKTheme.secondaryInk)
-                                                if let topic = booking.topic, !topic.isEmpty {
-                                                    Text(topic)
-                                                        .font(.caption2)
-                                                        .foregroundStyle(TKTheme.mutedInk)
-                                                        .lineLimit(1)
-                                                }
+                    // Collapsible Block Out Weekdays Drawer
+                    if showBlackoutDrawer {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("TAP WEEKDAYS TO BLOCK / UNBLOCK")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(nextWeekdays(), id: \.iso) { day in
+                                        let isBlocked = store.overview?.blackoutDates.contains(day.iso) == true
+                                        Button {
+                                            Task {
+                                                _ = await store.performAction([
+                                                    "action": "toggle_blackout",
+                                                    "date": day.iso,
+                                                ])
                                             }
-                                            Spacer()
+                                        } label: {
+                                            Text(day.label)
+                                                .font(.caption.weight(.semibold))
+                                                .strikethrough(isBlocked)
+                                                .foregroundStyle(isBlocked ? .white : TKTheme.ink)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(isBlocked ? TKTheme.ink : TKTheme.surfaceSoft)
+                                                .clipShape(Capsule())
                                         }
-                                        .tkCard(cornerRadius: 18, padding: 13)
+                                        .buttonStyle(.plain)
                                     }
-                                    .padding(.bottom, 10)
                                 }
                             }
                         }
+                        .tkCard(cornerRadius: 20, padding: 14)
                     }
 
-                    // All-day To-Do List with Filter Pills, Left Label Bar & Yellow Ghost AI Assist
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("To-Do List")
-                                .font(.headline.weight(.bold))
+                    // Agenda Header + Calls/Tasks Counters
+                    HStack {
+                        Text("Agenda")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Text("\(visibleBookings.count) Calls")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.white)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                            Text("\(filteredTasks.filter { !$0.done }.count) Tasks")
+                                .font(.caption2.weight(.semibold))
                                 .foregroundStyle(TKTheme.ink)
-                            Spacer()
-                            if let summary = store.overview?.checklistSummary {
-                                Text("\(summary.remaining) left")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(TKTheme.secondaryInk)
-                            }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.white)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
                         }
+                    }
 
-                        // Filter pills matching PWA
+                    // Quick Filter Chips (All / Pending / Urgent / Completed)
+                    ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            ForEach(["all", "urgent", "done"], id: \.self) { f in
+                            ForEach([("all", "All"), ("pending", "Pending"), ("urgent", "Urgent"), ("done", "Completed")], id: \.0) { id, label in
                                 Button {
-                                    todoFilter = f
+                                    todoFilter = id
                                 } label: {
-                                    Text(f.capitalized)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(todoFilter == f ? .white : TKTheme.secondaryInk)
+                                    Text(label)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(todoFilter == id ? .white : TKTheme.secondaryInk)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 7)
-                                        .background(todoFilter == f ? TKTheme.ink : TKTheme.surface)
+                                        .background(todoFilter == id ? TKTheme.ink : Color.white)
                                         .clipShape(Capsule())
                                         .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                             }
                         }
+                    }
 
-                        ForEach(filteredTasks) { item in
-                            HStack(spacing: 12) {
-                                RoundedRectangle(cornerRadius: 3)
-                                    .fill(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.accentGreen)
-                                    .frame(width: 4, height: 44)
+                    // Unified Vertical Hourly Timeline Rail (Calls + Red Current-Time Line + All-day To-Do Tasks!)
+                    VStack(spacing: 0) {
+                        // Timed Calls on Vertical Rail
+                        ForEach(Array(visibleBookings.enumerated()), id: \.element.id) { idx, booking in
+                            HStack(alignment: .top, spacing: 0) {
+                                // Left Time Label Column
+                                Text(booking.time)
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0x9A958C))
+                                    .frame(width: 58, alignment: .trailing)
+                                    .padding(.trailing, 10)
+                                    .padding(.top, 12)
 
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(item.done ? TKTheme.mutedInk : TKTheme.ink)
-                                        .strikethrough(item.done)
-                                        .lineLimit(1)
-                                    Text(item.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(TKTheme.secondaryInk)
-                                        .lineLimit(1)
-                                }
-
-                                Spacer()
-
-                                if !item.done {
-                                    Button {
-                                        aiAssistTask = item
-                                    } label: {
-                                        Text("AI Assist")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(Color(hex: 0x8A6412))
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
-                                            .background(TKTheme.accentYellowSoft)
-                                            .clipShape(Capsule())
-                                            .overlay(Capsule().stroke(TKTheme.accentYellow.opacity(0.45), lineWidth: 1))
+                                // Vertical Hairline Rail + Slot Card
+                                VStack(alignment: .leading, spacing: 8) {
+                                    if idx == 0 {
+                                        // Red Horizontal Current-Time Indicator Line near first task
+                                        HStack(spacing: 0) {
+                                            Circle()
+                                                .fill(TKTheme.accentRed)
+                                                .frame(width: 9, height: 9)
+                                                .offset(x: -4.5)
+                                            Rectangle()
+                                                .fill(TKTheme.accentRed)
+                                                .frame(height: 1.5)
+                                            Text(Date().formatted(date: .omitted, time: .shortened))
+                                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 6)
+                                                .padding(.vertical, 2)
+                                                .background(TKTheme.accentRed)
+                                                .clipShape(Capsule())
+                                        }
+                                        .padding(.leading, -12)
+                                    } else {
+                                        Rectangle()
+                                            .fill(Color(hex: 0xE6E2DA))
+                                            .frame(height: 1)
                                     }
-                                    .buttonStyle(.plain)
-                                }
 
-                                Button {
-                                    Task {
-                                        _ = await store.performAction([
-                                            "action": "toggle_checklist_item",
-                                            "source": item.source,
-                                            "sourceId": item.sourceId,
-                                            "done": !item.done,
-                                        ])
+                                    // Booking Card with Left Accent Bar
+                                    HStack(spacing: 10) {
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(booking.status == "completed" ? TKTheme.accentGreen : TKTheme.accentBlue)
+                                            .frame(width: 3.5, height: 42)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(booking.name)
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                            Text("\(booking.organization) · \(booking.date)")
+                                                .font(.caption)
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
                                     }
-                                } label: {
-                                    WonderIcon(
-                                        name: item.done ? .circleCheckFilled : .circle,
-                                        size: 22,
-                                        color: item.done ? TKTheme.accentGreen : TKTheme.mutedInk
-                                    )
+                                    .tkCard(cornerRadius: 18, padding: 13)
                                 }
-                                .buttonStyle(.plain)
+                                .padding(.leading, 12)
+                                .padding(.bottom, 12)
+                                .overlay(alignment: .leading) {
+                                    Rectangle()
+                                        .fill(Color(hex: 0xDDD9D0))
+                                        .frame(width: 1)
+                                }
                             }
-                            .tkCard(cornerRadius: 20, padding: 14)
+                        }
+
+                        // All-Day To-Do Tasks on the Same Vertical Timeline Rail (Matches PWA!)
+                        if !filteredTasks.isEmpty {
+                            HStack(alignment: .top, spacing: 0) {
+                                Text("All day")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .foregroundStyle(Color(hex: 0x9A958C))
+                                    .frame(width: 58, alignment: .trailing)
+                                    .padding(.trailing, 10)
+                                    .padding(.top, 14)
+
+                                VStack(spacing: 10) {
+                                    Rectangle()
+                                        .fill(Color(hex: 0xE6E2DA))
+                                        .frame(height: 1)
+
+                                    ForEach(filteredTasks) { item in
+                                        HStack(spacing: 10) {
+                                            RoundedRectangle(cornerRadius: 2)
+                                                .fill(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.accentGreen)
+                                                .frame(width: 3.5, height: 44)
+
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.title)
+                                                    .font(.subheadline.weight(.bold))
+                                                    .foregroundStyle(item.done ? TKTheme.mutedInk : TKTheme.ink)
+                                                    .strikethrough(item.done)
+                                                    .lineLimit(1)
+                                                Text(item.subtitle)
+                                                    .font(.caption)
+                                                    .foregroundStyle(TKTheme.secondaryInk)
+                                                    .lineLimit(1)
+                                            }
+
+                                            Spacer(minLength: 4)
+
+                                            if !item.done {
+                                                Button {
+                                                    aiAssistTask = item
+                                                } label: {
+                                                    Text("AI Assist")
+                                                        .font(.system(size: 10, weight: .bold))
+                                                        .foregroundStyle(Color(hex: 0x8A6412))
+                                                        .padding(.horizontal, 8)
+                                                        .padding(.vertical, 5)
+                                                        .background(TKTheme.accentYellowSoft)
+                                                        .clipShape(Capsule())
+                                                        .overlay(Capsule().stroke(TKTheme.accentYellow.opacity(0.45), lineWidth: 1))
+                                                }
+                                                .buttonStyle(.plain)
+                                            }
+
+                                            Button {
+                                                Task {
+                                                    _ = await store.performAction([
+                                                        "action": "toggle_checklist_item",
+                                                        "source": item.source,
+                                                        "sourceId": item.sourceId,
+                                                        "done": !item.done,
+                                                    ])
+                                                }
+                                            } label: {
+                                                WonderIcon(
+                                                    name: item.done ? .circleCheckFilled : .circle,
+                                                    size: 21,
+                                                    color: item.done ? TKTheme.accentGreen : TKTheme.mutedInk
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .tkCard(cornerRadius: 18, padding: 13)
+                                    }
+                                }
+                                .padding(.leading, 12)
+                                .padding(.bottom, 10)
+                                .overlay(alignment: .leading) {
+                                    Rectangle()
+                                        .fill(Color(hex: 0xDDD9D0))
+                                        .frame(width: 1)
+                                }
+                            }
                         }
                     }
                 }
@@ -251,35 +369,61 @@ struct ScheduleView: View {
         let cal = Calendar.current
         let days = (-1...5).compactMap { cal.date(byAdding: .day, value: $0, to: selectedDate) }
 
-        return HStack(spacing: 6) {
-            ForEach(days, id: \.self) { date in
-                let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
-                Button {
-                    selectedDate = date
-                } label: {
-                    VStack(spacing: 4) {
-                        Text(date.formatted(.dateTime.weekday(.abbreviated)))
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(isSelected ? .white.opacity(0.8) : TKTheme.secondaryInk)
-                        Text(date.formatted(.dateTime.day()))
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(isSelected ? .white : TKTheme.ink)
-                        Circle()
-                            .fill(isSelected ? TKTheme.accentYellow : TKTheme.accentGreen.opacity(0.6))
-                            .frame(width: 4, height: 4)
+        return VStack(spacing: 8) {
+            HStack(spacing: 4) {
+                ForEach(days, id: \.self) { date in
+                    let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
+                    let isToday = cal.isDateInToday(date)
+                    Button {
+                        selectedDate = date
+                    } label: {
+                        VStack(spacing: 5) {
+                            VStack(spacing: 3) {
+                                Text(date.formatted(.dateTime.weekday(.abbreviated)))
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(isSelected ? TKTheme.secondaryInk : TKTheme.mutedInk)
+                                Text(date.formatted(.dateTime.day()))
+                                    .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                                    .foregroundStyle(TKTheme.ink)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(isSelected ? Color.white : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(isSelected ? TKTheme.border : Color.clear, lineWidth: 1)
+                            )
+                            .shadow(color: isSelected ? Color.black.opacity(0.05) : .clear, radius: 8, y: 3)
+
+                            Circle()
+                                .fill(isToday ? Color(hex: 0xE87A3E) : (isSelected ? TKTheme.ink : Color.clear))
+                                .frame(width: 5, height: 5)
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(isSelected ? TKTheme.ink : TKTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(TKTheme.border, lineWidth: 1)
-                    )
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            Divider().overlay(Color.black.opacity(0.05))
         }
+    }
+
+    private func nextWeekdays() -> [(iso: String, label: String)] {
+        let cal = Calendar.current
+        let fmtIso = DateFormatter()
+        fmtIso.dateFormat = "yyyy-MM-dd"
+        let fmtLbl = DateFormatter()
+        fmtLbl.dateFormat = "EEE d"
+        var out: [(String, String)] = []
+        var d = Date()
+        while out.count < 7 {
+            let wd = cal.component(.weekday, from: d)
+            if wd != 1 && wd != 7 {
+                out.append((fmtIso.string(from: d), fmtLbl.string(from: d)))
+            }
+            d = cal.date(byAdding: .day, value: 1, to: d) ?? d
+        }
+        return out
     }
 }
 
