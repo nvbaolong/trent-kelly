@@ -322,31 +322,32 @@ struct ProjectDetailView: View {
             }
             .background(TKTheme.canvas)
 
-            // Floating Yellow Speak Button
-            Button {
-                showVoiceSheet = true
-            } label: {
-                Image(systemName: "mic.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(TKTheme.ink)
-                    .frame(width: 56, height: 56)
-                    .background(TKTheme.accentYellow)
-                    .clipShape(Circle())
-                    .shadow(color: Color.black.opacity(0.18), radius: 12, y: 5)
+            // Single Floating AI Avatar Button (Type + Speak — replaces standalone Mic button!)
+            FloatingAIAssistantButton(
+                title: "Project AI",
+                subtitle: project?.name ?? "Project Assistant",
+                context: "The user is viewing project '\(project?.name ?? "")' for \(project?.clientName ?? ""). Help add field notes or analyze turf metrics.",
+                suggestions: [
+                    "Summarize current turf & contract metrics",
+                    "Draft a client progress update",
+                    "Add a Clegg & moisture field note",
+                ]
+            ) { spokenNote in
+                Task {
+                    _ = await store.performAction([
+                        "action": "add_project_note",
+                        "projectId": projectId,
+                        "body": spokenNote,
+                    ])
+                    store.showToast("Saved AI note to project!")
+                }
             }
-            .buttonStyle(.plain)
             .padding(20)
         }
         .navigationTitle(project?.code ?? "Project")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    store.showTrentAI = true
-                } label: {
-                    AIAvatarBadge(size: 30)
-                }
-
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         if let p = project {
@@ -491,33 +492,41 @@ struct ProjectFormView: View {
                     }
                 }
 
-                // Floating Yellow Speak Button to Auto-Fill
-                Button {
-                    showVoiceSheet = true
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(TKTheme.ink)
-                        .frame(width: 54, height: 54)
-                        .background(TKTheme.accentYellow)
-                        .clipShape(Circle())
-                        .shadow(color: Color.black.opacity(0.18), radius: 12, y: 5)
+                // Single Floating AI Avatar Button (Supports BOTH Type & Speak — replaces standalone Mic!)
+                FloatingAIAssistantButton(
+                    title: existingProject == nil ? "New Project AI" : "Edit Project AI",
+                    subtitle: "Type or speak client, contract & turf specs",
+                    context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
+                    suggestions: [
+                        "Draft a 6-wicket season retainer scope summary",
+                        "Suggest turf Clegg & moisture targets for clay",
+                        "Outline milestones for a 3-month renovation",
+                    ]
+                ) { text in
+                    if draft.scopeSummary.isEmpty {
+                        draft.scopeSummary = text
+                    } else {
+                        draft.scopeSummary += "\n" + text
+                    }
+                    store.showToast("Applied AI update to project!")
                 }
-                .buttonStyle(.plain)
                 .padding(20)
             }
             .navigationTitle(existingProject == nil ? "New Project" : "Edit Project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button {
-                        store.showTrentAI = true
+                        dismiss()
                     } label: {
-                        AIAvatarBadge(size: 28)
+                        HStack(spacing: 4) {
+                            WonderIcon(name: .chevronLeft, size: 15, color: TKTheme.ink)
+                            Text("Back")
+                                .foregroundStyle(TKTheme.ink)
+                        }
                     }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(isSaving ? "Saving..." : "Save") {
                         Task { await save() }
                     }

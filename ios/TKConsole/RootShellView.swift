@@ -192,10 +192,10 @@ struct RootShellView: View {
                     .zIndex(50)
             }
         }
-        .sheet(isPresented: $store.showNewTaskSheet) {
-            NewTaskSheet()
+        .fullScreenCover(isPresented: $store.showNewTaskSheet) {
+            NewTaskFullPageView()
         }
-        .sheet(isPresented: $store.showNewProjectSheet) {
+        .fullScreenCover(isPresented: $store.showNewProjectSheet) {
             ProjectFormView(existingProject: store.editingProject)
         }
         .fullScreenCover(isPresented: $store.showTrentAI) {

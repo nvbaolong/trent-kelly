@@ -537,6 +537,10 @@ export default function AdminPwaConsole() {
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [newTodoCategory, setNewTodoCategory] = useState("Field Operations");
   const [newTodoPriority, setNewTodoPriority] = useState<"later" | "urgent">("later");
+  const [newTodoDate, setNewTodoDate] = useState("");
+  const [newTodoAllDay, setNewTodoAllDay] = useState(false);
+  const [newTodoTime, setNewTodoTime] = useState("09:00");
+  const [newTodoNotes, setNewTodoNotes] = useState("");
   const [newCategoryText, setNewCategoryText] = useState("");
   const [profileForm, setProfileForm] = useState({
     contactEmail: "",
@@ -2025,17 +2029,25 @@ export default function AdminPwaConsole() {
 
   const handleAddCustomTodo = async () => {
     if (!newTodoTitle.trim()) return;
+    const dateVal = newTodoDate || baseTodayIso || "";
+    const scheduleTag = dateVal
+      ? newTodoAllDay
+        ? `${dateVal} · All day`
+        : `${dateVal} · ${newTodoTime || "09:00"}`
+      : "";
+    const fullCategory = scheduleTag ? `${newTodoCategory} · ${scheduleTag}` : newTodoCategory;
     await fetch("/api/admin/actions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "create_custom_todo",
         title: newTodoTitle.trim(),
-        category: newTodoCategory,
+        category: fullCategory,
         priority: newTodoPriority,
       }),
     });
     setNewTodoTitle("");
+    setNewTodoNotes("");
     await fetchOverview(true);
   };
 
@@ -5834,27 +5846,31 @@ export default function AdminPwaConsole() {
                         )}
                       </div>
 
-                      {/* Floating Speak Button on Project Detail (Bottom-Right) */}
+                      {/* Single Floating AI Avatar Button on Project Detail (Supports BOTH Type & Speak) */}
                       <div className="fixed right-4 bottom-6 z-40">
                         <button
                           type="button"
-                          onClick={toggleProjectVoiceAutoFill}
+                          onClick={() => setProjectAiChatOpen(true)}
                           disabled={projectVoiceBusy || projectAiBusy}
-                          aria-label="Speak to AI about this project"
-                          className="size-14 rounded-full bg-[#1C1C1C] hover:bg-black text-white shadow-[0_12px_30px_rgba(28,26,23,0.24)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
+                          aria-label="Open Project AI Assistant (Type or Speak)"
+                          className="size-14 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_12px_30px_rgba(28,26,23,0.18)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60 overflow-hidden"
                         >
-                          <MicrophoneBold size={24} />
+                          <img
+                            src={imgAiAvatar}
+                            alt="Trent AI Assistant"
+                            className="size-11 object-contain select-none"
+                          />
                         </button>
                       </div>
                     </div>
                   );
                 }
 
-                /* ---------- NEW / EDIT PROJECT FULL SUB-PAGE (MOBILE-FIRST + PHOTOS + FLOATING AI & SPEAK) ---------- */
+                /* ---------- NEW / EDIT PROJECT FULL SUB-PAGE (MOBILE-FIRST + PHOTOS + UNIFIED FLOATING AI) ---------- */
                 if (projectModalOpen) {
                   return (
                     <div className="space-y-4 pb-24">
-                      {/* Top Bar: Back + Title (Left) & AI Avatar Chat Button (Top-Right) */}
+                      {/* Top Bar: Back + Title */}
                       <div className="flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <button
@@ -5873,19 +5889,6 @@ export default function AdminPwaConsole() {
                             {editingProjectId ? "Edit Project" : "New Project"}
                           </h1>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => setProjectAiChatOpen(true)}
-                          aria-label="Chat with AI to fill project"
-                          className="size-11 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_6px_18px_rgba(32,29,24,0.08)] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer active:scale-95 transition-transform"
-                        >
-                          <img
-                            src={imgAiAvatar}
-                            alt="Chat with Trent AI"
-                            className="size-8 object-contain"
-                          />
-                        </button>
                       </div>
 
                       {/* AI Auto-Fill Status Banner */}
@@ -6355,16 +6358,20 @@ export default function AdminPwaConsole() {
                         className="w-full !rounded-full !min-h-[48px]"
                       />
 
-                      {/* Floating Speak Button (Bottom-Right — opens simple animated recording popup) */}
+                      {/* Single Floating AI Avatar Button on New/Edit Project (Supports BOTH Type & Speak) */}
                       <div className="fixed right-4 bottom-6 z-40">
                         <button
                           type="button"
-                          onClick={toggleProjectVoiceAutoFill}
+                          onClick={() => setProjectAiChatOpen(true)}
                           disabled={projectVoiceBusy || projectAiBusy}
-                          aria-label="Speak to auto-fill project"
-                          className="size-14 rounded-full bg-[#1C1C1C] hover:bg-black text-white shadow-[0_12px_30px_rgba(28,26,23,0.24)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
+                          aria-label="Open AI Assistant to fill project (Type or Speak)"
+                          className="size-14 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_12px_30px_rgba(28,26,23,0.18)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60 overflow-hidden"
                         >
-                          <MicrophoneBold size={24} />
+                          <img
+                            src={imgAiAvatar}
+                            alt="Trent AI Assistant"
+                            className="size-11 object-contain select-none"
+                          />
                         </button>
                       </div>
                     </div>
@@ -8092,7 +8099,7 @@ export default function AdminPwaConsole() {
             </div>
           )}
 
-          {/* Input */}
+          {/* Input (Type + Speak) */}
           <div className="flex items-center gap-2 pt-1">
             <input
               type="text"
@@ -8101,9 +8108,22 @@ export default function AdminPwaConsole() {
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleAskPageAi();
               }}
-              placeholder="Ask AI about this page..."
+              placeholder="Type or tap Speak to ask AI..."
               className="flex-1 h-11 rounded-full bg-[#F4F3F0] px-4 text-xs font-medium text-[#1C1C1C] placeholder:text-[#8E8B85] focus:outline-none focus:ring-2 focus:ring-[#1C1C1C]/15"
             />
+            <button
+              type="button"
+              onClick={() =>
+                startVoiceDictation((t) =>
+                  setPageAiInput((prev) => (prev ? `${prev} ${t}` : t))
+                )
+              }
+              aria-label="Speak to AI"
+              title="Speak to AI"
+              className="size-11 rounded-full bg-[#F2C94C] hover:bg-[#E7BC39] text-[#1C1C1C] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <MicrophoneBold size={18} />
+            </button>
             <button
               type="button"
               disabled={!pageAiInput.trim() || pageAiLoading}
@@ -8116,135 +8136,202 @@ export default function AdminPwaConsole() {
         </div>
       </SpringSheet>
 
-      {/* NEW TASK POPUP */}
-      <SpringSheet
-        open={showAddTaskDrawer}
-        onClose={() => setShowAddTaskDrawer(false)}
-        title="New Task"
-        subtitle="Add a task to your Schedule & To-Do list"
-      >
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
-              Task Title *
-            </label>
-            <div className="relative">
-              <input
-                type="text"
-                value={newTodoTitle}
-                onChange={(e) => setNewTodoTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newTodoTitle.trim()) {
-                    e.preventDefault();
-                    void (async () => {
-                      await handleAddCustomTodo();
-                      setShowAddTaskDrawer(false);
-                    })();
-                  }
-                }}
-                placeholder="e.g. Check pitch moisture at Adelaide Oval"
-                className="w-full min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl pl-4 pr-12 text-sm text-[#232220] outline-none transition-colors"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  startVoiceDictation((t) =>
-                    setNewTodoTitle((prev) => (prev ? `${prev} ${t}` : t))
-                  )
-                }
-                aria-label="Dictate task title"
-                className="absolute right-2 top-1/2 -translate-y-1/2 size-8 rounded-full bg-white hover:bg-zinc-100 text-[#232220] flex items-center justify-center shadow-2xs cursor-pointer"
-              >
-                <MicrophoneBold size={15} />
-              </button>
+      {/* NEW TASK FULL-SCREEN DEDICATED PAGE (WITH DATE/TIME + FLOATING AI TYPE & SPEAK) */}
+      <AnimatePresence>
+        {showAddTaskDrawer && (
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 18 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 bg-[#EFECE8] text-[#1C1C1C] flex flex-col overflow-hidden"
+          >
+            {/* Top Bar */}
+            <div className="px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-2.5 max-w-2xl w-full mx-auto shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setShowAddTaskDrawer(false)}
+                  className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors shrink-0"
+                >
+                  <AltArrowLeftLinear size={17} />
+                  <span>Back</span>
+                </button>
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220] truncate">
+                  New Task
+                </h1>
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
-              Priority
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setNewTodoPriority("later")}
-                className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
-                  newTodoPriority === "later"
-                    ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
-                    : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
-                }`}
-              >
-                Normal
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewTodoPriority("urgent")}
-                className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
-                  newTodoPriority === "urgent"
-                    ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
-                    : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
-                }`}
-              >
-                Urgent
-              </button>
-            </div>
-          </div>
+            {/* Scrollable Form Body */}
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6 pb-28 max-w-2xl w-full mx-auto space-y-4">
+              {/* Task Title Card */}
+              <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3">
+                <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                  Task Title *
+                </label>
+                <input
+                  type="text"
+                  value={newTodoTitle}
+                  onChange={(e) => setNewTodoTitle(e.target.value)}
+                  placeholder="e.g. Check pitch moisture & Clegg CIV"
+                  className="w-full min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
+                />
+              </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
-              Category
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {(
-                data?.botControls.aiCategories || [
-                  "Urgent Replies",
-                  "Consultations",
-                  "Equipment Quotes",
-                  "Field Operations",
-                ]
-              ).map((cat) => {
-                const selected = newTodoCategory === cat;
-                return (
+              {/* Date & Time Card */}
+              <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                    Date &amp; Time
+                  </span>
                   <button
-                    key={cat}
                     type="button"
-                    onClick={() => setNewTodoCategory(cat)}
-                    className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                      selected
-                        ? "bg-[#232220] border-[#232220] text-white"
-                        : "bg-[#F4F3EF] border-transparent text-[#5A564F] hover:bg-[#EAE7E1]"
+                    onClick={() => setNewTodoAllDay((prev) => !prev)}
+                    className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${
+                      newTodoAllDay
+                        ? "bg-[#1C1C1C] text-white"
+                        : "bg-[#F4F3F0] text-[#7A7772]"
                     }`}
                   >
-                    {cat}
+                    {newTodoAllDay ? "All Day ✓" : "All Day"}
                   </button>
-                );
-              })}
-            </div>
-          </div>
+                </div>
 
-          <div className="flex gap-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowAddTaskDrawer(false)}
-              className="min-h-[46px] px-5 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <LoadingButton
-              onClick={async () => {
-                await handleAddCustomTodo();
-                setShowAddTaskDrawer(false);
-              }}
-              idleLabel="Create Task"
-              loadingLabel="Adding..."
-              successLabel="Added!"
-              variant="primary"
-              disabled={!newTodoTitle.trim()}
-              className="flex-1 !rounded-full !min-h-[46px]"
-            />
-          </div>
-        </div>
-      </SpringSheet>
+                <div className={`grid gap-3 ${newTodoAllDay ? "grid-cols-1" : "grid-cols-2"}`}>
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-bold uppercase text-[#8A857D]">Date</label>
+                    <input
+                      type="date"
+                      value={newTodoDate || baseTodayIso}
+                      onChange={(e) => setNewTodoDate(e.target.value)}
+                      className="w-full min-h-[44px] bg-[#F4F3EF] rounded-2xl px-3.5 text-xs font-semibold text-[#1C1C1C] outline-none"
+                    />
+                  </div>
+                  {!newTodoAllDay && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase text-[#8A857D]">Time</label>
+                      <input
+                        type="time"
+                        value={newTodoTime}
+                        onChange={(e) => setNewTodoTime(e.target.value)}
+                        className="w-full min-h-[44px] bg-[#F4F3EF] rounded-2xl px-3.5 text-xs font-semibold text-[#1C1C1C] outline-none"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Priority & Category Card */}
+              <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                    Priority
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setNewTodoPriority("later")}
+                      className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
+                        newTodoPriority === "later"
+                          ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                          : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
+                      }`}
+                    >
+                      Normal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNewTodoPriority("urgent")}
+                      className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
+                        newTodoPriority === "urgent"
+                          ? "bg-[#E54D3E] border-[#E54D3E] text-white"
+                          : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
+                      }`}
+                    >
+                      Urgent
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                    Category
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      data?.botControls.aiCategories || [
+                        "Urgent Replies",
+                        "Consultations",
+                        "Equipment Quotes",
+                        "Field Operations",
+                      ]
+                    ).map((cat) => {
+                      const selected = newTodoCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setNewTodoCategory(cat)}
+                          className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                            selected
+                              ? "bg-[#232220] border-[#232220] text-white"
+                              : "bg-[#F4F3EF] border-transparent text-[#5A564F] hover:bg-[#EAE7E1]"
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[11px] font-bold uppercase tracking-wide text-[#6E6A63]">
+                    Notes
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={newTodoNotes}
+                    onChange={(e) => setNewTodoNotes(e.target.value)}
+                    placeholder="Optional field notes or reminders..."
+                    className="w-full bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 py-3 text-xs text-[#232220] outline-none resize-none"
+                  />
+                </div>
+              </div>
+
+              <LoadingButton
+                onClick={async () => {
+                  await handleAddCustomTodo();
+                  setShowAddTaskDrawer(false);
+                }}
+                idleLabel="Create Task"
+                loadingLabel="Adding..."
+                successLabel="Added!"
+                variant="primary"
+                disabled={!newTodoTitle.trim()}
+                className="w-full !rounded-full !min-h-[48px]"
+              />
+            </div>
+
+            {/* Single Floating AI Avatar Button on New Task (Supports BOTH Type & Speak) */}
+            <div className="fixed right-4 bottom-6 z-50">
+              <button
+                type="button"
+                onClick={() => setPageAiOpen(true)}
+                aria-label="Open Task AI Assistant (Type or Speak)"
+                className="size-14 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_12px_30px_rgba(28,26,23,0.18)] flex items-center justify-center cursor-pointer active:scale-95 transition-all overflow-hidden"
+              >
+                <img
+                  src={imgAiAvatar}
+                  alt="Trent AI Assistant"
+                  className="size-11 object-contain select-none"
+                />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* UPDATE POA QUOTE POPUP */}
       <SpringSheet
@@ -8837,11 +8924,23 @@ export default function AdminPwaConsole() {
               onChange={(e) => setProjectAiInput(e.target.value)}
               placeholder={
                 !projectModalOpen && openProjectId
-                  ? "Update metrics or log a field note..."
-                  : "Ask AI to fill client, contract, metrics..."
+                  ? "Type or tap Speak to update project..."
+                  : "Type or tap Speak to fill project..."
               }
               className="flex-1 min-w-0 min-h-[44px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-full px-4 text-sm outline-none"
             />
+            <button
+              type="button"
+              onClick={() => {
+                setProjectAiChatOpen(false);
+                void toggleProjectVoiceAutoFill();
+              }}
+              aria-label="Speak to AI"
+              title="Speak to AI"
+              className="size-11 rounded-full bg-[#F2C94C] hover:bg-[#E7BC39] text-[#1C1C1C] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+            >
+              <MicrophoneBold size={18} />
+            </button>
             <button
               type="submit"
               disabled={!projectAiInput.trim() || projectAiBusy}

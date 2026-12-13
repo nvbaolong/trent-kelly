@@ -350,3 +350,215 @@ struct PageAIAssistantSheet: View {
     }
 }
 
+/// Unified Floating AI Avatar Button (supports BOTH Type & Speak in one place!)
+struct FloatingAIAssistantButton: View {
+    let title: String
+    let subtitle: String
+    let context: String
+    let suggestions: [String]
+    let onApplyResult: (String) -> Void
+
+    @State private var showSheet = false
+    @State private var showVoiceModal = false
+
+    var body: some View {
+        Button {
+            showSheet = true
+        } label: {
+            AIAvatarBadge(size: 40)
+                .frame(width: 58, height: 58)
+                .tkLiquidGlassCapsule(tint: .white, dark: false)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("AI Assistant (Type or Speak)")
+        .sheet(isPresented: $showSheet) {
+            UnifiedFormAISheet(
+                title: title,
+                subtitle: subtitle,
+                context: context,
+                suggestions: suggestions,
+                onSwitchToSpeak: {
+                    showSheet = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        showVoiceModal = true
+                    }
+                },
+                onApply: onApplyResult
+            )
+        }
+        .sheet(isPresented: $showVoiceModal) {
+            VoiceListeningSheet(contextTitle: title) { transcript in
+                onApplyResult(transcript)
+            }
+        }
+    }
+}
+
+struct UnifiedFormAISheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    let title: String
+    let subtitle: String
+    let context: String
+    let suggestions: [String]
+    let onSwitchToSpeak: () -> Void
+    let onApply: (String) -> Void
+
+    @State private var input = ""
+    @State private var isLoading = false
+    @State private var messages: [AIMessageItem] = []
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Top Mode Banner: Type or Speak
+                        HStack(spacing: 10) {
+                            AIAvatarBadge(size: 42)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(subtitle)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text("Type below or tap Speak to dictate hands-free.")
+                                    .font(.caption2)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                            Button {
+                                onSwitchToSpeak()
+                            } label: {
+                                Label("Speak", systemImage: "waveform")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(TKTheme.accentYellow)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .tkCard(cornerRadius: 18, padding: 12)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(suggestions, id: \.self) { prompt in
+                                Button {
+                                    Task { await send(prompt) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        WonderIcon(name: .star, size: 14, color: Color(hex: 0x8A6412))
+                                        Text(prompt)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(TKTheme.ink)
+                                            .multilineTextAlignment(.leading)
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 10)
+                                    .background(TKTheme.surface)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                            .stroke(TKTheme.border, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isLoading)
+                            }
+                        }
+
+                        ForEach(messages) { msg in
+                            let isTrent = msg.role == "trent"
+                            VStack(alignment: isTrent ? .trailing : .leading, spacing: 6) {
+                                HStack {
+                                    if isTrent { Spacer(minLength: 32) }
+                                    Text(msg.text)
+                                        .font(.subheadline)
+                                        .foregroundStyle(isTrent ? .white : TKTheme.ink)
+                                        .padding(12)
+                                        .background(isTrent ? TKTheme.ink : TKTheme.surface)
+                                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    if !isTrent { Spacer(minLength: 32) }
+                                }
+                                if !isTrent {
+                                    Button {
+                                        onApply(msg.text)
+                                        dismiss()
+                                    } label: {
+                                        Text("Apply to Form →")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(TKTheme.accentGreen)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        if isLoading {
+                            ProgressView("Thinking...")
+                                .font(.caption)
+                        }
+                    }
+                    .padding(16)
+                }
+
+                // Bottom Input Bar: Type + Speak + Send
+                HStack(spacing: 8) {
+                    TextField("Type details for AI to fill...", text: $input)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(TKTheme.surfaceSoft)
+                        .clipShape(Capsule())
+
+                    Button {
+                        onSwitchToSpeak()
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                            .frame(width: 40, height: 40)
+                            .background(TKTheme.accentYellow)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Speak with AI")
+
+                    Button {
+                        let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !q.isEmpty else { return }
+                        input = ""
+                        Task { await send(q) }
+                    } label: {
+                        WonderIcon(name: .send, size: 17, color: .white)
+                            .frame(width: 40, height: 40)
+                            .background(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? TKTheme.mutedInk : TKTheme.ink)
+                            .clipShape(Circle())
+                    }
+                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isLoading)
+                }
+                .padding(14)
+                .background(TKTheme.surface)
+                .overlay(Divider(), alignment: .top)
+            }
+            .background(TKTheme.canvas)
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func send(_ prompt: String) async {
+        messages.append(AIMessageItem(role: "trent", text: prompt, actions: []))
+        isLoading = true
+        defer { isLoading = false }
+        let reply = await store.askTrentAI("[Form Context: \(context)] \(prompt)", appendToThread: false)
+        messages.append(AIMessageItem(role: "ai", text: reply, actions: []))
+    }
+}
+

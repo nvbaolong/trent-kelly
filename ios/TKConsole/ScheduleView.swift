@@ -283,42 +283,91 @@ struct ScheduleView: View {
     }
 }
 
-struct NewTaskSheet: View {
+struct NewTaskFullPageView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
 
     @State private var title = ""
     @State private var category = "Field Operations"
     @State private var priority = "later"
+    @State private var dueDate = Date()
+    @State private var isAllDay = false
+    @State private var dueTime = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    @State private var notes = ""
     @State private var isSaving = false
 
     private let categories = ["Field Operations", "Urgent Replies", "Consultations", "Equipment Quotes"]
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Task Details") {
-                    TextField("What needs to get done?", text: $title)
-                    Picker("Category", selection: $category) {
-                        ForEach(categories, id: \.self) { cat in
-                            Text(cat).tag(cat)
+            ZStack(alignment: .bottomTrailing) {
+                Form {
+                    Section("Task Details") {
+                        TextField("What needs to get done? *", text: $title)
+                        Picker("Category", selection: $category) {
+                            ForEach(categories, id: \.self) { cat in
+                                Text(cat).tag(cat)
+                            }
+                        }
+                        Picker("Priority", selection: $priority) {
+                            Text("Normal").tag("later")
+                            Text("Urgent").tag("urgent")
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+                    Section("Date & Time") {
+                        DatePicker("Date", selection: $dueDate, displayedComponents: .date)
+                        Toggle("All Day", isOn: $isAllDay)
+                        if !isAllDay {
+                            DatePicker("Time", selection: $dueTime, displayedComponents: .hourAndMinute)
                         }
                     }
-                    Picker("Priority", selection: $priority) {
-                        Text("Normal").tag("later")
-                        Text("Urgent").tag("urgent")
+
+                    Section("Notes") {
+                        TextField("Optional notes or field instructions...", text: $notes, axis: .vertical)
+                            .lineLimit(2...4)
                     }
-                    .pickerStyle(.segmented)
                 }
+                .scrollContentBackground(.hidden)
+                .background(TKTheme.canvas)
+
+                // Single Floating AI Avatar Button (Type + Speak)
+                FloatingAIAssistantButton(
+                    title: "New Task AI",
+                    subtitle: "Type or speak to fill task details",
+                    context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
+                    suggestions: [
+                        "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
+                        "Create urgent follow-up for Geelong MC26 quote",
+                        "Plan pre-match rolling inspection for Friday",
+                    ]
+                ) { aiText in
+                    if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        title = String(aiText.prefix(80))
+                    } else {
+                        notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
+                    }
+                    store.showToast("Applied AI text to task!")
+                }
+                .padding(20)
             }
             .navigationTitle("New Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button {
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 4) {
+                            WonderIcon(name: .chevronLeft, size: 15, color: TKTheme.ink)
+                            Text("Back")
+                                .foregroundStyle(TKTheme.ink)
+                        }
+                    }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving..." : "Add") {
+                    Button(isSaving ? "Saving..." : "Save") {
                         Task { await save() }
                     }
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
@@ -326,20 +375,27 @@ struct NewTaskSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
     }
 
     private func save() async {
         isSaving = true
         defer { isSaving = false }
+        let dateFmt = DateFormatter()
+        dateFmt.dateFormat = "d MMM"
+        let timeFmt = DateFormatter()
+        timeFmt.dateFormat = "h:mm a"
+        let scheduleTag = isAllDay
+            ? "\(dateFmt.string(from: dueDate)) · All day"
+            : "\(dateFmt.string(from: dueDate)) · \(timeFmt.string(from: dueTime))"
+
         let ok = await store.performAction([
             "action": "create_custom_todo",
             "title": title.trimmingCharacters(in: .whitespacesAndNewlines),
-            "category": category,
+            "category": "\(category) · \(scheduleTag)",
             "priority": priority,
         ])
         if ok {
-            store.showToast("Task added!")
+            store.showToast("Task added for \(scheduleTag)!")
             dismiss()
         }
     }
