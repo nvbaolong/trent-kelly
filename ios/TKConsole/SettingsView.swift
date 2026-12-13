@@ -173,8 +173,8 @@ struct SettingsView: View {
         HStack(spacing: 12) {
             WonderIcon(name: item.icon, size: 16, color: .white)
                 .frame(width: 32, height: 32)
-                .background(item.iconBg)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .background(TKTheme.ink)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.subheadline.weight(.semibold))
