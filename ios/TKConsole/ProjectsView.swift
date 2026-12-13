@@ -239,19 +239,27 @@ struct ProjectDetailView: View {
                                     .font(.headline.weight(.bold))
                                     .foregroundStyle(TKTheme.ink)
                                 ForEach(p.milestones) { m in
+                                    let msKey = "ms:\(p.id):\(m.id)"
                                     Button {
                                         Task {
-                                            _ = await store.performAction([
-                                                "action": "toggle_project_milestone",
-                                                "projectId": p.id,
-                                                "milestoneId": m.id,
-                                                "done": !m.done,
-                                            ])
+                                            await store.toggleMilestone(projectId: p.id, milestone: m)
                                         }
                                     } label: {
                                         HStack(spacing: 10) {
-                                            Image(systemName: m.done ? "checkmark.circle.fill" : "circle")
-                                                .foregroundStyle(m.done ? TKTheme.accentGreen : TKTheme.mutedInk)
+                                            Group {
+                                                if store.togglingIds.contains(msKey) {
+                                                    ProgressView()
+                                                        .controlSize(.small)
+                                                        .tint(TKTheme.ink)
+                                                } else {
+                                                    WonderIcon(
+                                                        name: m.done ? .circleCheckFilled : .circle,
+                                                        size: 20,
+                                                        color: m.done ? TKTheme.accentGreen : TKTheme.mutedInk
+                                                    )
+                                                }
+                                            }
+                                            .frame(width: 24, height: 24)
                                             VStack(alignment: .leading, spacing: 2) {
                                                 Text(m.displayTitle)
                                                     .font(.subheadline.weight(.semibold))
@@ -267,6 +275,7 @@ struct ProjectDetailView: View {
                                         }
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(store.togglingIds.contains(msKey))
                                 }
                             }
                             .tkCard()

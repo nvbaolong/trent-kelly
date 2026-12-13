@@ -450,21 +450,26 @@ struct HomeView: View {
 
                         Button {
                             Task {
-                                _ = await store.performAction([
-                                    "action": "toggle_checklist_item",
-                                    "source": item.source,
-                                    "sourceId": item.sourceId,
-                                    "done": !item.done,
-                                ])
+                                await store.toggleChecklistItem(item)
                             }
                         } label: {
-                            WonderIcon(
-                                name: item.done ? .circleCheckFilled : .circle,
-                                size: 22,
-                                color: item.done ? TKTheme.accentGreen : TKTheme.mutedInk
-                            )
+                            Group {
+                                if store.togglingIds.contains(item.id) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                        .tint(TKTheme.ink)
+                                } else {
+                                    WonderIcon(
+                                        name: item.done ? .circleCheckFilled : .circle,
+                                        size: 22,
+                                        color: item.done ? TKTheme.accentGreen : TKTheme.mutedInk
+                                    )
+                                }
+                            }
+                            .frame(width: 26, height: 26)
                         }
                         .buttonStyle(.plain)
+                        .disabled(store.togglingIds.contains(item.id))
                     }
                     .tkCard(cornerRadius: 20, padding: 14)
                 }

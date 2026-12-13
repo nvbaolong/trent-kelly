@@ -34,6 +34,7 @@ final class AppStore: NSObject {
 
     var aiMessages: [AIMessageItem] = []
     var isAiThinking = false
+    var togglingIds: Set<String> = []
 
     private var authSession: ASWebAuthenticationSession?
     private let speechSynth = AVSpeechSynthesizer()
@@ -169,6 +170,45 @@ final class AppStore: NSObject {
             await loadOverview(silent: true)
         } catch {
             showToast("Could not disconnect Google.")
+        }
+    }
+
+    func toggleChecklistItem(_ item: DailyChecklistItem) async {
+        guard !togglingIds.contains(item.id) else { return }
+        togglingIds.insert(item.id)
+        defer { togglingIds.remove(item.id) }
+
+        let nextDone = !item.done
+        let ok = await performAction([
+            "action": "toggle_checklist_item",
+            "source": item.source,
+            "sourceId": item.sourceId,
+            "done": nextDone,
+        ])
+        if ok {
+            showToast(nextDone ? "Completed: \(item.title)" : "Reopened: \(item.title)")
+        } else {
+            showToast("Could not update task.")
+        }
+    }
+
+    func toggleMilestone(projectId: String, milestone: ProjectMilestone) async {
+        let key = "ms:\(projectId):\(milestone.id)"
+        guard !togglingIds.contains(key) else { return }
+        togglingIds.insert(key)
+        defer { togglingIds.remove(key) }
+
+        let nextDone = !milestone.done
+        let ok = await performAction([
+            "action": "toggle_project_milestone",
+            "projectId": projectId,
+            "milestoneId": milestone.id,
+            "done": nextDone,
+        ])
+        if ok {
+            showToast(nextDone ? "Milestone completed!" : "Milestone reopened")
+        } else {
+            showToast("Could not update milestone.")
         }
     }
 
