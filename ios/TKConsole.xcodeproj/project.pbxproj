@@ -28,6 +28,9 @@
 		A10000000000000000000109 /* Resources/pitch-close.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A5 /* Resources/pitch-close.png */; };
 		A1000000000000000000010A /* Resources/oval-aerial.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A6 /* Resources/oval-aerial.png */; };
 		A1000000000000000000010B /* Resources/stadium-1.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000A7 /* Resources/stadium-1.png */; };
+		A10000000000000000000111 /* Resources/logo-tk-turf.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B1 /* Resources/logo-tk-turf.png */; };
+		A10000000000000000000112 /* Resources/logo-tk-machinery.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B2 /* Resources/logo-tk-machinery.png */; };
+		A10000000000000000000113 /* Resources/logo-22-yards.png in Resources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B3 /* Resources/logo-22-yards.png */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -54,6 +57,9 @@
 		A100000000000000000000A5 /* Resources/pitch-close.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/pitch-close.png"; sourceTree = "<group>"; };
 		A100000000000000000000A6 /* Resources/oval-aerial.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/oval-aerial.png"; sourceTree = "<group>"; };
 		A100000000000000000000A7 /* Resources/stadium-1.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/stadium-1.png"; sourceTree = "<group>"; };
+		A100000000000000000000B1 /* Resources/logo-tk-turf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-tk-turf.png"; sourceTree = "<group>"; };
+		A100000000000000000000B2 /* Resources/logo-tk-machinery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-tk-machinery.png"; sourceTree = "<group>"; };
+		A100000000000000000000B3 /* Resources/logo-22-yards.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-22-yards.png"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -99,6 +105,9 @@
 				A100000000000000000000A5 /* Resources/pitch-close.png */,
 				A100000000000000000000A6 /* Resources/oval-aerial.png */,
 				A100000000000000000000A7 /* Resources/stadium-1.png */,
+								A100000000000000000000B1 /* Resources/logo-tk-turf.png */,
+				A100000000000000000000B2 /* Resources/logo-tk-machinery.png */,
+				A100000000000000000000B3 /* Resources/logo-22-yards.png */,
 				A10000000000000000000097 /* Info.plist */,
 			);
 			path = TKConsole;
@@ -172,6 +181,9 @@
 				A10000000000000000000109 /* Resources/pitch-close.png in Resources */,
 				A1000000000000000000010A /* Resources/oval-aerial.png in Resources */,
 				A1000000000000000000010B /* Resources/stadium-1.png in Resources */,
+				A10000000000000000000111 /* Resources/logo-tk-turf.png in Resources */,
+				A10000000000000000000112 /* Resources/logo-tk-machinery.png in Resources */,
+				A10000000000000000000113 /* Resources/logo-22-yards.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

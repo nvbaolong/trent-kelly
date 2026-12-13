@@ -170,43 +170,31 @@ function CompanyLogoMark({
   companyId: CompanyWorkspaceId;
   size?: "sm" | "md" | "lg";
 }) {
-  const dim = size === "sm" ? "size-8 rounded-xl" : size === "lg" ? "size-11 rounded-2xl" : "size-10 rounded-2xl";
-  if (companyId === "tk_machinery") {
-    return (
-      <span
-        className={`${dim} bg-[#1F5E3B] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
-      >
-        <svg viewBox="0 0 28 28" className="size-5" fill="none">
-          <rect x="4" y="13" width="20" height="8" rx="3" stroke="#A3E6B8" strokeWidth="2.2" />
-          <path d="M8 13V8.5C8 7.1 9.1 6 10.5 6H17.5C18.9 6 20 7.1 20 8.5V13" stroke="white" strokeWidth="2.2" />
-          <circle cx="9.5" cy="17" r="1.5" fill="white" />
-          <circle cx="18.5" cy="17" r="1.5" fill="white" />
-        </svg>
-      </span>
-    );
-  }
-  if (companyId === "tk_academy") {
-    return (
-      <span
-        className={`${dim} bg-[#1F4A78] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
-      >
-        <svg viewBox="0 0 28 28" className="size-5" fill="none">
-          <path d="M9 7V21M14 7V21M19 7V21" stroke="white" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M7.5 7H20.5" stroke="#F8DC6C" strokeWidth="2.4" strokeLinecap="round" />
-        </svg>
-      </span>
-    );
-  }
+  const dim =
+    size === "sm"
+      ? "size-8 rounded-[10px]"
+      : size === "lg"
+      ? "size-11 rounded-[14px]"
+      : "size-10 rounded-[12px]";
+  const src =
+    companyId === "tk_machinery"
+      ? "/images/logos/logo-tk-machinery.svg"
+      : companyId === "tk_academy"
+      ? "/images/logos/logo-22-yards.svg"
+      : "/images/logos/logo-tk-turf.svg";
+  const alt =
+    companyId === "tk_machinery"
+      ? "TK Turf Machinery"
+      : companyId === "tk_academy"
+      ? "22 Yards Consulting"
+      : "TK Turf Services";
+
   return (
-    <span
-      className={`${dim} bg-[#1E1D1B] text-white flex items-center justify-center shrink-0 shadow-2xs ring-2 ring-white`}
-    >
-      <svg viewBox="0 0 28 28" className="size-5" fill="none">
-        <rect x="6" y="4.5" width="16" height="19" rx="3.5" stroke="#F2C94C" strokeWidth="2.1" />
-        <path d="M9.5 10.5H18.5M9.5 17.5H18.5" stroke="white" strokeWidth="2" strokeLinecap="round" />
-        <circle cx="14" cy="14" r="1.6" fill="#F2C94C" />
-      </svg>
-    </span>
+    <img
+      src={src}
+      alt={alt}
+      className={`${dim} object-cover shrink-0 shadow-[0_3px_10px_rgba(28,26,23,0.14)] ring-1 ring-black/[0.06] select-none`}
+    />
   );
 }
 

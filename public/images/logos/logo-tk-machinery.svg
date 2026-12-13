@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#216B43"/>
+      <stop offset="100%" stop-color="#103922"/>
+    </linearGradient>
+    <linearGradient id="mint2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#B8F7CE"/>
+      <stop offset="100%" stop-color="#6AD694"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg2)"/>
+  <rect x="10" y="10" width="492" height="492" rx="106" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="4"/>
+  <!-- Precision Cylinder Mower Helical Reel / Gear Mark -->
+  <circle cx="256" cy="240" r="126" fill="none" stroke="url(#mint2)" stroke-width="18"/>
+  <circle cx="256" cy="240" r="38" fill="#FFFFFF"/>
+  <circle cx="256" cy="240" r="16" fill="#144429"/>
+  <!-- 6 Swept Precision Mower Reel Blades -->
+  <g stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" fill="none">
+    <path d="M256 114 C284 152 284 186 256 202"/>
+    <path d="M256 114 C284 152 284 186 256 202" transform="rotate(60 256 240)"/>
+    <path d="M256 114 C284 152 284 186 256 202" transform="rotate(120 256 240)"/>
+    <path d="M256 114 C284 152 284 186 256 202" transform="rotate(180 256 240)"/>
+    <path d="M256 114 C284 152 284 186 256 202" transform="rotate(240 256 240)"/>
+    <path d="M256 114 C284 152 284 186 256 202" transform="rotate(300 256 240)"/>
+  </g>
+  <!-- Bottom precision bar -->
+  <rect x="148" y="396" width="216" height="12" rx="6" fill="url(#mint2)" opacity="0.9"/>
+</svg>

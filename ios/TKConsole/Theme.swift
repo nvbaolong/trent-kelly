@@ -114,6 +114,13 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkAcademy: return 0.62
         }
     }
+    var logoFilename: String {
+        switch self {
+        case .tkTurf: return "logo-tk-turf.png"
+        case .tkMachinery: return "logo-tk-machinery.png"
+        case .tkAcademy: return "logo-22-yards.png"
+        }
+    }
 }
 
 struct CompanyLogoBadge: View {
@@ -121,24 +128,14 @@ struct CompanyLogoBadge: View {
     var size: CGFloat = 40
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.34, style: .continuous)
-                .fill(company.badgeColor)
-            VStack(spacing: 1) {
-                Text(company.shortName)
-                    .font(.system(size: size * 0.32, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                Capsule()
-                    .fill(company.accentColor)
-                    .frame(width: size * 0.36, height: 2.5)
-            }
-        }
-        .frame(width: size, height: size)
-        .overlay(
-            RoundedRectangle(cornerRadius: size * 0.34, style: .continuous)
-                .stroke(Color.white.opacity(0.28), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.1), radius: 8, y: 3)
+        BundleImageView(filename: company.logoFilename, contentMode: .fill)
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                    .stroke(Color.white.opacity(0.32), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.12), radius: 8, y: 3)
     }
 }
 
