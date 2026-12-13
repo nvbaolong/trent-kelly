@@ -2849,7 +2849,9 @@ export default function AdminPwaConsole() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: `[Page Context: ${pageAiContext.systemContext}] ${promptText}`,
+          mode: "assistant_command",
+          command: `[Page Context: ${pageAiContext.systemContext}] ${promptText}`,
+          history: pageAiHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
         }),
       });
       const json = await res.json();

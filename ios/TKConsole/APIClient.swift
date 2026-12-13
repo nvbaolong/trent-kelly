@@ -226,7 +226,15 @@ final class AppStore: NSObject {
             var req = URLRequest(url: url)
             req.httpMethod = "POST"
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: ["prompt": prompt])
+            let historyPayload: [[String: String]] = aiMessages.suffix(6).map {
+                ["role": $0.role, "text": $0.text]
+            }
+            let body: [String: Any] = [
+                "mode": "assistant_command",
+                "command": prompt,
+                "history": historyPayload,
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
             let (data, _) = try await URLSession.shared.data(for: req)
             let decoded = try JSONDecoder().decode(AIAssistResponse.self, from: data)
             if appendToThread {
@@ -237,12 +245,73 @@ final class AppStore: NSObject {
             await loadOverview(silent: true)
             return decoded.reply
         } catch {
-            let fallback = "I could not reach TRENT AI right now. Please try again."
+            let fallback = "I could not reach Google AI Studio right now. Please try again."
             if appendToThread {
                 aiMessages.append(AIMessageItem(role: "ai", text: fallback, actions: []))
             }
             return fallback
         }
+    }
+
+    /// Transcribe recorded iOS voice note via Google AI Studio Gemini (/api/admin/transcribe)
+    func transcribeAudio(fileURL: URL) async -> String? {
+        do {
+            let audioData = try Data(contentsOf: fileURL)
+            guard audioData.count > 100 else { return nil }
+
+            let boundary = "Boundary-\(UUID().uuidString)"
+            let url = Self.baseURL.appendingPathComponent("api/admin/transcribe")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+            var body = Data()
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"audio\"; filename=\"voice.m4a\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: audio/mp4\r\n\r\n".data(using: .utf8)!)
+            body.append(audioData)
+            body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+            req.httpBody = body
+
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return nil
+            }
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let transcript = json["transcript"] as? String,
+               !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            return nil
+        } catch {
+            return nil
+        }
+    }
+
+    /// Extract structured project fields using Google AI Studio Gemini (/api/admin/ai-assist mode=extract_project)
+    func extractProjectFields(from instruction: String) async -> (reply: String, fields: [String: String]) {
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/admin/ai-assist")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: [String: Any] = [
+                "mode": "extract_project",
+                "instruction": instruction,
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, _) = try await URLSession.shared.data(for: req)
+            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                let reply = (json["reply"] as? String) ?? "Updated project details."
+                let rawFields = (json["fields"] as? [String: Any]) ?? [:]
+                var stringFields: [String: String] = [:]
+                for (k, v) in rawFields {
+                    stringFields[k] = "\(v)"
+                }
+                return (reply, stringFields)
+            }
+        } catch {}
+        return ("Added details to scope.", [:])
     }
 
     func speakText(_ text: String) {

@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -492,23 +493,35 @@ struct ProjectFormView: View {
                     }
                 }
 
-                // Single Floating AI Avatar Button (Supports BOTH Type & Speak — replaces standalone Mic!)
+                // Single Floating AI Avatar Button (Supports BOTH Type & Speak — auto-fills fields via Google AI Studio Gemini!)
                 FloatingAIAssistantButton(
                     title: existingProject == nil ? "New Project AI" : "Edit Project AI",
                     subtitle: "Type or speak client, contract & turf specs",
                     context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
                     suggestions: [
-                        "Draft a 6-wicket season retainer scope summary",
-                        "Suggest turf Clegg & moisture targets for clay",
-                        "Outline milestones for a 3-month renovation",
+                        "Scotch College, $45k Season Retainer, 6 wickets",
+                        "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                        "Assign MC22 mower and 1.5T roller",
                     ]
                 ) { text in
-                    if draft.scopeSummary.isEmpty {
-                        draft.scopeSummary = text
-                    } else {
-                        draft.scopeSummary += "\n" + text
+                    Task {
+                        let (_, fields) = await store.extractProjectFields(from: text)
+                        if let v = fields["name"], !v.isEmpty { draft.name = v }
+                        if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
+                        if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
+                        if let v = fields["venue"], !v.isEmpty { draft.venue = v }
+                        if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
+                        if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
+                        if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
+                        if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
+                        if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
+                        if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
+                        if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
+                        if fields.isEmpty {
+                            draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                        }
+                        store.showToast("AI filled \(max(1, fields.count)) project fields!")
                     }
-                    store.showToast("Applied AI update to project!")
                 }
                 .padding(20)
             }
@@ -601,6 +614,7 @@ struct ProjectFormView: View {
 }
 
 struct VoiceListeningSheet: View {
+    @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let contextTitle: String
     let onCommit: (String) -> Void
@@ -608,22 +622,30 @@ struct VoiceListeningSheet: View {
     @State private var pulse = false
     @State private var showKeyboard = false
     @State private var spokenText = ""
+    @State private var isRecording = false
+    @State private var isTranscribing = false
+    @State private var recorder: AVAudioRecorder?
+    @State private var recordingURL: URL?
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.22)
                 .ignoresSafeArea()
-                .onTapGesture { dismiss() }
+                .onTapGesture {
+                    stopRecordingOnly()
+                    dismiss()
+                }
 
             VStack(spacing: 22) {
                 // Header: Voice Assistant + Dark Circular Close Button
                 HStack {
-                    Text("Voice Assistant")
+                    Text(isTranscribing ? "Transcribing..." : "Voice Assistant")
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(Color(hex: 0x1E1E1E))
                         .padding(.leading, 6)
                     Spacer()
                     Button {
+                        stopRecordingOnly()
                         dismiss()
                     } label: {
                         WonderIcon(name: .close, size: 16, color: .white)
@@ -661,21 +683,25 @@ struct VoiceListeningSheet: View {
                         .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
 
                     Button {
-                        let trimmed = spokenText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty {
-                            onCommit(trimmed)
-                        }
-                        dismiss()
+                        Task { await finishAndTranscribe() }
                     } label: {
-                        Image(systemName: "waveform")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 48, height: 48)
-                            .background(Color(hex: 0x3D3D3D))
-                            .clipShape(Circle())
-                            .overlay(Circle().stroke(Color(hex: 0xE7E7E7), lineWidth: 1))
+                        Group {
+                            if isTranscribing {
+                                ProgressView()
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "waveform")
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 48, height: 48)
+                        .background(Color(hex: 0x3D3D3D))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color(hex: 0xE7E7E7), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
+                    .disabled(isTranscribing)
                 }
                 .frame(height: 256)
 
@@ -688,19 +714,20 @@ struct VoiceListeningSheet: View {
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 } else {
                     (
-                        Text("“Speak field note, ").foregroundColor(Color(hex: 0x1E1E1E)) +
-                        Text("Clegg CIV, ").foregroundColor(Color(hex: 0x888888)) +
-                        Text("moisture ").foregroundColor(Color(hex: 0x5D5D5D)) +
-                        Text("or update”").foregroundColor(Color(hex: 0xCCCCCC))
+                        Text(isTranscribing ? "“Transcribing via " : "“Speak field note, ").foregroundColor(Color(hex: 0x1E1E1E)) +
+                        Text(isTranscribing ? "Google AI Studio " : "Clegg CIV, ").foregroundColor(Color(hex: 0x888888)) +
+                        Text(isTranscribing ? "Gemini" : "moisture ").foregroundColor(Color(hex: 0x5D5D5D)) +
+                        Text(isTranscribing ? "...”" : "or update”").foregroundColor(Color(hex: 0xCCCCCC))
                     )
                     .font(.body.weight(.light))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 12)
                 }
 
-                // Footer: Left Keyboard Toggle + Right Restart
+                // Footer: Left Keyboard Toggle + Center Tap Hint + Right Restart
                 HStack {
                     Button {
+                        stopRecordingOnly()
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                             showKeyboard.toggle()
                         }
@@ -715,7 +742,7 @@ struct VoiceListeningSheet: View {
                     Spacer()
 
                     if !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Button("Save Note") {
+                        Button("Apply Note") {
                             onCommit(spokenText.trimmingCharacters(in: .whitespacesAndNewlines))
                             dismiss()
                         }
@@ -725,16 +752,24 @@ struct VoiceListeningSheet: View {
                         .padding(.vertical, 8)
                         .background(TKTheme.surfaceSoft)
                         .clipShape(Capsule())
+                    } else if isRecording {
+                        Button("Tap orb when done") {
+                            Task { await finishAndTranscribe() }
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(TKTheme.secondaryInk)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(TKTheme.surfaceSoft)
+                        .clipShape(Capsule())
                     }
 
                     Spacer()
 
                     Button {
                         spokenText = ""
-                        pulse = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            pulse = true
-                        }
+                        stopRecordingOnly()
+                        startRecording()
                     } label: {
                         WonderIcon(name: .refresh, size: 16, color: .white)
                             .frame(width: 36, height: 36)
@@ -749,6 +784,64 @@ struct VoiceListeningSheet: View {
             .padding(.horizontal, 18)
         }
         .presentationBackground(.clear)
-        .onAppear { pulse = true }
+        .onAppear {
+            pulse = true
+            startRecording()
+        }
+        .onDisappear {
+            stopRecordingOnly()
+        }
+    }
+
+    private func startRecording() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+            try session.setActive(true)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("tk_voice_\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+            ]
+            let rec = try AVAudioRecorder(url: url, settings: settings)
+            rec.record()
+            recorder = rec
+            recordingURL = url
+            isRecording = true
+        } catch {
+            isRecording = false
+        }
+    }
+
+    private func stopRecordingOnly() {
+        recorder?.stop()
+        recorder = nil
+        isRecording = false
+    }
+
+    private func finishAndTranscribe() async {
+        let typed = spokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !typed.isEmpty {
+            stopRecordingOnly()
+            onCommit(typed)
+            dismiss()
+            return
+        }
+        let url = recordingURL
+        stopRecordingOnly()
+        guard let url else {
+            dismiss()
+            return
+        }
+        isTranscribing = true
+        defer { isTranscribing = false }
+        if let transcript = await store.transcribeAudio(fileURL: url) {
+            onCommit(transcript)
+            dismiss()
+        } else {
+            store.showToast("No speech detected — tap keyboard to type.")
+        }
     }
 }

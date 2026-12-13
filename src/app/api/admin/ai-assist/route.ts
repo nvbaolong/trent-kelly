@@ -173,10 +173,10 @@ async function askGeminiSimple(prompt: string, maxTokens = 300): Promise<string>
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { mode } = body;
+    const mode = body.mode || (body.prompt || body.command ? "assistant_command" : "");
 
     if (mode === "assistant_command") {
-      const command = String(body.command || "").trim();
+      const command = String(body.command || body.prompt || "").trim();
       const history: Array<{ role: "trent" | "ai"; text: string }> = Array.isArray(body.history)
         ? body.history.slice(-8)
         : [];
