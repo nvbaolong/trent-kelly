@@ -44,48 +44,56 @@ struct TrentAIView: View {
                     }
                     .padding(.top, 4)
 
-                    // Navigatable Suggested Cards
-                    if let items = store.overview?.dailyChecklist.filter({ !$0.done }).prefix(4), !items.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(Array(items)) { item in
-                                    Button {
-                                        dismiss()
-                                        if item.source == "email" || item.source == "chat" || item.source == "linkedin" {
-                                            store.activeTab = .inbox
-                                        } else {
-                                            store.activeTab = .schedule
-                                        }
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 8) {
+                    // Compact Vertical Suggested Cards with Direct Navigate Button
+                    if let items = store.overview?.dailyChecklist.filter({ !$0.done }).prefix(5), !items.isEmpty {
+                        VStack(spacing: 8) {
+                            ForEach(Array(items)) { item in
+                                HStack(spacing: 10) {
+                                    RoundedRectangle(cornerRadius: 2)
+                                        .fill(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.accentGreen)
+                                        .frame(width: 3.5, height: 36)
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 6) {
                                             Text(item.priority.uppercased())
-                                                .font(.caption2.weight(.bold))
-                                                .foregroundStyle(.white)
-                                                .padding(.horizontal, 8)
-                                                .padding(.vertical, 3)
-                                                .background(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.ink)
-                                                .clipShape(Capsule())
-
-                                            Text(item.title)
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(TKTheme.ink)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-
-                                            Text(item.subtitle)
-                                                .font(.caption)
-                                                .foregroundStyle(TKTheme.secondaryInk)
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.secondaryInk)
+                                            Text("· \(item.source.capitalized)")
+                                                .font(.system(size: 10, weight: .medium))
+                                                .foregroundStyle(TKTheme.mutedInk)
                                         }
-                                        .frame(width: 220, alignment: .leading)
-                                        .tkCard(cornerRadius: 22, padding: 15)
+                                        Text(item.title)
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(TKTheme.ink)
+                                            .lineLimit(1)
+                                        Text(item.subtitle)
+                                            .font(.caption2)
+                                            .foregroundStyle(TKTheme.secondaryInk)
+                                            .lineLimit(1)
+                                    }
+
+                                    Spacer(minLength: 6)
+
+                                    Button {
+                                        navigateToItem(item)
+                                    } label: {
+                                        HStack(spacing: 3) {
+                                            Text("Open")
+                                                .font(.caption2.weight(.bold))
+                                            WonderIcon(name: .chevronRight, size: 11, color: .white)
+                                        }
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 11)
+                                        .padding(.vertical, 7)
+                                        .background(TKTheme.ink)
+                                        .clipShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
                                 }
+                                .tkCard(cornerRadius: 18, padding: 12)
                             }
-                            .padding(.horizontal, 16)
                         }
+                        .padding(.horizontal, 16)
                     }
 
                     // Chat History (Text response + Read aloud & Copy buttons)
@@ -174,6 +182,28 @@ struct TrentAIView: View {
             .overlay(Divider(), alignment: .top)
         }
         .background(TKTheme.canvas)
+    }
+
+    private func navigateToItem(_ item: DailyChecklistItem) {
+        dismiss()
+        if item.source == "email", let em = store.overview?.emails.first(where: { $0.id == item.sourceId }) {
+            store.selectedInboxChannel = .email
+            store.activeTab = .inbox
+            store.deepLinkEmail = em
+        } else if item.source == "chat", let ch = store.overview?.conversations.first(where: { $0.id == item.sourceId }) {
+            store.selectedInboxChannel = .chat
+            store.activeTab = .inbox
+            store.deepLinkChat = ch
+        } else if item.source == "linkedin", let li = store.overview?.linkedin.first(where: { $0.id == item.sourceId }) {
+            store.selectedInboxChannel = .linkedin
+            store.activeTab = .inbox
+            store.deepLinkLinkedIn = li
+        } else if item.source == "quote" {
+            store.activeCompany = .tkMachinery
+            store.activeTab = .projects
+        } else {
+            store.activeTab = .schedule
+        }
     }
 }
 

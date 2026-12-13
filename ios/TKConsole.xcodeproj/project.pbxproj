@@ -34,8 +34,6 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		A1000000000000000000012C /* TKConsole.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TKConsole.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000097 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000065 /* TKConsoleApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TKConsoleApp.swift; sourceTree = "<group>"; };
 		A10000000000000000000066 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A10000000000000000000067 /* WonderIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WonderIcon.swift; sourceTree = "<group>"; };
@@ -50,6 +48,7 @@
 		A10000000000000000000070 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
 		A10000000000000000000071 /* TrentAIView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrentAIView.swift; sourceTree = "<group>"; };
 		A10000000000000000000072 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000097 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A100000000000000000000A1 /* Resources/trent-ai-avatar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/trent-ai-avatar.png"; sourceTree = "<group>"; };
 		A100000000000000000000A2 /* Resources/trent-ai-avatar-down.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/trent-ai-avatar-down.png"; sourceTree = "<group>"; };
 		A100000000000000000000A3 /* Resources/trent-kelly.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/trent-kelly.png"; sourceTree = "<group>"; };
@@ -60,6 +59,7 @@
 		A100000000000000000000B1 /* Resources/logo-tk-turf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-tk-turf.png"; sourceTree = "<group>"; };
 		A100000000000000000000B2 /* Resources/logo-tk-machinery.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-tk-machinery.png"; sourceTree = "<group>"; };
 		A100000000000000000000B3 /* Resources/logo-22-yards.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Resources/logo-22-yards.png"; sourceTree = "<group>"; };
+		A1000000000000000000012C /* TKConsole.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TKConsole.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,7 +105,7 @@
 				A100000000000000000000A5 /* Resources/pitch-close.png */,
 				A100000000000000000000A6 /* Resources/oval-aerial.png */,
 				A100000000000000000000A7 /* Resources/stadium-1.png */,
-								A100000000000000000000B1 /* Resources/logo-tk-turf.png */,
+				A100000000000000000000B1 /* Resources/logo-tk-turf.png */,
 				A100000000000000000000B2 /* Resources/logo-tk-machinery.png */,
 				A100000000000000000000B3 /* Resources/logo-22-yards.png */,
 				A10000000000000000000097 /* Info.plist */,
@@ -253,6 +253,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 565Q5U26D8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TKConsole/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -274,6 +275,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 565Q5U26D8;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TKConsole/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

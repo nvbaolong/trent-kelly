@@ -106,7 +106,7 @@ struct RootShellView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Liquid Glass Floating Bottom Pill Navigation + Circular "+" Button
+            // Liquid Glass Floating Bottom Pill Navigation + Circular "+" Button (Low & flush near home indicator)
             if !hideBottomDock {
                 HStack(spacing: 10) {
                     HStack(spacing: 2) {
@@ -125,12 +125,12 @@ struct RootShellView: View {
                                         color: isActive ? TKTheme.ink : TKTheme.mutedInk
                                     )
                                     .frame(maxWidth: .infinity)
-                                    .frame(height: 44)
+                                    .frame(height: 40)
                                     .background(
                                         Group {
                                             if isActive {
                                                 Capsule()
-                                                    .fill(Color.white.opacity(0.82))
+                                                    .fill(Color.white.opacity(0.85))
                                                     .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
                                             }
                                         }
@@ -141,7 +141,7 @@ struct RootShellView: View {
                                             .fill(TKTheme.accentRed)
                                             .frame(width: 8, height: 8)
                                             .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
-                                            .offset(x: -10, y: 8)
+                                            .offset(x: -10, y: 6)
                                     }
                                 }
                             }
@@ -149,7 +149,7 @@ struct RootShellView: View {
                             .accessibilityLabel(tab.label)
                         }
                     }
-                    .padding(6)
+                    .padding(5)
                     .tkLiquidGlassCapsule(tint: .white, dark: false)
 
                     Button {
@@ -157,16 +157,17 @@ struct RootShellView: View {
                             showQuickAddMenu.toggle()
                         }
                     } label: {
-                        WonderIcon(name: .plus, size: 22, color: .white)
+                        WonderIcon(name: .plus, size: 20, color: .white)
                             .rotationEffect(.degrees(showQuickAddMenu ? 45 : 0))
-                            .frame(width: 56, height: 56)
+                            .frame(width: 50, height: 50)
                             .tkLiquidGlassCapsule(dark: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Quick Add")
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 10)
+                .padding(.bottom, 16)
+                .ignoresSafeArea(.container, edges: .bottom)
             }
 
             // Toast Banner

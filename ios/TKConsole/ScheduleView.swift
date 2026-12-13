@@ -367,41 +367,53 @@ struct ScheduleView: View {
 
     private var weekStrip: some View {
         let cal = Calendar.current
-        let days = (-1...5).compactMap { cal.date(byAdding: .day, value: $0, to: selectedDate) }
+        let todayStart = cal.startOfDay(for: Date())
+        let days = (-7...21).compactMap { cal.date(byAdding: .day, value: $0, to: todayStart) }
 
         return VStack(spacing: 8) {
-            HStack(spacing: 4) {
-                ForEach(days, id: \.self) { date in
-                    let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
-                    let isToday = cal.isDateInToday(date)
-                    Button {
-                        selectedDate = date
-                    } label: {
-                        VStack(spacing: 5) {
-                            VStack(spacing: 3) {
-                                Text(date.formatted(.dateTime.weekday(.abbreviated)))
-                                    .font(.system(size: 10, weight: .medium))
-                                    .foregroundStyle(isSelected ? TKTheme.secondaryInk : TKTheme.mutedInk)
-                                Text(date.formatted(.dateTime.day()))
-                                    .font(.subheadline.weight(isSelected ? .bold : .semibold))
-                                    .foregroundStyle(TKTheme.ink)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(isSelected ? Color.white : Color.clear)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(isSelected ? TKTheme.border : Color.clear, lineWidth: 1)
-                            )
-                            .shadow(color: isSelected ? Color.black.opacity(0.05) : .clear, radius: 8, y: 3)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(days, id: \.self) { date in
+                            let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
+                            let isToday = cal.isDateInToday(date)
+                            Button {
+                                withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                                    selectedDate = date
+                                }
+                            } label: {
+                                VStack(spacing: 5) {
+                                    VStack(spacing: 3) {
+                                        Text(date.formatted(.dateTime.weekday(.abbreviated)))
+                                            .font(.system(size: 10, weight: .medium))
+                                            .foregroundStyle(isSelected ? TKTheme.secondaryInk : TKTheme.mutedInk)
+                                        Text(date.formatted(.dateTime.day()))
+                                            .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                                            .foregroundStyle(TKTheme.ink)
+                                    }
+                                    .frame(width: 48)
+                                    .padding(.vertical, 10)
+                                    .background(isSelected ? Color.white : Color.clear)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .stroke(isSelected ? TKTheme.border : Color.clear, lineWidth: 1)
+                                    )
+                                    .shadow(color: isSelected ? Color.black.opacity(0.05) : .clear, radius: 8, y: 3)
 
-                            Circle()
-                                .fill(isToday ? Color(hex: 0xE87A3E) : (isSelected ? TKTheme.ink : Color.clear))
-                                .frame(width: 5, height: 5)
+                                    Circle()
+                                        .fill(isToday ? Color(hex: 0xE87A3E) : (isSelected ? TKTheme.ink : Color.clear))
+                                        .frame(width: 5, height: 5)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .id(date)
                         }
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 2)
+                }
+                .onAppear {
+                    proxy.scrollTo(todayStart, anchor: .center)
                 }
             }
             Divider().overlay(Color.black.opacity(0.05))
