@@ -218,15 +218,7 @@ struct HomeView: View {
                             .lineLimit(1)
                     }
 
-                    Spacer()
-
-                    Text("Check now")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 8)
-                        .background(TKTheme.ink)
-                        .clipShape(Capsule())
+                    Spacer(minLength: 0)
                 }
             }
             .buttonStyle(.plain)
@@ -276,31 +268,48 @@ struct HomeView: View {
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
-                    .frame(height: 60)
+                    .frame(height: 64)
                 }
             }
 
-            // Sleek Thin Monochrome Progress Bar (#1C1C1C)
-            VStack(spacing: 6) {
+            // Compact Progress Bar (Left) Inline with Check now Button (Right)
+            VStack(spacing: 10) {
                 Divider().overlay(Color(hex: 0xF2F0EC))
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(TKTheme.canvas)
-                        Capsule()
-                            .fill(TKTheme.ink)
-                            .frame(width: max(12, geo.size.width * CGFloat(ov.checklistSummary.pct) / 100.0))
-                    }
-                }
-                .frame(height: 6)
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(TKTheme.canvas)
+                                Capsule()
+                                    .fill(TKTheme.ink)
+                                    .frame(width: max(12, geo.size.width * CGFloat(ov.checklistSummary.pct) / 100.0))
+                            }
+                        }
+                        .frame(height: 6)
 
-                HStack {
-                    Text("\(ov.checklistSummary.done) of \(ov.checklistSummary.total) done")
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(TKTheme.secondaryInk)
-                    Spacer()
-                    Text("\(ov.checklistSummary.pct)%")
-                        .font(.caption2.monospaced().weight(.semibold))
-                        .foregroundStyle(TKTheme.ink)
+                        HStack {
+                            Text("\(ov.checklistSummary.done) of \(ov.checklistSummary.total) done")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            Spacer()
+                            Text("\(ov.checklistSummary.pct)%")
+                                .font(.caption2.monospaced().weight(.semibold))
+                                .foregroundStyle(TKTheme.ink)
+                        }
+                    }
+
+                    Button {
+                        store.showTrentAI = true
+                    } label: {
+                        Text("Check now")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
+                            .background(TKTheme.ink)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

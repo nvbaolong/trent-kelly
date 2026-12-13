@@ -3283,11 +3283,6 @@ export default function AdminPwaConsole() {
                                 : "All businesses on track"}
                             </p>
                           </div>
-
-                          {/* Right: Check now Button */}
-                          <span className="shrink-0 inline-flex items-center px-3.5 py-2 rounded-full bg-[#1C1C1C] text-white text-xs font-semibold">
-                            Check now
-                          </span>
                         </div>
 
                         {/* Swipeable AI "What to do next" Suggest (Swipe left/right + Tap to jump directly to action!) */}
@@ -3377,22 +3372,27 @@ export default function AdminPwaConsole() {
                           </div>
                         )}
 
-                        {/* Sleek Thin Monochrome Progress Bar */}
-                        <div className="space-y-1.5 pt-1 border-t border-[#F2F0EC]">
-                          <div className="h-1.5 rounded-full bg-[#EFECE8] overflow-hidden">
-                            <div
-                              className="h-full rounded-full bg-[#1C1C1C] transition-all duration-500 ease-out"
-                              style={{ width: `${clampedPct}%` }}
-                            />
+                        {/* Compact Progress Bar (Left) Inline with Check now Button (Right) */}
+                        <div className="pt-2.5 border-t border-[#F2F0EC] flex items-center gap-3.5">
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="h-1.5 rounded-full bg-[#EFECE8] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#1C1C1C] transition-all duration-500 ease-out"
+                                style={{ width: `${clampedPct}%` }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] font-medium text-[#7A7772]">
+                              <span>
+                                {summary.done} of {summary.total} done
+                              </span>
+                              <span className="font-mono font-semibold text-[#1C1C1C]">
+                                {clampedPct}%
+                              </span>
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between text-[11px] font-medium text-[#7A7772]">
-                            <span>
-                              {summary.done} of {summary.total} done
-                            </span>
-                            <span className="font-mono font-semibold text-[#1C1C1C]">
-                              {clampedPct}%
-                            </span>
-                          </div>
+                          <span className="shrink-0 inline-flex items-center px-3.5 py-2 rounded-full bg-[#1C1C1C] text-white text-xs font-semibold">
+                            Check now
+                          </span>
                         </div>
                       </div>
                     );
