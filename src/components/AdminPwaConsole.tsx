@@ -572,6 +572,14 @@ export default function AdminPwaConsole() {
   const [disconnectingGoogle, setDisconnectingGoogle] = useState(false);
   const [showQuickAddMenu, setShowQuickAddMenu] = useState(false);
 
+  // Context-Aware Page AI Assistant Sheet (available on every non-Home page & sub-page)
+  const [pageAiOpen, setPageAiOpen] = useState(false);
+  const [pageAiInput, setPageAiInput] = useState("");
+  const [pageAiLoading, setPageAiLoading] = useState(false);
+  const [pageAiHistory, setPageAiHistory] = useState<
+    Array<{ id: string; role: "trent" | "ai"; text: string }>
+  >([]);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -2621,6 +2629,127 @@ export default function AdminPwaConsole() {
     }
   };
 
+  const pageAiContext = (() => {
+    if (activeTab === "inbox" && (activeEmail || activeChat || activeLinkedIn)) {
+      const subject = activeEmail
+        ? `Email from ${activeEmail.fromName}: "${activeEmail.subject}"`
+        : activeChat
+        ? `Live Chat with ${activeChat.visitorName || "Visitor"}`
+        : `LinkedIn message from ${activeLinkedIn?.senderName || "Contact"}`;
+      return {
+        title: "Thread AI Assistant",
+        subtitle: subject,
+        systemContext: `The user is currently viewing this conversation: ${subject}.`,
+        suggestions: [
+          "Summarize this thread in 3 bullets",
+          "What action items or dates are mentioned?",
+          "Draft a concise, friendly reply",
+        ],
+      };
+    }
+    if (activeTab === "inbox") {
+      return {
+        title: "Inbox AI Assistant",
+        subtitle: "Summarize important emails & prioritize replies",
+        systemContext:
+          "The user is on the Inbox page (Primary important emails, Live Chats, and LinkedIn). Help summarize what is most important and urgent.",
+        suggestions: [
+          "Summarize which emails need my attention first",
+          "List all urgent unread messages today",
+          "Group my inbox by client priority",
+        ],
+      };
+    }
+    if (activeTab === "schedule") {
+      return {
+        title: "Schedule AI Assistant",
+        subtitle: "Prioritize tasks, calls & daily focus",
+        systemContext:
+          "The user is on the Schedule & To-Do page. Help prioritize today's tasks and upcoming calls.",
+        suggestions: [
+          "Prioritize my remaining tasks for today",
+          "Summarize my upcoming calls this week",
+          "What should I knock out in the next hour?",
+        ],
+      };
+    }
+    if (activeTab === "business") {
+      return {
+        title: "Projects AI Assistant",
+        subtitle: `${activeCompany.name} · Contracts, KPIs & health`,
+        systemContext: `The user is on the Projects page for workspace ${activeCompany.name}. Help analyze active projects, contract values, and next milestones.`,
+        suggestions: [
+          "Summarize active project health & blockers",
+          "Review total contract value vs invoiced",
+          "Which project needs my attention next?",
+        ],
+      };
+    }
+    if (activeTab === "notifications") {
+      return {
+        title: "Alerts AI Assistant",
+        subtitle: "Triage unread notifications quickly",
+        systemContext:
+          "The user is on the Notifications page. Summarize unread alerts by urgency.",
+        suggestions: [
+          "Summarize all my unread alerts",
+          "Which notification is most urgent?",
+          "Draft a quick action plan for these alerts",
+        ],
+      };
+    }
+    return {
+      title: "Settings AI Assistant",
+      subtitle: "AI rules, categories & workspace config",
+      systemContext:
+        "The user is on the Settings page. Help review AI rules, categories, and profile configuration.",
+      suggestions: [
+        "Review my current AI categories & rules",
+        "Suggest better task categories for my workflow",
+        "Check my Gmail sync & workspace setup",
+      ],
+    };
+  })();
+
+  const handleAskPageAi = async (rawPrompt?: string) => {
+    const promptText = (rawPrompt ?? pageAiInput).trim();
+    if (!promptText || pageAiLoading) return;
+    setPageAiInput("");
+    const userMsg = { id: `u_${Date.now()}`, role: "trent" as const, text: promptText };
+    setPageAiHistory((prev) => [...prev, userMsg]);
+    setPageAiLoading(true);
+    try {
+      const res = await fetch("/api/admin/ai-assist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: `[Page Context: ${pageAiContext.systemContext}] ${promptText}`,
+        }),
+      });
+      const json = await res.json();
+      setPageAiHistory((prev) => [
+        ...prev,
+        {
+          id: `a_${Date.now()}`,
+          role: "ai",
+          text: json.reply || "Done! Let me know if you'd like me to take action.",
+        },
+      ]);
+      await fetchOverview(true);
+    } catch {
+      setPageAiHistory((prev) => [
+        ...prev,
+        {
+          id: `a_${Date.now()}`,
+          role: "ai",
+          text: "Could not reach TRENT AI right now. Please try again.",
+        },
+      ]);
+    } finally {
+      setPageAiLoading(false);
+    }
+  };
+
   const showOnboarding = !onboardingDismissed && !data?.googleAuth?.connected;
 
   if (showOnboarding) {
@@ -2947,23 +3076,19 @@ export default function AdminPwaConsole() {
                   </h1>
                 </div>
 
-                {activeTab === "business" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingProjectId(null);
-                      setProjectForm({
-                        ...EMPTY_PROJECT_FORM,
-                        startDate: baseTodayIso || new Date().toISOString().slice(0, 10),
-                      });
-                      setProjectModalOpen(true);
-                    }}
-                    className="min-h-[38px] px-4 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors shadow-[0_4px_14px_rgba(28,26,23,0.14)]"
-                  >
-                    <AddCircleBold size={16} />
-                    <span>New Project</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setPageAiOpen(true)}
+                  aria-label="Ask AI Assistant"
+                  title="Ask AI Assistant"
+                  className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.06)] flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95 overflow-hidden"
+                >
+                  <img
+                    src={imgAiAvatar}
+                    alt="AI Assistant"
+                    className="size-8 object-contain select-none"
+                  />
+                </button>
               </header>
             )}
           {isLoading || !data ? (
@@ -4110,6 +4235,19 @@ export default function AdminPwaConsole() {
                               >
                                 <CheckCircleBold size={15} />
                                 <span>{isDone ? "Done" : "Mark Done"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPageAiOpen(true)}
+                                aria-label="Ask AI about this thread"
+                                title="Ask AI about this thread"
+                                className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.06)] flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95 overflow-hidden"
+                              >
+                                <img
+                                  src={imgAiAvatar}
+                                  alt="AI Assistant"
+                                  className="size-8 object-contain select-none"
+                                />
                               </button>
                             </div>
                           </div>
@@ -7725,6 +7863,93 @@ export default function AdminPwaConsole() {
             disabled={!machineForm.name.trim() || !machineForm.modelCode.trim()}
             className="w-full !rounded-full"
           />
+        </div>
+      </SpringSheet>
+
+      {/* CONTEXT-AWARE PAGE AI ASSISTANT SHEET (GMAIL-STYLE AI SIDEKICK) */}
+      <SpringSheet
+        open={pageAiOpen}
+        onClose={() => setPageAiOpen(false)}
+        title={pageAiContext.title}
+        subtitle={pageAiContext.subtitle}
+      >
+        <div className="space-y-4">
+          {/* Quick Context Suggestions */}
+          <div className="flex flex-wrap gap-2">
+            {pageAiContext.suggestions.map((s) => (
+              <button
+                key={s}
+                type="button"
+                disabled={pageAiLoading}
+                onClick={() => handleAskPageAi(s)}
+                className="px-3.5 py-2 rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-semibold text-left cursor-pointer transition-colors disabled:opacity-50"
+              >
+                ✦ {s}
+              </button>
+            ))}
+          </div>
+
+          {/* Conversation */}
+          {pageAiHistory.length > 0 && (
+            <div className="max-h-64 overflow-y-auto space-y-2.5 pr-1">
+              {pageAiHistory.map((m) => (
+                <div
+                  key={m.id}
+                  className={`flex flex-col ${m.role === "trent" ? "items-end" : "items-start"}`}
+                >
+                  <div
+                    className={`max-w-[88%] rounded-[18px] px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                      m.role === "trent"
+                        ? "bg-[#1C1C1C] text-white"
+                        : "bg-[#F4F3F0] text-[#1C1C1C]"
+                    }`}
+                  >
+                    {m.text}
+                  </div>
+                  {m.role === "ai" && (
+                    <div className="flex items-center gap-3 mt-1 pl-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard) {
+                            navigator.clipboard.writeText(m.text);
+                          }
+                        }}
+                        className="text-[10px] font-bold text-[#7A7772] hover:text-[#1C1C1C] cursor-pointer"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {pageAiLoading && (
+                <div className="text-xs text-[#7A7772] italic">Thinking...</div>
+              )}
+            </div>
+          )}
+
+          {/* Input */}
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="text"
+              value={pageAiInput}
+              onChange={(e) => setPageAiInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleAskPageAi();
+              }}
+              placeholder="Ask AI about this page..."
+              className="flex-1 h-11 rounded-full bg-[#F4F3F0] px-4 text-xs font-medium text-[#1C1C1C] placeholder:text-[#8E8B85] focus:outline-none focus:ring-2 focus:ring-[#1C1C1C]/15"
+            />
+            <button
+              type="button"
+              disabled={!pageAiInput.trim() || pageAiLoading}
+              onClick={() => handleAskPageAi()}
+              className="h-11 px-4 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold cursor-pointer disabled:opacity-40 transition-colors shrink-0"
+            >
+              Ask
+            </button>
+          </div>
         </div>
       </SpringSheet>
 

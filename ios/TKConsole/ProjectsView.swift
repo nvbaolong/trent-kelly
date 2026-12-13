@@ -16,25 +16,22 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Header with Top-Right New Project
+                    // Header with Top-Right Context-Aware AI Avatar (New Project is in the bottom '+' button)
                     HStack {
                         Text("Projects")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
                         Spacer()
-                        Button {
-                            store.editingProject = nil
-                            store.showNewProjectSheet = true
-                        } label: {
-                            Label("New Project", systemImage: "plus")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(TKTheme.ink)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
+                        PageAIAvatarButton(
+                            title: "Projects AI Assistant",
+                            subtitle: "\(store.activeCompany.name) · Contracts, KPIs & health",
+                            context: "The user is on the Projects page for \(store.activeCompany.name).",
+                            suggestions: [
+                                "Summarize active project health & blockers",
+                                "Review total contract value vs invoiced",
+                                "Which project needs my attention next?",
+                            ]
+                        )
                     }
 
                     // Calm KPI Strip

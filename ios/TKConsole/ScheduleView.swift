@@ -29,18 +29,16 @@ struct ScheduleView: View {
 
                         Spacer()
 
-                        Button {
-                            store.showNewTaskSheet = true
-                        } label: {
-                            Label("New Task", systemImage: "plus")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(TKTheme.ink)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
+                        PageAIAvatarButton(
+                            title: "Schedule AI Assistant",
+                            subtitle: "Prioritize tasks, calls & daily focus",
+                            context: "The user is on the Schedule & To-Do page.",
+                            suggestions: [
+                                "Prioritize my remaining tasks for today",
+                                "Summarize my upcoming calls this week",
+                                "What should I tackle in the next hour?",
+                            ]
+                        )
                     }
 
                     // Expandable Native Calendar or Compact 7-day Strip

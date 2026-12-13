@@ -23,6 +23,16 @@ struct InboxView: View {
                             .background(TKTheme.accentGreenSoft)
                             .clipShape(Capsule())
                     }
+                    PageAIAvatarButton(
+                        title: "Inbox AI Assistant",
+                        subtitle: "Summarize important emails & prioritize replies",
+                        context: "The user is on the Inbox page (Primary important emails, Live Chats, and LinkedIn).",
+                        suggestions: [
+                            "Summarize which emails need my attention first",
+                            "List all urgent unread messages today",
+                            "Group my inbox by client priority",
+                        ]
+                    )
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -282,6 +292,20 @@ struct EmailThreadDetailView: View {
         .background(TKTheme.canvas)
         .navigationTitle(thread.fromName)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAIAvatarButton(
+                    title: "Thread AI Assistant",
+                    subtitle: thread.subject,
+                    context: "Email thread from \(thread.fromName) about '\(thread.subject)'.",
+                    suggestions: [
+                        "Summarize this email thread in 3 bullets",
+                        "Extract action items & dates mentioned",
+                        "Draft a concise, friendly reply",
+                    ]
+                )
+            }
+        }
         .onAppear { hideBottomDock = true }
     }
 
@@ -372,6 +396,20 @@ struct ChatThreadDetailView: View {
         .background(TKTheme.canvas)
         .navigationTitle(session.visitorName ?? "Live Chat")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAIAvatarButton(
+                    title: "Chat AI Assistant",
+                    subtitle: session.visitorName ?? "Website Visitor",
+                    context: "Website live chat with \(session.visitorName ?? "Website Visitor").",
+                    suggestions: [
+                        "Summarize what this visitor is asking for",
+                        "Draft a helpful reply",
+                        "Should I offer a consultation call?",
+                    ]
+                )
+            }
+        }
         .onAppear { hideBottomDock = true }
     }
 }
@@ -436,6 +474,20 @@ struct LinkedInThreadDetailView: View {
         .background(TKTheme.canvas)
         .navigationTitle(thread.senderName)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAIAvatarButton(
+                    title: "LinkedIn AI Assistant",
+                    subtitle: "\(thread.senderName) · \(thread.company)",
+                    context: "LinkedIn thread with \(thread.senderName) from \(thread.company).",
+                    suggestions: [
+                        "Summarize this LinkedIn conversation",
+                        "Draft a warm, professional reply",
+                        "Extract next steps",
+                    ]
+                )
+            }
+        }
         .onAppear { hideBottomDock = true }
     }
 }

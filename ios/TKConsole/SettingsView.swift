@@ -103,6 +103,20 @@ struct SettingsView: View {
             .contentMargins(.bottom, 96, for: .scrollContent)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Settings AI Assistant",
+                        subtitle: "AI rules, categories & Gmail sync",
+                        context: "The user is on the Settings page.",
+                        suggestions: [
+                            "Review my AI categories & rules",
+                            "Suggest better task categories",
+                            "Check my Gmail sync & workspace setup",
+                        ]
+                    )
+                }
+            }
         }
     }
 }
@@ -173,6 +187,18 @@ struct NotificationsView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Alerts AI Assistant",
+                        subtitle: "Triage unread notifications quickly",
+                        context: "The user is on the Notifications page.",
+                        suggestions: [
+                            "Summarize all unread alerts",
+                            "Which notification is most urgent?",
+                            "Draft a quick action plan",
+                        ]
+                    )
                 }
             }
         }

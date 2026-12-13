@@ -181,8 +181,11 @@ export async function fetchRealGmailThreads(maxResults = 10): Promise<EmailThrea
   if (!auth) return null;
 
   try {
+    const gmailQuery = encodeURIComponent(
+      "category:primary -category:promotions -category:social -category:updates -category:forums -in:spam -in:trash"
+    );
     const listRes = await fetch(
-      `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${maxResults}&labelIds=INBOX`,
+      `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${maxResults}&labelIds=INBOX&q=${gmailQuery}`,
       {
         headers: { Authorization: `Bearer ${auth.accessToken}` },
         cache: "no-store",
