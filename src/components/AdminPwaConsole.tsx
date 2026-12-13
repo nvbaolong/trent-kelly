@@ -8495,7 +8495,7 @@ export default function AdminPwaConsole() {
         )}
       </AnimatePresence>
 
-      {/* SHARED PROJECT VOICE RECORDING POPUP (WORKS ON BOTH PROJECT DETAIL & NEW/EDIT PROJECT) */}
+      {/* SHARED PROJECT VOICE RECORDING MODAL (FIGMA MONOCHROME RIPPLE DESIGN — CHAT VOICE STAYS SLACK-STYLE) */}
       <AnimatePresence>
         {projectVoicePopupOpen && (
           <motion.div
@@ -8505,113 +8505,190 @@ export default function AdminPwaConsole() {
             transition={{ duration: 0.16 }}
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-[65] bg-black/55 backdrop-blur-xs flex items-center justify-center p-5"
+            aria-label="Voice Assistant"
+            className="fixed inset-0 z-[65] bg-black/20 backdrop-blur-[3px] flex items-center justify-center p-4"
           >
             <motion.div
-              initial={{ scale: 0.94, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.94, opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              className="w-full max-w-xs bg-white rounded-[28px] shadow-2xl border border-white p-6 flex flex-col items-center text-center space-y-5"
+              initial={{ scale: 0.94, opacity: 0, y: 8 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 8 }}
+              transition={{ type: "spring", stiffness: 420, damping: 32 }}
+              className="w-full max-w-[368px] bg-white rounded-[24px] p-4 shadow-[0_24px_60px_rgba(28,26,23,0.18)] flex flex-col items-center gap-6"
             >
-              <div className="relative size-24 flex items-center justify-center">
-                {projectVoiceRecording && (
-                  <>
-                    <motion.span
-                      animate={{ scale: [1, 1.55], opacity: [0.45, 0] }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1.4,
-                        ease: "easeOut",
-                      }}
-                      className="absolute inset-0 rounded-full bg-[#FFD23F]"
-                    />
-                    <motion.span
-                      animate={{ scale: [1, 1.3], opacity: [0.55, 0] }}
-                      transition={{
-                        repeat: Infinity,
-                        duration: 1.4,
-                        delay: 0.35,
-                        ease: "easeOut",
-                      }}
-                      className="absolute inset-0 rounded-full bg-[#E54D3E]/50"
-                    />
-                  </>
-                )}
-                <div
-                  className={`relative z-10 size-16 rounded-full flex items-center justify-center shadow-md ${
-                    projectVoiceRecording
-                      ? "bg-[#E54D3E] text-white"
-                      : "bg-[#ECF8F0] text-[#22804A]"
-                  }`}
-                >
-                  {projectVoiceRecording ? (
-                    <MicrophoneBold size={28} />
-                  ) : (
-                    <img
-                      src={imgAiAvatar}
-                      alt="Trent AI"
-                      className="size-11 object-contain animate-pulse"
-                    />
+              {/* Header: Contextual Title + Dark Circular Close Button */}
+              <div className="w-full flex items-center justify-between pl-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <h3 className="text-[20px] font-semibold tracking-tight text-[#1E1E1E] leading-none truncate">
+                    {projectVoiceRecording
+                      ? "Voice Assistant"
+                      : projectVoiceBusy
+                      ? "Transcribing..."
+                      : "Updating Project"}
+                  </h3>
+                  {projectVoiceRecording && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#F2F2F2] text-[11px] font-mono font-semibold text-[#5D5D5D] tabular-nums">
+                      {formatTimer(projectVoiceSeconds)}
+                    </span>
                   )}
                 </div>
-              </div>
-
-              <div className="flex items-center justify-center gap-1.5 h-6">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <motion.span
-                    key={i}
-                    animate={
-                      projectVoiceRecording
-                        ? { height: [8, 22, 10, 20, 8] }
-                        : { height: [8, 14, 8] }
-                    }
-                    transition={{
-                      repeat: Infinity,
-                      duration: projectVoiceRecording ? 0.9 : 1.1,
-                      delay: i * 0.12,
-                      ease: "easeInOut",
-                    }}
-                    className={`w-1.5 rounded-full ${
-                      projectVoiceRecording ? "bg-[#E54D3E]" : "bg-[#2FA05E]"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <div className="space-y-1">
-                <p className="text-base font-extrabold text-[#232220]">
-                  {projectVoiceRecording
-                    ? `Listening · ${formatTimer(projectVoiceSeconds)}`
-                    : projectVoiceBusy
-                    ? "Transcribing voice..."
-                    : "AI is updating project..."}
-                </p>
-                <p className="text-xs text-[#6E6A63] leading-relaxed">
-                  {projectVoiceRecording
-                    ? !projectModalOpen && openProjectId
-                      ? "Speak turf metrics, updates, or field notes for this project"
-                      : "Speak client name, contract value, start date & wickets"
-                    : "Applying your spoken updates automatically"}
-                </p>
-              </div>
-
-              <div className="w-full grid grid-cols-2 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={cancelProjectVoicePopup}
-                  className="min-h-[44px] rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-xs font-bold text-[#5A564F] cursor-pointer transition-colors"
+                  aria-label="Close voice assistant"
+                  className="size-9 rounded-full bg-[#3D3D3D] hover:bg-[#1E1E1E] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 >
-                  Cancel
+                  <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                    <path d="M4 4l8 8M12 4l-8 8" />
+                  </svg>
                 </button>
+              </div>
+
+              {/* Center Concentric Monochrome Ripple Orb (Live Speaking Response) */}
+              <div className="relative size-[264px] flex items-center justify-center shrink-0">
+                {/* Ring 4 (Outermost) */}
+                <motion.div
+                  animate={
+                    projectVoiceRecording
+                      ? { scale: [1, 1.07, 0.98, 1.04, 1], opacity: [0.55, 0.8, 0.5, 0.72, 0.55] }
+                      : { scale: [1, 1.03, 1], opacity: [0.45, 0.65, 0.45] }
+                  }
+                  transition={{ repeat: Infinity, duration: 2.1, ease: "easeInOut" }}
+                  className="absolute size-[264px] rounded-full bg-[#E8E8E8]"
+                />
+                {/* Ring 3 */}
+                <motion.div
+                  animate={
+                    projectVoiceRecording
+                      ? { scale: [1, 1.08, 0.97, 1.05, 1], opacity: [0.65, 0.9, 0.6, 0.85, 0.65] }
+                      : { scale: [1, 1.04, 1], opacity: [0.55, 0.75, 0.55] }
+                  }
+                  transition={{ repeat: Infinity, duration: 1.75, delay: 0.15, ease: "easeInOut" }}
+                  className="absolute size-[202px] rounded-full bg-[#D5D5D5]"
+                />
+                {/* Ring 2 */}
+                <motion.div
+                  animate={
+                    projectVoiceRecording
+                      ? { scale: [1, 1.1, 0.96, 1.06, 1], opacity: [0.75, 0.96, 0.7, 0.9, 0.75] }
+                      : { scale: [1, 1.05, 1], opacity: [0.65, 0.85, 0.65] }
+                  }
+                  transition={{ repeat: Infinity, duration: 1.4, delay: 0.25, ease: "easeInOut" }}
+                  className="absolute size-[138px] rounded-full bg-[#BFBFBF]"
+                />
+                {/* Ring 1 (Innermost) */}
+                <motion.div
+                  animate={
+                    projectVoiceRecording
+                      ? { scale: [1, 1.12, 0.96, 1.08, 1] }
+                      : { scale: [1, 1.06, 1] }
+                  }
+                  transition={{ repeat: Infinity, duration: 1.1, delay: 0.1, ease: "easeInOut" }}
+                  className="absolute size-[82px] rounded-full bg-[#A8A8A8]"
+                />
+
+                {/* Center Dark Waveform Button (Tap to Finish & Apply) */}
                 <button
                   type="button"
                   onClick={toggleProjectVoiceAutoFill}
                   disabled={!projectVoiceRecording}
-                  className="min-h-[44px] rounded-full bg-[#232220] hover:bg-black disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  aria-label="Stop speaking and apply"
+                  className="relative z-10 size-12 rounded-full bg-[#3D3D3D] hover:bg-[#1E1E1E] border border-[#E7E7E7] text-white flex items-center justify-center gap-[3px] shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-75"
                 >
-                  <StopBold size={14} />
-                  <span>{!projectModalOpen && openProjectId ? "Stop & Save" : "Stop & Fill"}</span>
+                  {[0, 1, 2, 3, 4].map((bar) => (
+                    <motion.span
+                      key={bar}
+                      animate={
+                        projectVoiceRecording
+                          ? {
+                              height:
+                                bar === 2
+                                  ? [10, 20, 12, 22, 10]
+                                  : bar === 1 || bar === 3
+                                  ? [7, 16, 8, 15, 7]
+                                  : [5, 11, 6, 10, 5],
+                            }
+                          : { height: [6, 12, 6] }
+                      }
+                      transition={{
+                        repeat: Infinity,
+                        duration: projectVoiceRecording ? 0.75 : 1.1,
+                        delay: bar * 0.1,
+                        ease: "easeInOut",
+                      }}
+                      className="w-[2px] rounded-full bg-white"
+                    />
+                  ))}
+                </button>
+              </div>
+
+              {/* Contextual Fading-Tone Prompt Quote (Like Figma) */}
+              <div className="px-3 text-center space-y-1">
+                {projectVoiceRecording ? (
+                  !projectModalOpen && openProjectId ? (
+                    <p className="text-[16px] font-light leading-[25px] text-[#1E1E1E]">
+                      “Add field note,{" "}
+                      <span className="text-[#888888]">Clegg CIV,</span>{" "}
+                      <span className="text-[#5D5D5D]">moisture</span>{" "}
+                      <span className="text-[#CCCCCC]">or update”</span>
+                    </p>
+                  ) : (
+                    <p className="text-[16px] font-light leading-[25px] text-[#1E1E1E]">
+                      “Speak client name,{" "}
+                      <span className="text-[#888888]">contract value,</span>{" "}
+                      <span className="text-[#5D5D5D]">start date</span>{" "}
+                      <span className="text-[#CCCCCC]">&amp; wickets”</span>
+                    </p>
+                  )
+                ) : (
+                  <p className="text-[16px] font-light leading-[25px] text-[#1E1E1E]">
+                    “Applying your{" "}
+                    <span className="text-[#888888]">spoken updates</span>{" "}
+                    <span className="text-[#CCCCCC]">now...”</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Footer: Left Keyboard (Type Instead) + Center Tap Hint + Right Restart */}
+              <div className="w-full flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelProjectVoicePopup();
+                    setProjectAiChatOpen(true);
+                  }}
+                  aria-label="Type with AI instead"
+                  title="Type with AI instead"
+                  className="size-9 rounded-full bg-[#3D3D3D] hover:bg-[#1E1E1E] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2.5" y="4.5" width="15" height="11" rx="2.5" />
+                    <path d="M5.5 8.5h1M9.5 8.5h1M13.5 8.5h1M6.5 12h7" />
+                  </svg>
+                </button>
+
+                {projectVoiceRecording && (
+                  <button
+                    type="button"
+                    onClick={toggleProjectVoiceAutoFill}
+                    className="px-3.5 py-1.5 rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[11px] font-semibold text-[#3D3D3D] cursor-pointer transition-colors"
+                  >
+                    Tap orb when done
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    cancelProjectVoicePopup();
+                    setTimeout(() => {
+                      toggleProjectVoiceAutoFill();
+                    }, 120);
+                  }}
+                  aria-label="Restart voice recording"
+                  title="Restart voice recording"
+                  className="size-9 rounded-full bg-[#3D3D3D] hover:bg-[#1E1E1E] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <RestartBold size={15} />
                 </button>
               </div>
             </motion.div>

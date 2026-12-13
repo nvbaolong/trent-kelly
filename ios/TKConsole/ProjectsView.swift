@@ -577,73 +577,157 @@ struct VoiceListeningSheet: View {
     let onCommit: (String) -> Void
 
     @State private var pulse = false
+    @State private var showKeyboard = false
     @State private var spokenText = ""
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 22) {
-                Spacer()
+        ZStack {
+            Color.black.opacity(0.22)
+                .ignoresSafeArea()
+                .onTapGesture { dismiss() }
 
+            VStack(spacing: 22) {
+                // Header: Voice Assistant + Dark Circular Close Button
+                HStack {
+                    Text("Voice Assistant")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color(hex: 0x1E1E1E))
+                        .padding(.leading, 6)
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color(hex: 0x3D3D3D))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // 4 Concentric Monochrome Ripple Rings + Center Dark Waveform Orb
                 ZStack {
                     Circle()
-                        .fill(TKTheme.accentYellow.opacity(0.28))
-                        .frame(width: pulse ? 132 : 96, height: pulse ? 132 : 96)
-                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+                        .fill(Color(hex: 0xE8E8E8))
+                        .frame(width: 248, height: 248)
+                        .scaleEffect(pulse ? 1.06 : 0.97)
+                        .animation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true), value: pulse)
 
                     Circle()
-                        .fill(TKTheme.accentYellow)
+                        .fill(Color(hex: 0xD5D5D5))
+                        .frame(width: 190, height: 190)
+                        .scaleEffect(pulse ? 1.07 : 0.96)
+                        .animation(.easeInOut(duration: 1.45).repeatForever(autoreverses: true), value: pulse)
+
+                    Circle()
+                        .fill(Color(hex: 0xBFBFBF))
+                        .frame(width: 130, height: 130)
+                        .scaleEffect(pulse ? 1.09 : 0.95)
+                        .animation(.easeInOut(duration: 1.15).repeatForever(autoreverses: true), value: pulse)
+
+                    Circle()
+                        .fill(Color(hex: 0xA8A8A8))
                         .frame(width: 78, height: 78)
+                        .scaleEffect(pulse ? 1.1 : 0.95)
+                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
 
-                    Image(systemName: "waveform")
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(TKTheme.ink)
-                }
-
-                VStack(spacing: 4) {
-                    Text("Listening for \(contextTitle)...")
-                        .font(.headline.weight(.bold))
-                        .foregroundStyle(TKTheme.ink)
-                    Text("Speak or type a quick field update below.")
-                        .font(.caption)
-                        .foregroundStyle(TKTheme.secondaryInk)
-                }
-
-                TextField("e.g. Wicket block moisture 23%, Clegg 335 CIV...", text: $spokenText, axis: .vertical)
-                    .lineLimit(2...4)
-                    .padding(14)
-                    .background(TKTheme.surfaceSoft)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.horizontal, 20)
-
-                Spacer()
-
-                Button {
-                    let trimmed = spokenText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        onCommit(trimmed)
+                    Button {
+                        let trimmed = spokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty {
+                            onCommit(trimmed)
+                        }
+                        dismiss()
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 48, height: 48)
+                            .background(Color(hex: 0x3D3D3D))
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color(hex: 0xE7E7E7), lineWidth: 1))
                     }
-                    dismiss()
-                } label: {
-                    Text("Save Note")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(TKTheme.ink)
+                    .buttonStyle(.plain)
+                }
+                .frame(height: 256)
+
+                // Contextual Fading-Tone Quote Text (or inline keyboard field)
+                if showKeyboard {
+                    TextField("Type note for \(contextTitle)...", text: $spokenText, axis: .vertical)
+                        .lineLimit(2...3)
+                        .padding(12)
+                        .background(TKTheme.surfaceSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else {
+                    (
+                        Text("“Speak field note, ").foregroundColor(Color(hex: 0x1E1E1E)) +
+                        Text("Clegg CIV, ").foregroundColor(Color(hex: 0x888888)) +
+                        Text("moisture ").foregroundColor(Color(hex: 0x5D5D5D)) +
+                        Text("or update”").foregroundColor(Color(hex: 0xCCCCCC))
+                    )
+                    .font(.body.weight(.light))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 12)
+                }
+
+                // Footer: Left Keyboard Toggle + Right Restart
+                HStack {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            showKeyboard.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "keyboard")
+                            .font(.subheadline)
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color(hex: 0x3D3D3D))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    if !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button("Save Note") {
+                            onCommit(spokenText.trimmingCharacters(in: .whitespacesAndNewlines))
+                            dismiss()
+                        }
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color(hex: 0x1E1E1E))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.surfaceSoft)
                         .clipShape(Capsule())
-                        .padding(.horizontal, 20)
+                    }
+
+                    Spacer()
+
+                    Button {
+                        spokenText = ""
+                        pulse = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                            pulse = true
+                        }
+                    } label: {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.subheadline)
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Color(hex: 0x3D3D3D))
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .padding(.bottom, 12)
             }
-            .background(TKTheme.canvas)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-            .onAppear { pulse = true }
+            .padding(16)
+            .background(Color.white)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .shadow(color: Color.black.opacity(0.18), radius: 28, y: 12)
+            .padding(.horizontal, 18)
         }
-        .presentationDetents([.medium])
+        .presentationBackground(.clear)
+        .onAppear { pulse = true }
     }
 }
