@@ -166,7 +166,7 @@ struct RootShellView: View {
                     .accessibilityLabel("Quick Add")
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 16)
+                .padding(.bottom, 24)
                 .ignoresSafeArea(.container, edges: .bottom)
             }
 

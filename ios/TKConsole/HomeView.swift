@@ -121,7 +121,9 @@ struct HomeView: View {
                     action: {
                         store.selectedInboxChannel = .email
                         store.activeTab = .inbox
-                        store.deepLinkEmail = em
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            store.deepLinkEmail = em
+                        }
                     }
                 )
             )
@@ -137,7 +139,9 @@ struct HomeView: View {
                     action: {
                         store.selectedInboxChannel = .chat
                         store.activeTab = .inbox
-                        store.deepLinkChat = chat
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            store.deepLinkChat = chat
+                        }
                     }
                 )
             )
@@ -170,7 +174,9 @@ struct HomeView: View {
                             store.activeCompany = ws
                         }
                         store.activeTab = .projects
-                        store.deepLinkProjectId = proj.id
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            store.deepLinkProjectId = proj.id
+                        }
                     }
                 )
             )

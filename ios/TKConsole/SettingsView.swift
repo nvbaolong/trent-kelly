@@ -664,8 +664,10 @@ struct NotificationsView: View {
                                     Button {
                                         store.selectedInboxChannel = .email
                                         store.activeTab = .inbox
-                                        store.deepLinkEmail = email
                                         dismiss()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                            store.deepLinkEmail = email
+                                        }
                                     } label: {
                                         notificationRow(
                                             color: TKTheme.accentRed,
@@ -684,8 +686,10 @@ struct NotificationsView: View {
                                     Button {
                                         store.selectedInboxChannel = .chat
                                         store.activeTab = .inbox
-                                        store.deepLinkChat = chat
                                         dismiss()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                            store.deepLinkChat = chat
+                                        }
                                     } label: {
                                         notificationRow(
                                             color: TKTheme.accentBlue,
@@ -704,8 +708,10 @@ struct NotificationsView: View {
                                     Button {
                                         store.selectedInboxChannel = .linkedin
                                         store.activeTab = .inbox
-                                        store.deepLinkLinkedIn = li
                                         dismiss()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                            store.deepLinkLinkedIn = li
+                                        }
                                     } label: {
                                         notificationRow(
                                             color: TKTheme.ink,
@@ -762,8 +768,10 @@ struct NotificationsView: View {
                                             store.activeCompany = ws
                                         }
                                         store.activeTab = .projects
-                                        store.deepLinkProjectId = proj.id
                                         dismiss()
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                            store.deepLinkProjectId = proj.id
+                                        }
                                     } label: {
                                         notificationRow(
                                             color: TKTheme.ink,

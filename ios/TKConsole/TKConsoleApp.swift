@@ -14,6 +14,7 @@ struct TKConsoleApp: App {
                 }
             }
             .environment(store)
+            .environment(\.dynamicTypeSize, .xLarge)
             .preferredColorScheme(.light)
             .onOpenURL { url in
                 store.handleOAuthCallback(url: url)

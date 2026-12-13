@@ -253,25 +253,29 @@ struct EmailThreadDetailView: View {
     @State private var isDrafting = false
     @State private var isSending = false
 
+    private var liveThread: EmailThread {
+        store.overview?.emails.first(where: { $0.id == thread.id }) ?? thread
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(thread.subject)
+                        Text(liveThread.subject)
                             .font(.headline.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
-                        Text("\(thread.fromName) · \(thread.fromEmail)")
+                        Text("\(liveThread.fromName) · \(liveThread.fromEmail)")
                             .font(.caption)
                             .foregroundStyle(TKTheme.secondaryInk)
                     }
                     .padding(.bottom, 6)
 
-                    ForEach(thread.messages) { msg in
+                    ForEach(liveThread.messages) { msg in
                         let isTrent = msg.sender == "trent"
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Text(isTrent ? "You" : thread.fromName)
+                                Text(isTrent ? "You" : liveThread.fromName)
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(isTrent ? TKTheme.accentGreen : TKTheme.ink)
                                 Spacer()
@@ -346,14 +350,33 @@ struct EmailThreadDetailView: View {
             .overlay(Divider(), alignment: .top)
         }
         .background(TKTheme.canvas)
-        .navigationTitle(thread.fromName)
+        .navigationTitle(liveThread.fromName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    let nextDone = liveThread.status != "replied"
+                    Task {
+                        _ = await store.performAction([
+                            "action": "toggle_checklist_item",
+                            "source": "email",
+                            "sourceId": liveThread.id,
+                            "done": nextDone,
+                        ])
+                        store.showToast(nextDone ? "Marked as done" : "Marked unread")
+                    }
+                } label: {
+                    WonderIcon(
+                        name: liveThread.status == "replied" ? .circleCheckFilled : .circle,
+                        size: 20,
+                        color: liveThread.status == "replied" ? TKTheme.accentGreen : TKTheme.ink
+                    )
+                }
+
                 PageAIAvatarButton(
                     title: "Thread AI Assistant",
-                    subtitle: thread.subject,
-                    context: "Email thread from \(thread.fromName) about '\(thread.subject)'.",
+                    subtitle: liveThread.subject,
+                    context: "Email thread from \(liveThread.fromName) about '\(liveThread.subject)'.",
                     suggestions: [
                         "Summarize this email thread in 3 bullets",
                         "Extract action items & dates mentioned",
@@ -401,11 +424,15 @@ struct ChatThreadDetailView: View {
     @Binding var hideBottomDock: Bool
     @State private var replyText = ""
 
+    private var liveSession: ConversationSession {
+        store.overview?.conversations.first(where: { $0.id == session.id }) ?? session
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(spacing: 10) {
-                    ForEach(session.messages) { msg in
+                    ForEach(liveSession.messages) { msg in
                         let isUser = msg.role == "user"
                         HStack {
                             if !isUser { Spacer(minLength: 40) }
@@ -476,11 +503,15 @@ struct LinkedInThreadDetailView: View {
     @Binding var hideBottomDock: Bool
     @State private var replyText = ""
 
+    private var liveThread: LinkedInThread {
+        store.overview?.linkedin.first(where: { $0.id == thread.id }) ?? thread
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(thread.messages) { msg in
+                    ForEach(liveThread.messages) { msg in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(msg.sender == "trent" ? "You" : thread.senderName)
                                 .font(.caption.weight(.bold))

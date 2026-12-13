@@ -185,24 +185,52 @@ struct TrentAIView: View {
     }
 
     private func navigateToItem(_ item: DailyChecklistItem) {
-        dismiss()
-        if item.source == "email", let em = store.overview?.emails.first(where: { $0.id == item.sourceId }) {
+        let src = item.source.lowercased()
+        let titleLower = item.title.lowercased()
+
+        if src == "email" || titleLower.contains("reply to") || titleLower.contains("email") {
+            let targetEmail = store.overview?.emails.first(where: { $0.id == item.sourceId })
+                ?? store.overview?.emails.first(where: { $0.status == "unread" })
+                ?? store.overview?.emails.first
             store.selectedInboxChannel = .email
             store.activeTab = .inbox
-            store.deepLinkEmail = em
-        } else if item.source == "chat", let ch = store.overview?.conversations.first(where: { $0.id == item.sourceId }) {
+            dismiss()
+            if let em = targetEmail {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.deepLinkEmail = em
+                }
+            }
+        } else if src == "chat" || titleLower.contains("chat") {
+            let targetChat = store.overview?.conversations.first(where: { $0.id == item.sourceId })
+                ?? store.overview?.conversations.first(where: { $0.unreadByTrent > 0 })
+                ?? store.overview?.conversations.first
             store.selectedInboxChannel = .chat
             store.activeTab = .inbox
-            store.deepLinkChat = ch
-        } else if item.source == "linkedin", let li = store.overview?.linkedin.first(where: { $0.id == item.sourceId }) {
+            dismiss()
+            if let ch = targetChat {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.deepLinkChat = ch
+                }
+            }
+        } else if src == "linkedin" || titleLower.contains("linkedin") {
+            let targetLi = store.overview?.linkedin.first(where: { $0.id == item.sourceId })
+                ?? store.overview?.linkedin.first(where: { $0.status == "unread" })
+                ?? store.overview?.linkedin.first
             store.selectedInboxChannel = .linkedin
             store.activeTab = .inbox
-            store.deepLinkLinkedIn = li
-        } else if item.source == "quote" {
+            dismiss()
+            if let li = targetLi {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.deepLinkLinkedIn = li
+                }
+            }
+        } else if src == "quote" {
             store.activeCompany = .tkMachinery
             store.activeTab = .projects
+            dismiss()
         } else {
             store.activeTab = .schedule
+            dismiss()
         }
     }
 }
