@@ -239,7 +239,7 @@ final class AppStore: NSObject {
             let decoded = try JSONDecoder().decode(AIAssistResponse.self, from: data)
             if appendToThread {
                 aiMessages.append(
-                    AIMessageItem(role: "ai", text: decoded.reply, actions: decoded.actionsTaken ?? [])
+                    AIMessageItem(role: "ai", text: decoded.reply, actions: decoded.actionsExecuted ?? [])
                 )
             }
             await loadOverview(silent: true)

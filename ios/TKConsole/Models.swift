@@ -37,7 +37,7 @@ struct AnalyticsPayload: Codable {
 }
 
 struct AnalyticsBucket: Codable {
-    let visits: Int
+    let pageViews: Int
     let uniqueVisitors: Int
     let topPages: [AnalyticsCountItem]
     let topLocations: [AnalyticsCountItem]
@@ -188,7 +188,7 @@ struct ProjectMilestone: Codable, Identifiable, Hashable {
 
 struct ProjectNote: Codable, Identifiable, Hashable {
     let id: String
-    let author: String
+    let author: String?
     let body: String
     let createdAt: String
 }
@@ -230,8 +230,9 @@ struct CountersPayload: Codable {
 }
 
 struct AIAssistResponse: Codable {
+    let ok: Bool?
     let reply: String
-    let actionsTaken: [String]?
+    let actionsExecuted: [String]?
 }
 
 struct ProjectDraftInput {

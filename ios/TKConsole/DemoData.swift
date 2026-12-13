@@ -7,7 +7,7 @@ enum DemoData {
             analytics: AnalyticsPayload(
                 storageMode: "demo-seed",
                 today: AnalyticsBucket(
-                    visits: 42,
+                    pageViews: 42,
                     uniqueVisitors: 31,
                     topPages: [
                         AnalyticsCountItem(label: "/", count: 16),
@@ -20,7 +20,7 @@ enum DemoData {
                     ]
                 ),
                 week: AnalyticsBucket(
-                    visits: 284,
+                    pageViews: 284,
                     uniqueVisitors: 196,
                     topPages: [
                         AnalyticsCountItem(label: "/", count: 98),

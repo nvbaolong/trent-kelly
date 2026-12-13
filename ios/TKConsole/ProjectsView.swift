@@ -282,7 +282,7 @@ struct ProjectDetailView: View {
                                     Text(note.body)
                                         .font(.subheadline)
                                         .foregroundStyle(TKTheme.ink)
-                                    Text(note.author)
+                                    Text(note.author ?? "Trent Kelly")
                                         .font(.caption2)
                                         .foregroundStyle(TKTheme.mutedInk)
                                 }

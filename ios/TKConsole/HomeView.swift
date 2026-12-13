@@ -565,7 +565,7 @@ struct HomeView: View {
     private func analyticsSection(_ ov: OverviewResponse) -> some View {
         let rawBucket = analyticsRange == "today" ? ov.analytics.today : ov.analytics.week
         let scale = store.activeCompany.analyticsScale
-        let visits = max(1, Int(Double(rawBucket.visits) * scale))
+        let visits = max(1, Int(Double(rawBucket.pageViews) * scale))
         let unique = max(1, Int(Double(rawBucket.uniqueVisitors) * scale))
         let locs = rawBucket.topLocations.prefix(5)
         let maxLoc = max(1, locs.map(\.count).max() ?? 1)
