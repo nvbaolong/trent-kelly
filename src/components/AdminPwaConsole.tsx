@@ -567,6 +567,8 @@ export default function AdminPwaConsole() {
   const [pageAiHistory, setPageAiHistory] = useState<
     Array<{ id: string; role: "trent" | "ai"; text: string }>
   >([]);
+  const suggestSwipeStartXRef = useRef<number | null>(null);
+  const suggestDidSwipeRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -2286,7 +2288,13 @@ export default function AdminPwaConsole() {
 
   // Cross-workspace contextual AI "What to do next" suggestions (covers ALL 3 businesses)
   const allWorkspaceAiSuggestions = (() => {
-    const list: Array<{ id: string; tag: string; text: string; prompt: string }> = [];
+    const list: Array<{
+      id: string;
+      tag: string;
+      text: string;
+      prompt: string;
+      onOpen: () => void;
+    }> = [];
     const allProjects = data?.projects || [];
     const workspaceNameOf = (cid?: CompanyWorkspaceId) =>
       cid === "tk_machinery" ? "TK Machinery" : cid === "tk_academy" ? "22 Yards" : "TK Turf";
@@ -2299,33 +2307,44 @@ export default function AdminPwaConsole() {
       list.push({
         id: `sug_weather_${wetProject.id}`,
         tag: `Weather · ${workspaceNameOf(wetProject.companyId)}`,
-        text: `Rain & ${wetProject.moisturePct}% moisture — cancel ${wetProject.clientName.split(" ")[0]} pitch check`,
-        prompt: `Rain forecast and ${wetProject.moisturePct}% square moisture at ${wetProject.venue}. Help me reschedule the pitch inspection for ${wetProject.clientName} and draft a short note to ${wetProject.contactName || "the curator"}.`,
+        text: `Rain & ${wetProject.moisturePct}% moisture — check ${wetProject.clientName.split(" ")[0]} pitch`,
+        prompt: `Rain forecast and ${wetProject.moisturePct}% square moisture at ${wetProject.venue}. Help me reschedule the pitch inspection for ${wetProject.clientName}.`,
+        onOpen: () => {
+          setActiveCompanyId(wetProject.companyId || "tk_turf");
+          setActiveTab("business");
+          setOpenProjectId(wetProject.id);
+        },
       });
     } else {
       list.push({
         id: "sug_weather_default",
         tag: "Weather · TK Turf",
         text: "Showers forecast — shift morning pitch check to afternoon",
-        prompt: "Rain is forecast this morning. Help me reschedule today's outdoor pitch inspection and notify the venue curator.",
+        prompt: "Rain is forecast this morning. Help me reschedule today's outdoor pitch inspection.",
+        onOpen: () => {
+          setActiveTab("schedule");
+        },
       });
     }
 
-    // 2. Urgent inbox enquiry (Live Chat / Email / LinkedIn across all businesses)
+    // 2. Urgent inbox enquiry (Live Chat / Email across all businesses)
     if (nextUnreadChat) {
       const name = nextUnreadChat.visitorName || "website visitor";
       list.push({
         id: `sug_chat_${nextUnreadChat.id}`,
-        tag: "Inbox · All Biz",
+        tag: "Live Chat · Urgent",
         text: `Reply to ${name} in live chat while they're active`,
         prompt: `Draft a quick, helpful reply to ${name} in website live chat.`,
+        onOpen: () => openInboxThread("chat", nextUnreadChat.id),
       });
-    } else if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
+    }
+    if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
       list.push({
         id: `sug_email_${nextUnreadEmail.id}`,
-        tag: "Email · All Biz",
+        tag: "Email · Urgent",
         text: `Answer ${nextUnreadEmail.fromName} (${nextUnreadEmail.organization})`,
         prompt: `Draft a concise reply to ${nextUnreadEmail.fromName} from ${nextUnreadEmail.organization} regarding "${nextUnreadEmail.subject}".`,
+        onOpen: () => openInboxThread("email", nextUnreadEmail.id),
       });
     }
 
@@ -2336,6 +2355,10 @@ export default function AdminPwaConsole() {
         tag: "TK Machinery",
         text: `Send POA pricing to ${nextQuote.organization} for ${nextQuote.items[0] || "equipment"}`,
         prompt: `Help me prepare and send a POA equipment quote for ${nextQuote.organization} (${nextQuote.items.join(", ")}).`,
+        onOpen: () => {
+          setActiveCompanyId("tk_machinery");
+          setActiveTab("business");
+        },
       });
     } else {
       const proposalProj = allProjects.find((p) => p.status === "proposal");
@@ -2345,6 +2368,11 @@ export default function AdminPwaConsole() {
           tag: workspaceNameOf(proposalProj.companyId),
           text: `Follow up $${Math.round(proposalProj.contractValueAud / 1000)}k proposal with ${proposalProj.clientName}`,
           prompt: `Draft a short follow-up to ${proposalProj.contactName || proposalProj.clientName} on the ${proposalProj.name} proposal.`,
+          onOpen: () => {
+            setActiveCompanyId(proposalProj.companyId || "tk_turf");
+            setActiveTab("business");
+            setOpenProjectId(proposalProj.id);
+          },
         });
       }
     }
@@ -2353,9 +2381,13 @@ export default function AdminPwaConsole() {
     if (nextBooking) {
       list.push({
         id: `sug_call_${nextBooking.id}`,
-        tag: "Schedule · All Biz",
+        tag: "Schedule · Call",
         text: `Prep 2-min brief before ${nextBooking.name} call (${nextBooking.time})`,
         prompt: `Give me a quick 2-sentence prep brief for my call with ${nextBooking.name} from ${nextBooking.organization} at ${nextBooking.time}.`,
+        onOpen: () => {
+          setActiveTab("schedule");
+          setSelectedCalDate(nextBooking.date);
+        },
       });
     }
 
@@ -2368,6 +2400,11 @@ export default function AdminPwaConsole() {
           tag: workspaceNameOf(proj.companyId),
           text: `${proj.clientName.split(" ")[0]}: ${nextMs.label}`,
           prompt: `Help me plan the next step for ${proj.name} (${proj.clientName}): ${nextMs.label}.`,
+          onOpen: () => {
+            setActiveCompanyId(proj.companyId || "tk_turf");
+            setActiveTab("business");
+            setOpenProjectId(proj.id);
+          },
         });
       }
       if (list.length >= 6) break;
@@ -3239,9 +3276,49 @@ export default function AdminPwaConsole() {
                           </span>
                         </div>
 
-                        {/* Contextual AI "What to do next" Auto-Rotating Ticker (Every 5s, All Businesses) */}
+                        {/* Swipeable AI "What to do next" Suggest (Swipe left/right + Tap to jump directly to action!) */}
                         {activeSuggestion && (
-                          <div className="w-full text-left rounded-[16px] bg-[#F4F3F0] px-3.5 py-2.5 space-y-1">
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            onTouchStart={(e) => {
+                              suggestSwipeStartXRef.current = e.touches[0]?.clientX ?? null;
+                              suggestDidSwipeRef.current = false;
+                            }}
+                            onTouchEnd={(e) => {
+                              const startX = suggestSwipeStartXRef.current;
+                              const endX = e.changedTouches[0]?.clientX ?? null;
+                              suggestSwipeStartXRef.current = null;
+                              if (startX !== null && endX !== null) {
+                                const dx = endX - startX;
+                                if (Math.abs(dx) >= 28 && allWorkspaceAiSuggestions.length > 1) {
+                                  suggestDidSwipeRef.current = true;
+                                  setAiSuggestionIdx((prev) =>
+                                    dx < 0
+                                      ? (prev + 1) % allWorkspaceAiSuggestions.length
+                                      : (prev - 1 + allWorkspaceAiSuggestions.length) %
+                                        allWorkspaceAiSuggestions.length
+                                  );
+                                }
+                              }
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (suggestDidSwipeRef.current) {
+                                suggestDidSwipeRef.current = false;
+                                return;
+                              }
+                              activeSuggestion.onOpen();
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                activeSuggestion.onOpen();
+                              }
+                            }}
+                            className="w-full text-left rounded-[16px] bg-[#F4F3F0] hover:bg-[#ECEAE4] px-3.5 py-2.5 space-y-1 transition-colors select-none cursor-pointer"
+                          >
                             <div className="flex items-center justify-between gap-2">
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#7A7772] uppercase tracking-wide truncate">
                                 <StarsMinimalisticBold size={11} className="text-[#1C1C1C] shrink-0" />
@@ -3252,10 +3329,16 @@ export default function AdminPwaConsole() {
                                   const isCur =
                                     idx === aiSuggestionIdx % allWorkspaceAiSuggestions.length;
                                   return (
-                                    <span
+                                    <button
                                       key={s.id}
-                                      className={`h-1 rounded-full transition-all duration-300 ${
-                                        isCur ? "w-3 bg-[#1C1C1C]" : "w-1 bg-[#CBC8C2]"
+                                      type="button"
+                                      aria-label={`View suggestion ${idx + 1}`}
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        setAiSuggestionIdx(idx);
+                                      }}
+                                      className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
+                                        isCur ? "w-3.5 bg-[#1C1C1C]" : "w-1.5 bg-[#CBC8C2]"
                                       }`}
                                     />
                                   );
@@ -3266,10 +3349,10 @@ export default function AdminPwaConsole() {
                               <AnimatePresence mode="wait" initial={false}>
                                 <motion.p
                                   key={activeSuggestion.id}
-                                  initial={{ opacity: 0, y: 4 }}
-                                  animate={{ opacity: 1, y: 0 }}
-                                  exit={{ opacity: 0, y: -4 }}
-                                  transition={{ duration: 0.22 }}
+                                  initial={{ opacity: 0, x: 10 }}
+                                  animate={{ opacity: 1, x: 0 }}
+                                  exit={{ opacity: 0, x: -10 }}
+                                  transition={{ duration: 0.2 }}
                                   className="text-xs font-semibold text-[#1C1C1C] leading-snug line-clamp-1 flex-1"
                                 >
                                   {activeSuggestion.text}

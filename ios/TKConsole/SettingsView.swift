@@ -2,105 +2,153 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
-    @State private var editSection = "Homepage"
-    @State private var editRequestText = ""
-    @State private var isSubmitting = false
+    @Binding var hideBottomDock: Bool
+    @State private var searchText = ""
+
+    private struct SettingMenuItem: Identifiable {
+        let id: String
+        let title: String
+        let subtitle: String
+        let keywords: String
+        let icon: WonderIconName
+        let iconBg: Color
+    }
+
+    private var accountItems: [SettingMenuItem] {
+        [
+            SettingMenuItem(
+                id: "google",
+                title: "Google & Gmail Account",
+                subtitle: store.overview?.googleAuth?.connected == true
+                    ? (store.overview?.googleAuth?.email ?? "Connected")
+                    : "Not connected · Primary inbox sync",
+                keywords: "google gmail oauth email login account sync primary",
+                icon: .mail,
+                iconBg: TKTheme.accentRed
+            ),
+            SettingMenuItem(
+                id: "profile",
+                title: "User Profile & Status",
+                subtitle: store.overview?.trentStatus.label ?? "In Adelaide, SA",
+                keywords: "user profile bio tagline contact email location status",
+                icon: .chat,
+                iconBg: TKTheme.accentBlue
+            ),
+            SettingMenuItem(
+                id: "workspaces",
+                title: "Workspaces",
+                subtitle: store.activeCompany.name,
+                keywords: "workspace company tk turf machinery 22 yards logo switch",
+                icon: .folder,
+                iconBg: Color(hex: 0x1F5E3B)
+            ),
+        ]
+    }
+
+    private var aiItems: [SettingMenuItem] {
+        [
+            SettingMenuItem(
+                id: "categories",
+                title: "AI Task Categories",
+                subtitle: "\(store.overview?.botControls.aiCategories?.count ?? 4) active categories",
+                keywords: "ai categories tags todo priority organize",
+                icon: .list,
+                iconBg: Color(hex: 0xD98B1C)
+            ),
+            SettingMenuItem(
+                id: "rules",
+                title: "AI Rules & Guardrails",
+                subtitle: "\(store.overview?.botControls.approvedAnswers.count ?? 0) rules · \(store.overview?.botControls.blockedTopics.count ?? 0) blocked",
+                keywords: "ai rules bot approved answers blocked topics guardrails control",
+                icon: .star,
+                iconBg: TKTheme.ink
+            ),
+            SettingMenuItem(
+                id: "suggest",
+                title: "Suggest Website Edit",
+                subtitle: "Send updates to Method & Motion",
+                keywords: "suggest edit website method motion request homepage machinery",
+                icon: .pencil,
+                iconBg: TKTheme.accentGreen
+            ),
+        ]
+    }
+
+    private func matches(_ item: SettingMenuItem) -> Bool {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if q.isEmpty { return true }
+        return item.title.lowercased().contains(q)
+            || item.subtitle.lowercased().contains(q)
+            || item.keywords.contains(q)
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                // Google / Gmail OAuth Section
-                Section("Google & Gmail Account") {
-                    if let g = store.overview?.googleAuth, g.connected {
-                        HStack(spacing: 12) {
-                            Image(systemName: "checkmark.seal.fill")
-                                .font(.title2)
-                                .foregroundStyle(TKTheme.accentGreen)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(g.email ?? "Connected")
-                                    .font(.subheadline.weight(.bold))
-                                Text("Live Gmail sync active · \(g.liveGmailCount ?? 0) threads")
-                                    .font(.caption)
-                                    .foregroundStyle(TKTheme.secondaryInk)
+                // Apple ID-style Top Profile Banner (hidden when searching)
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        NavigationLink {
+                            UserProfileSettingsView(hideBottomDock: $hideBottomDock)
+                        } label: {
+                            HStack(spacing: 14) {
+                                BundleImageView(filename: "trent-kelly.png", contentMode: .fill)
+                                    .frame(width: 56, height: 56)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Trent Kelly")
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                    Text(store.overview?.googleAuth?.email ?? store.overview?.siteContent.contactEmail ?? "trent@tkturfservices.com.au")
+                                        .font(.caption)
+                                        .foregroundStyle(TKTheme.secondaryInk)
+                                        .lineLimit(1)
+                                    Text(store.activeCompany.name)
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(TKTheme.accentGreen)
+                                }
                             }
-                        }
-
-                        Button("Disconnect Google Account", role: .destructive) {
-                            Task { await store.disconnectGoogle() }
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Not Connected")
-                                .font(.subheadline.weight(.bold))
-                            Text("Sign in with Google OAuth to sync your real Gmail inbox and send replies.")
-                                .font(.caption)
-                                .foregroundStyle(TKTheme.secondaryInk)
-                        }
-                        .padding(.vertical, 2)
-
-                        Button {
-                            store.signInWithGoogle()
-                        } label: {
-                            Label("Connect with Google", systemImage: "g.circle.fill")
-                                .fontWeight(.semibold)
-                        }
-
-                        Button {
-                            store.reopenOnboarding()
-                        } label: {
-                            Label("View Onboarding Screen", systemImage: "sparkles.rectangle.stack")
+                            .padding(.vertical, 4)
                         }
                     }
                 }
 
-                // Active Workspace
-                Section("Workspace") {
-                    Picker("Active Company", selection: Bindable(store).activeCompany) {
-                        ForEach(CompanyWorkspaceID.allCases) { company in
-                            Text(company.name).tag(company)
-                        }
-                    }
-                }
-
-                // AI Categories
-                if let cats = store.overview?.botControls.aiCategories, !cats.isEmpty {
-                    Section("AI Task Categories") {
-                        ForEach(cats, id: \.self) { cat in
-                            Label(cat, systemImage: "tag")
-                        }
-                    }
-                }
-
-                // Suggest Website Edit to Method & Motion
-                Section("Suggest Edit to Method & Motion") {
-                    Picker("Section", selection: $editSection) {
-                        ForEach(["Homepage", "About", "Machinery", "Contact"], id: \.self) { s in
-                            Text(s).tag(s)
-                        }
-                    }
-                    TextField("Describe the update you want...", text: $editRequestText, axis: .vertical)
-                        .lineLimit(2...4)
-                    Button(isSubmitting ? "Sending..." : "Send Edit Request") {
-                        Task {
-                            isSubmitting = true
-                            defer { isSubmitting = false }
-                            let ok = await store.performAction([
-                                "action": "create_site_edit_request",
-                                "section": editSection,
-                                "request": editRequestText,
-                            ])
-                            if ok {
-                                editRequestText = ""
-                                store.showToast("Request sent to Method & Motion!")
+                let filteredAccount = accountItems.filter(matches)
+                if !filteredAccount.isEmpty {
+                    Section("Account & Workspace") {
+                        ForEach(filteredAccount) { item in
+                            NavigationLink {
+                                destinationView(for: item.id)
+                            } label: {
+                                settingRow(item)
                             }
                         }
                     }
-                    .disabled(editRequestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
+                }
+
+                let filteredAI = aiItems.filter(matches)
+                if !filteredAI.isEmpty {
+                    Section("AI Assistant & Website") {
+                        ForEach(filteredAI) { item in
+                            NavigationLink {
+                                destinationView(for: item.id)
+                            } label: {
+                                settingRow(item)
+                            }
+                        }
+                    }
+                }
+
+                if filteredAccount.isEmpty && filteredAI.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
                 }
             }
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(TKTheme.canvas)
             .contentMargins(.bottom, 96, for: .scrollContent)
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings, AI rules, Gmail...")
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -117,10 +165,468 @@ struct SettingsView: View {
                     )
                 }
             }
+            .onAppear { hideBottomDock = false }
+        }
+    }
+
+    private func settingRow(_ item: SettingMenuItem) -> some View {
+        HStack(spacing: 12) {
+            WonderIcon(name: item.icon, size: 16, color: .white)
+                .frame(width: 32, height: 32)
+                .background(item.iconBg)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(TKTheme.ink)
+                Text(item.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(TKTheme.secondaryInk)
+                    .lineLimit(1)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func destinationView(for id: String) -> some View {
+        switch id {
+        case "google":
+            GoogleAccountSettingsView(hideBottomDock: $hideBottomDock)
+        case "profile":
+            UserProfileSettingsView(hideBottomDock: $hideBottomDock)
+        case "workspaces":
+            WorkspacesSettingsView(hideBottomDock: $hideBottomDock)
+        case "categories":
+            AICategoriesSettingsView(hideBottomDock: $hideBottomDock)
+        case "rules":
+            AIRulesSettingsView(hideBottomDock: $hideBottomDock)
+        default:
+            SuggestEditSettingsView(hideBottomDock: $hideBottomDock)
         }
     }
 }
 
+// MARK: - Sub-page 1: Google & Gmail Account
+struct GoogleAccountSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+
+    var body: some View {
+        List {
+            Section("Connection Status") {
+                if let g = store.overview?.googleAuth, g.connected {
+                    HStack(spacing: 12) {
+                        WonderIcon(name: .circleCheckFilled, size: 22, color: TKTheme.accentGreen)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(g.email ?? "Connected")
+                                .font(.subheadline.weight(.bold))
+                            Text("Primary Important Emails · \(g.liveGmailCount ?? 0) threads synced")
+                                .font(.caption)
+                                .foregroundStyle(TKTheme.secondaryInk)
+                        }
+                    }
+                    Button("Disconnect Google Account", role: .destructive) {
+                        Task { await store.disconnectGoogle() }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Not Connected")
+                            .font(.subheadline.weight(.bold))
+                        Text("Sign in with Google OAuth to sync Primary important emails (excludes Promotions, Social, and Spam).")
+                            .font(.caption)
+                            .foregroundStyle(TKTheme.secondaryInk)
+                    }
+                    .padding(.vertical, 2)
+
+                    Button {
+                        store.signInWithGoogle()
+                    } label: {
+                        Label("Connect with Google", systemImage: "g.circle.fill")
+                            .fontWeight(.semibold)
+                    }
+
+                    Button("View Onboarding Screen") {
+                        store.reopenOnboarding()
+                    }
+                }
+            }
+
+            Section("Inbox Filter") {
+                Label("Primary Inbox Only", systemImage: "checkmark.shield.fill")
+                    .foregroundStyle(TKTheme.accentGreen)
+                Text("Promotions, Social, Updates, Forums, and Spam are automatically excluded from your Inbox.")
+                    .font(.caption)
+                    .foregroundStyle(TKTheme.secondaryInk)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("Google & Gmail")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAIAvatarButton(
+                    title: "Gmail Sync AI",
+                    subtitle: "OAuth & Primary filter settings",
+                    context: "The user is viewing Google & Gmail Account settings.",
+                    suggestions: ["How does Primary email filtering work?", "Summarize my unread emails"]
+                )
+            }
+        }
+        .onAppear { hideBottomDock = true }
+    }
+}
+
+// MARK: - Sub-page 2: User Profile & Status
+struct UserProfileSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+
+    @State private var contactEmail = ""
+    @State private var contactLocation = ""
+    @State private var heroTagline = ""
+    @State private var bio = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        Form {
+            Section("Contact & Website Bio") {
+                TextField("Contact Email", text: $contactEmail)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                TextField("Location", text: $contactLocation)
+                TextField("Hero Tagline", text: $heroTagline)
+                TextField("Bio", text: $bio, axis: .vertical)
+                    .lineLimit(3...6)
+            }
+
+            Section {
+                Button(isSaving ? "Saving..." : "Save Profile Changes") {
+                    Task {
+                        isSaving = true
+                        defer { isSaving = false }
+                        let ok = await store.performAction([
+                            "action": "update_site_content",
+                            "contactEmail": contactEmail,
+                            "contactLocation": contactLocation,
+                            "heroTagline": heroTagline,
+                            "bio": bio,
+                        ])
+                        if ok { store.showToast("Profile updated!") }
+                    }
+                }
+                .fontWeight(.bold)
+                .disabled(isSaving)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("User Profile")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PageAIAvatarButton(
+                    title: "Profile AI",
+                    subtitle: "Refine your bio & tagline",
+                    context: "The user is editing their User Profile & website bio.",
+                    suggestions: ["Polish my executive bio", "Suggest 3 short hero taglines"]
+                )
+            }
+        }
+        .onAppear {
+            hideBottomDock = true
+            if let sc = store.overview?.siteContent {
+                contactEmail = sc.contactEmail
+                contactLocation = sc.contactLocation
+                heroTagline = sc.heroTagline
+                bio = sc.bio
+            }
+        }
+    }
+}
+
+// MARK: - Sub-page 3: Workspaces
+struct WorkspacesSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+
+    var body: some View {
+        List {
+            Section("Select Active Workspace") {
+                ForEach(CompanyWorkspaceID.allCases) { company in
+                    Button {
+                        store.activeCompany = company
+                        store.showToast("Switched to \(company.name)")
+                    } label: {
+                        HStack(spacing: 12) {
+                            CompanyLogoBadge(company: company, size: 38)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(company.name)
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text(company.tagline)
+                                    .font(.caption)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                            if store.activeCompany == company {
+                                WonderIcon(name: .circleCheckFilled, size: 20, color: TKTheme.accentGreen)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("Workspaces")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hideBottomDock = true }
+    }
+}
+
+// MARK: - Sub-page 4: AI Task Categories
+struct AICategoriesSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+    @State private var newCategory = ""
+
+    private var categories: [String] {
+        store.overview?.botControls.aiCategories ?? ["Urgent Replies", "Consultations", "Equipment Quotes", "Field Operations"]
+    }
+
+    var body: some View {
+        List {
+            Section("Add New Category") {
+                HStack {
+                    TextField("e.g. Drop-In Wickets", text: $newCategory)
+                    Button("Add") {
+                        let trimmed = newCategory.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        var updated = categories
+                        if !updated.contains(trimmed) { updated.append(trimmed) }
+                        newCategory = ""
+                        Task {
+                            _ = await store.performAction([
+                                "action": "update_bot_controls",
+                                "aiCategories": updated,
+                            ])
+                            store.showToast("Category added!")
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(newCategory.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+
+            Section("Active Categories") {
+                ForEach(categories, id: \.self) { cat in
+                    HStack {
+                        Text(cat)
+                            .font(.subheadline.weight(.medium))
+                        Spacer()
+                        Button(role: .destructive) {
+                            let updated = categories.filter { $0 != cat }
+                            Task {
+                                _ = await store.performAction([
+                                    "action": "update_bot_controls",
+                                    "aiCategories": updated,
+                                ])
+                            }
+                        } label: {
+                            WonderIcon(name: .trash, size: 16, color: TKTheme.accentRed)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("AI Categories")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hideBottomDock = true }
+    }
+}
+
+// MARK: - Sub-page 5: AI Bot Rules & Guardrails
+struct AIRulesSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+    @State private var newApproved = ""
+    @State private var newBlocked = ""
+
+    private var approved: [String] { store.overview?.botControls.approvedAnswers ?? [] }
+    private var blocked: [String] { store.overview?.botControls.blockedTopics ?? [] }
+
+    var body: some View {
+        List {
+            Section("Approved AI Answers") {
+                HStack {
+                    TextField("Add approved response rule...", text: $newApproved)
+                    Button("Add") {
+                        let trimmed = newApproved.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        let updated = approved + [trimmed]
+                        newApproved = ""
+                        Task {
+                            _ = await store.performAction([
+                                "action": "update_bot_controls",
+                                "approvedAnswers": updated,
+                            ])
+                            store.showToast("AI rule saved!")
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(newApproved.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                ForEach(approved, id: \.self) { rule in
+                    HStack(alignment: .top) {
+                        Text(rule)
+                            .font(.caption)
+                        Spacer()
+                        Button(role: .destructive) {
+                            let updated = approved.filter { $0 != rule }
+                            Task {
+                                _ = await store.performAction([
+                                    "action": "update_bot_controls",
+                                    "approvedAnswers": updated,
+                                ])
+                            }
+                        } label: {
+                            WonderIcon(name: .trash, size: 15, color: TKTheme.accentRed)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Section("Blocked Topics (Never Auto-Answer)") {
+                HStack {
+                    TextField("Add blocked topic...", text: $newBlocked)
+                    Button("Add") {
+                        let trimmed = newBlocked.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else { return }
+                        let updated = blocked + [trimmed]
+                        newBlocked = ""
+                        Task {
+                            _ = await store.performAction([
+                                "action": "update_bot_controls",
+                                "blockedTopics": updated,
+                            ])
+                            store.showToast("Blocked topic added!")
+                        }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(newBlocked.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                ForEach(blocked, id: \.self) { topic in
+                    HStack {
+                        Text(topic)
+                            .font(.subheadline)
+                            .foregroundStyle(TKTheme.accentRed)
+                        Spacer()
+                        Button(role: .destructive) {
+                            let updated = blocked.filter { $0 != topic }
+                            Task {
+                                _ = await store.performAction([
+                                    "action": "update_bot_controls",
+                                    "blockedTopics": updated,
+                                ])
+                            }
+                        } label: {
+                            WonderIcon(name: .trash, size: 15, color: TKTheme.accentRed)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("AI Rules & Guardrails")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hideBottomDock = true }
+    }
+}
+
+// MARK: - Sub-page 6: Suggest Website Edit
+struct SuggestEditSettingsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+    @State private var editSection = "Homepage"
+    @State private var editRequestText = ""
+    @State private var isSubmitting = false
+
+    var body: some View {
+        List {
+            Section("New Edit Request to Method & Motion") {
+                Picker("Section", selection: $editSection) {
+                    ForEach(["Homepage", "About", "Machinery", "Contact"], id: \.self) { s in
+                        Text(s).tag(s)
+                    }
+                }
+                TextField("Describe the website update you want...", text: $editRequestText, axis: .vertical)
+                    .lineLimit(3...5)
+                Button(isSubmitting ? "Sending..." : "Send Edit Request") {
+                    Task {
+                        isSubmitting = true
+                        defer { isSubmitting = false }
+                        let ok = await store.performAction([
+                            "action": "create_site_edit_request",
+                            "section": editSection,
+                            "request": editRequestText,
+                        ])
+                        if ok {
+                            editRequestText = ""
+                            store.showToast("Request sent to Method & Motion!")
+                        }
+                    }
+                }
+                .fontWeight(.bold)
+                .disabled(editRequestText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSubmitting)
+            }
+
+            if let reqs = store.overview?.siteEditRequests, !reqs.isEmpty {
+                Section("Recent Requests") {
+                    ForEach(reqs) { r in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(r.section)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Spacer()
+                                Text(r.status.capitalized)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(r.status == "completed" ? TKTheme.accentGreen : TKTheme.secondaryInk)
+                            }
+                            Text(r.request)
+                                .font(.caption)
+                                .foregroundStyle(TKTheme.secondaryInk)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(TKTheme.canvas)
+        .navigationTitle("Suggest Website Edit")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hideBottomDock = true }
+    }
+}
+
+// MARK: - Notifications Modal with Deep-Link Navigation
 struct NotificationsView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss

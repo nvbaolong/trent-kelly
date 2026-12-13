@@ -23,7 +23,7 @@ struct RootShellView: View {
                 case .projects:
                     ProjectsView(hideBottomDock: $hideBottomDock)
                 case .settings:
-                    SettingsView()
+                    SettingsView(hideBottomDock: $hideBottomDock)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

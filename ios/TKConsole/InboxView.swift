@@ -38,12 +38,40 @@ struct InboxView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-                Picker("Channel", selection: $bindableStore.selectedInboxChannel) {
+                // Channel Pill Tabs with Unread Counters (Matches PWA!)
+                HStack(spacing: 8) {
                     ForEach(InboxChannelTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        let isSelected = store.selectedInboxChannel == tab
+                        let unread = unreadCount(for: tab)
+                        Button {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                store.selectedInboxChannel = tab
+                            }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(tab.rawValue)
+                                    .font(.caption.weight(.bold))
+                                if unread > 0 {
+                                    Text("\(unread)")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(TKTheme.accentRed)
+                                        .clipShape(Capsule())
+                                }
+                            }
+                            .foregroundStyle(isSelected ? .white : TKTheme.secondaryInk)
+                            .padding(.horizontal, 14)
+                            .frame(height: 36)
+                            .background(isSelected ? TKTheme.ink : TKTheme.surface)
+                            .clipShape(Capsule())
+                            .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
                     }
+                    Spacer()
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal, 16)
 
                 ScrollView {
@@ -102,22 +130,42 @@ struct InboxView: View {
         }
     }
 
-    private func emailRow(_ thread: EmailThread) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Circle()
-                .fill(thread.status == "unread" ? TKTheme.accentRed : Color.clear)
-                .frame(width: 8, height: 8)
-                .padding(.top, 7)
+    private func unreadCount(for tab: InboxChannelTab) -> Int {
+        guard let ov = store.overview else { return 0 }
+        switch tab {
+        case .chat: return ov.conversations.filter { $0.unreadByTrent > 0 }.count
+        case .email: return ov.emails.filter { $0.status == "unread" }.count
+        case .linkedin: return ov.linkedin.filter { $0.status == "unread" }.count
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+    private func emailRow(_ thread: EmailThread) -> some View {
+        let initial = String(thread.fromName.prefix(1)).uppercased()
+        return HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                Text(initial)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(thread.status == "unread" ? .white : TKTheme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(thread.status == "unread" ? TKTheme.ink : TKTheme.surfaceSoft)
+                    .clipShape(Circle())
+                if thread.status == "unread" {
+                    Circle()
+                        .fill(TKTheme.accentRed)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
                     Text(thread.fromName)
                         .font(.subheadline.weight(thread.status == "unread" ? .bold : .semibold))
                         .foregroundStyle(TKTheme.ink)
                         .lineLimit(1)
                     if thread.isLiveGmail {
                         Text("Gmail")
-                            .font(.caption2.weight(.bold))
+                            .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(TKTheme.accentBlue)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -125,9 +173,7 @@ struct InboxView: View {
                             .clipShape(Capsule())
                     }
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(TKTheme.mutedInk)
+                    WonderIcon(name: .chevronRight, size: 13, color: TKTheme.mutedInk)
                 }
                 Text(thread.subject)
                     .font(.caption.weight(.semibold))
