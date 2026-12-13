@@ -176,9 +176,14 @@ struct ProjectRecord: Codable, Identifiable, Hashable {
 
 struct ProjectMilestone: Codable, Identifiable, Hashable {
     let id: String
-    let title: String
-    let dueDate: String
+    let label: String?
+    let title: String?
+    let dueDate: String?
     let done: Bool
+
+    var displayTitle: String {
+        label ?? title ?? "Milestone"
+    }
 }
 
 struct ProjectNote: Codable, Identifiable, Hashable {

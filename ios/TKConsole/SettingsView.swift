@@ -131,50 +131,177 @@ struct NotificationsView: View {
                 if let ov = store.overview {
                     let unreadEmails = ov.emails.filter { $0.status == "unread" }
                     let unreadChats = ov.conversations.filter { $0.unreadByTrent > 0 }
+                    let unreadLinkedIn = ov.linkedin.filter { $0.status == "unread" }
+                    let upcomingCalls = Array(ov.bookings.filter { $0.status == "confirmed" }.prefix(4))
+                    let urgentTasks = ov.dailyChecklist.filter { $0.source == "custom" && !$0.done && $0.priority == "urgent" }
+                    let activeMilestones = ov.projects.compactMap { proj -> (ProjectRecord, ProjectMilestone)? in
+                        guard proj.status == "active", let next = proj.milestones.first(where: { !$0.done }) else { return nil }
+                        return (proj, next)
+                    }
+                    let newQuotes = ov.quotes.filter { $0.status == "new" }
+                    let pendingEdits = Array(ov.siteEditRequests.filter { $0.status == "sent" }.prefix(3))
 
-                    if unreadEmails.isEmpty && unreadChats.isEmpty {
+                    let isEmpty = unreadEmails.isEmpty && unreadChats.isEmpty && unreadLinkedIn.isEmpty &&
+                        upcomingCalls.isEmpty && urgentTasks.isEmpty && activeMilestones.isEmpty &&
+                        newQuotes.isEmpty && pendingEdits.isEmpty
+
+                    if isEmpty {
                         ContentUnavailableView(
                             "All Caught Up",
                             systemImage: "bell.slash",
-                            description: Text("No unread messages or alerts right now.")
+                            description: Text("No actionable notifications right now.")
                         )
                     } else {
                         if !unreadEmails.isEmpty {
                             Section("Unread Emails") {
                                 ForEach(unreadEmails) { email in
                                     Button {
-                                        dismiss()
+                                        store.selectedInboxChannel = .email
                                         store.activeTab = .inbox
+                                        store.deepLinkEmail = email
+                                        dismiss()
                                     } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(email.fromName)
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(TKTheme.ink)
-                                            Text(email.subject)
-                                                .font(.caption)
-                                                .foregroundStyle(TKTheme.secondaryInk)
-                                        }
+                                        notificationRow(
+                                            color: TKTheme.accentRed,
+                                            title: "\(email.fromName) · \(email.subject)",
+                                            subtitle: email.organization,
+                                            action: "Open email thread →"
+                                        )
                                     }
                                 }
                             }
                         }
 
                         if !unreadChats.isEmpty {
-                            Section("Live Chats") {
+                            Section("Live Website Chats") {
                                 ForEach(unreadChats) { chat in
                                     Button {
-                                        dismiss()
+                                        store.selectedInboxChannel = .chat
                                         store.activeTab = .inbox
+                                        store.deepLinkChat = chat
+                                        dismiss()
                                     } label: {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(chat.visitorName ?? "Website Visitor")
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(TKTheme.ink)
-                                            Text(chat.messages.last?.content ?? "New message")
-                                                .font(.caption)
-                                                .foregroundStyle(TKTheme.secondaryInk)
-                                                .lineLimit(1)
+                                        notificationRow(
+                                            color: TKTheme.accentBlue,
+                                            title: chat.visitorName ?? "Website Visitor",
+                                            subtitle: chat.messages.last?.content ?? "New website enquiry",
+                                            action: "Reply in chat →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !unreadLinkedIn.isEmpty {
+                            Section("LinkedIn Messages") {
+                                ForEach(unreadLinkedIn) { li in
+                                    Button {
+                                        store.selectedInboxChannel = .linkedin
+                                        store.activeTab = .inbox
+                                        store.deepLinkLinkedIn = li
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.ink,
+                                            title: li.senderName,
+                                            subtitle: li.company,
+                                            action: "Open LinkedIn →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !upcomingCalls.isEmpty {
+                            Section("Upcoming Calls") {
+                                ForEach(upcomingCalls) { b in
+                                    Button {
+                                        store.activeTab = .schedule
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.accentGreen,
+                                            title: "Call with \(b.name)",
+                                            subtitle: "\(b.organization) · \(b.date) at \(b.time)",
+                                            action: "View on schedule →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !urgentTasks.isEmpty {
+                            Section("Urgent Tasks") {
+                                ForEach(urgentTasks) { task in
+                                    Button {
+                                        store.activeTab = .schedule
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.accentYellow,
+                                            title: task.title,
+                                            subtitle: task.subtitle,
+                                            action: "Open urgent tasks →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !activeMilestones.isEmpty {
+                            Section("Project Milestones") {
+                                ForEach(activeMilestones, id: \.0.id) { proj, milestone in
+                                    Button {
+                                        if let cid = proj.companyId, let ws = CompanyWorkspaceID(rawValue: cid) {
+                                            store.activeCompany = ws
                                         }
+                                        store.activeTab = .projects
+                                        store.deepLinkProjectId = proj.id
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.ink,
+                                            title: "\(proj.name) · \(milestone.displayTitle)",
+                                            subtitle: "\(proj.clientName) · Target \(milestone.dueDate ?? proj.targetEndDate)",
+                                            action: "Open project detail →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !newQuotes.isEmpty {
+                            Section("Machinery POA Quotes") {
+                                ForEach(newQuotes) { q in
+                                    Button {
+                                        store.activeCompany = .tkMachinery
+                                        store.activeTab = .projects
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.accentYellow,
+                                            title: "POA Quote · \(q.organization)",
+                                            subtitle: "\(q.name) · \(q.items.joined(separator: ", "))",
+                                            action: "Open Machinery workspace →"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if !pendingEdits.isEmpty {
+                            Section("Website Edit Requests") {
+                                ForEach(pendingEdits) { req in
+                                    Button {
+                                        store.activeTab = .settings
+                                        dismiss()
+                                    } label: {
+                                        notificationRow(
+                                            color: TKTheme.mutedInk,
+                                            title: "Edit · \(req.section)",
+                                            subtitle: req.request,
+                                            action: "Open Settings →"
+                                        )
                                     }
                                 }
                             }
@@ -202,5 +329,27 @@ struct NotificationsView: View {
                 }
             }
         }
+    }
+
+    private func notificationRow(color: Color, title: String, subtitle: String, action: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            RoundedRectangle(cornerRadius: 3)
+                .fill(color)
+                .frame(width: 4, height: 42)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(TKTheme.ink)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(TKTheme.secondaryInk)
+                    .lineLimit(1)
+                Text(action)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(TKTheme.ink.opacity(0.7))
+            }
+        }
+        .padding(.vertical, 2)
     }
 }

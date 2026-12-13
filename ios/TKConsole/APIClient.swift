@@ -25,6 +25,13 @@ final class AppStore: NSObject {
     var showNewProjectSheet = false
     var editingProject: ProjectRecord?
 
+    // Deep-link navigation targets (used by Notifications to jump directly to exact item)
+    var selectedInboxChannel: InboxChannelTab = .email
+    var deepLinkEmail: EmailThread?
+    var deepLinkChat: ConversationSession?
+    var deepLinkLinkedIn: LinkedInThread?
+    var deepLinkProjectId: String?
+
     var aiMessages: [AIMessageItem] = []
     var isAiThinking = false
 
@@ -39,7 +46,15 @@ final class AppStore: NSObject {
 
     var unreadNotificationsCount: Int {
         guard let ov = overview else { return 0 }
-        return ov.counters.needsReply + ov.counters.newQuotes
+        let unreadEmails = ov.emails.filter { $0.status == "unread" }.count
+        let unreadChats = ov.conversations.filter { $0.unreadByTrent > 0 }.count
+        let unreadLinkedIn = ov.linkedin.filter { $0.status == "unread" }.count
+        let upcomingCalls = ov.bookings.filter { $0.status == "confirmed" }.prefix(4).count
+        let urgentTasks = ov.dailyChecklist.filter { $0.source == "custom" && !$0.done && $0.priority == "urgent" }.count
+        let activeMilestones = ov.projects.filter { $0.status == "active" && $0.milestones.contains(where: { !$0.done }) }.count
+        let newQuotes = ov.quotes.filter { $0.status == "new" }.count
+        let pendingEdits = ov.siteEditRequests.filter { $0.status == "sent" }.prefix(3).count
+        return unreadEmails + unreadChats + unreadLinkedIn + upcomingCalls + urgentTasks + activeMilestones + newQuotes + pendingEdits
     }
 
     func completeOnboardingDemoMode() {

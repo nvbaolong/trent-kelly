@@ -3,9 +3,10 @@ import SwiftUI
 struct InboxView: View {
     @Environment(AppStore.self) private var store
     @Binding var hideBottomDock: Bool
-    @State private var channel: InboxChannelTab = .email
 
     var body: some View {
+        @Bindable var bindableStore = store
+
         NavigationStack {
             VStack(spacing: 12) {
                 HStack {
@@ -37,7 +38,7 @@ struct InboxView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-                Picker("Channel", selection: $channel) {
+                Picker("Channel", selection: $bindableStore.selectedInboxChannel) {
                     ForEach(InboxChannelTab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
@@ -48,7 +49,7 @@ struct InboxView: View {
                 ScrollView {
                     LazyVStack(spacing: 10) {
                         if let ov = store.overview {
-                            switch channel {
+                            switch store.selectedInboxChannel {
                             case .email:
                                 ForEach(ov.emails) { thread in
                                     NavigationLink {
@@ -88,6 +89,15 @@ struct InboxView: View {
             }
             .background(TKTheme.canvas)
             .navigationBarHidden(true)
+            .navigationDestination(item: $bindableStore.deepLinkEmail) { thread in
+                EmailThreadDetailView(thread: thread, hideBottomDock: $hideBottomDock)
+            }
+            .navigationDestination(item: $bindableStore.deepLinkChat) { session in
+                ChatThreadDetailView(session: session, hideBottomDock: $hideBottomDock)
+            }
+            .navigationDestination(item: $bindableStore.deepLinkLinkedIn) { thread in
+                LinkedInThreadDetailView(thread: thread, hideBottomDock: $hideBottomDock)
+            }
             .onAppear { hideBottomDock = false }
         }
     }

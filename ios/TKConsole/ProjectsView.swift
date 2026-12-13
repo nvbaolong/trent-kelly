@@ -13,6 +13,8 @@ struct ProjectsView: View {
     }
 
     var body: some View {
+        @Bindable var bindableStore = store
+
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -94,6 +96,9 @@ struct ProjectsView: View {
                 await store.loadOverview(silent: true)
             }
             .navigationBarHidden(true)
+            .navigationDestination(item: $bindableStore.deepLinkProjectId) { pid in
+                ProjectDetailView(projectId: pid, hideBottomDock: $hideBottomDock)
+            }
             .onAppear { hideBottomDock = false }
         }
     }
@@ -227,13 +232,15 @@ struct ProjectDetailView: View {
                                             Image(systemName: m.done ? "checkmark.circle.fill" : "circle")
                                                 .foregroundStyle(m.done ? TKTheme.accentGreen : TKTheme.mutedInk)
                                             VStack(alignment: .leading, spacing: 2) {
-                                                Text(m.title)
+                                                Text(m.displayTitle)
                                                     .font(.subheadline.weight(.semibold))
                                                     .foregroundStyle(TKTheme.ink)
                                                     .strikethrough(m.done)
-                                                Text("Due \(m.dueDate)")
-                                                    .font(.caption2)
-                                                    .foregroundStyle(TKTheme.secondaryInk)
+                                                if let due = m.dueDate, !due.isEmpty {
+                                                    Text("Due \(due)")
+                                                        .font(.caption2)
+                                                        .foregroundStyle(TKTheme.secondaryInk)
+                                                }
                                             }
                                             Spacer()
                                         }
@@ -395,6 +402,8 @@ struct ProjectFormView: View {
     private let statuses = ["active", "planning", "on_hold", "completed"]
 
     var body: some View {
+        @Bindable var bindableStore = store
+
         NavigationStack {
             ZStack(alignment: .bottomTrailing) {
                 Form {

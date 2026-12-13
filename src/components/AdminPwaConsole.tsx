@@ -2462,12 +2462,21 @@ export default function AdminPwaConsole() {
     },
   ];
 
-  // Live Notifications feed (separate from Inbox)
+  // Live Notifications feed (complete actionable alerts with direct deep-link navigation)
   const notificationItems: Array<{
     id: string;
-    category: "Live Chat" | "Email" | "LinkedIn" | "Schedule" | "Quote";
+    category:
+      | "Email"
+      | "Live Chat"
+      | "LinkedIn"
+      | "Schedule"
+      | "Urgent Task"
+      | "Project"
+      | "Quote"
+      | "Website Edit";
     title: string;
     subtitle: string;
+    actionLabel: string;
     time: string;
     accentBg: string;
     accentText: string;
@@ -2476,6 +2485,22 @@ export default function AdminPwaConsole() {
   }> = [];
 
   if (data) {
+    // 1. Unread Primary Emails (Gmail + Demo) -> opens exact Email Thread Detail
+    for (const em of data.emails.filter((x) => x.status === "unread")) {
+      notificationItems.push({
+        id: `notif_email_${em.id}`,
+        category: "Email",
+        title: `${em.fromName} · ${em.subject}`,
+        subtitle: em.organization,
+        actionLabel: "Open email thread",
+        time: em.updatedAt,
+        accentBg: "bg-[#FDECEB]",
+        accentText: "text-[#C53929]",
+        dotColor: "bg-[#E54D3E]",
+        onOpen: () => openInboxThread("email", em.id),
+      });
+    }
+    // 2. Unread Live Website Chats -> opens exact Chat Thread Detail
     for (const c of data.conversations.filter((x) => x.unreadByTrent > 0)) {
       const name = c.visitorName || `Visitor · ${c.id.slice(-5)}`;
       const lastMsg = c.messages[c.messages.length - 1]?.content || "New website enquiry";
@@ -2484,32 +2509,22 @@ export default function AdminPwaConsole() {
         category: "Live Chat",
         title: `New chat from ${name}`,
         subtitle: lastMsg,
+        actionLabel: "Reply in chat",
         time: c.updatedAt,
-        accentBg: "bg-[#F3F2EF]",
-        accentText: "text-[#1C1C1C]",
-        dotColor: "bg-[#1C1C1C]",
+        accentBg: "bg-[#EAF1FE]",
+        accentText: "text-[#1E4FA8]",
+        dotColor: "bg-[#2F6FDB]",
         onOpen: () => openInboxThread("chat", c.id),
       });
     }
-    for (const em of data.emails.filter((x) => x.status === "unread")) {
-      notificationItems.push({
-        id: `notif_email_${em.id}`,
-        category: "Email",
-        title: `${em.fromName} · ${em.subject}`,
-        subtitle: em.organization,
-        time: em.updatedAt,
-        accentBg: "bg-[#F3F2EF]",
-        accentText: "text-[#1C1C1C]",
-        dotColor: "bg-[#E87A3E]",
-        onOpen: () => openInboxThread("email", em.id),
-      });
-    }
+    // 3. Unread LinkedIn Messages -> opens exact LinkedIn Thread Detail
     for (const li of data.linkedin.filter((x) => x.status === "unread")) {
       notificationItems.push({
         id: `notif_li_${li.id}`,
         category: "LinkedIn",
         title: `Message from ${li.senderName}`,
         subtitle: li.company,
+        actionLabel: "Open LinkedIn",
         time: li.updatedAt,
         accentBg: "bg-[#F3F2EF]",
         accentText: "text-[#1C1C1C]",
@@ -2517,35 +2532,109 @@ export default function AdminPwaConsole() {
         onOpen: () => openInboxThread("linkedin", li.id),
       });
     }
+    // 4. Upcoming Confirmed Calls -> opens Schedule on that exact date
+    for (const b of data.bookings.filter((x) => x.status === "confirmed").slice(0, 4)) {
+      notificationItems.push({
+        id: `notif_booking_${b.id}`,
+        category: "Schedule",
+        title: `Upcoming call · ${b.name}`,
+        subtitle: `${b.organization} · ${b.date} at ${b.time}`,
+        actionLabel: "View on schedule",
+        time: b.createdAt,
+        accentBg: "bg-[#E8F6EE]",
+        accentText: "text-[#1F7A4D]",
+        dotColor: "bg-[#1F7A4D]",
+        onOpen: () => {
+          setOpenThreadId(null);
+          setOpenProjectId(null);
+          setActiveTab("schedule");
+          setSelectedCalDate(b.date);
+        },
+      });
+    }
+    // 5. Urgent Custom Tasks not yet done -> opens Schedule & To-Do filtered to Urgent
+    for (const item of (data.dailyChecklist || []).filter(
+      (i) => i.source === "custom" && !i.done && i.priority === "urgent"
+    )) {
+      notificationItems.push({
+        id: `notif_todo_${item.sourceId}`,
+        category: "Urgent Task",
+        title: item.title,
+        subtitle: item.subtitle,
+        actionLabel: "Open urgent tasks",
+        time: baseTodayIso ? `${baseTodayIso}T09:00:00.000Z` : "",
+        accentBg: "bg-[#FFF7DC]",
+        accentText: "text-[#8A6412]",
+        dotColor: "bg-[#E5A00D]",
+        onOpen: () => {
+          setOpenThreadId(null);
+          setOpenProjectId(null);
+          setActiveTab("schedule");
+          setTodoFilter("urgent");
+        },
+      });
+    }
+    // 6. Pending Active Project Milestones -> switches to exact Company Workspace + opens exact Project Detail
+    for (const proj of (data.projects || []).filter((p) => p.status === "active")) {
+      const nextMilestone = proj.milestones.find((m) => !m.done);
+      if (nextMilestone) {
+        notificationItems.push({
+          id: `notif_proj_${proj.id}_${nextMilestone.id}`,
+          category: "Project",
+          title: `${proj.name} · ${nextMilestone.label}`,
+          subtitle: `${proj.clientName} · Target ${proj.targetEndDate || proj.startDate}`,
+          actionLabel: "Open project detail",
+          time: proj.updatedAt || proj.startDate,
+          accentBg: "bg-[#F3F2EF]",
+          accentText: "text-[#1C1C1C]",
+          dotColor: "bg-[#1C1C1C]",
+          onOpen: () => {
+            setOpenThreadId(null);
+            setProjectModalOpen(false);
+            setActiveCompanyId(proj.companyId || "tk_turf");
+            setActiveTab("business");
+            setOpenProjectId(proj.id);
+          },
+        });
+      }
+    }
+    // 7. New POA Machinery Quotes -> switches to TK Turf Machinery workspace & Projects
     for (const q of data.quotes.filter((x) => x.status === "new")) {
       notificationItems.push({
         id: `notif_quote_${q.id}`,
         category: "Quote",
         title: `New POA Quote · ${q.organization}`,
         subtitle: `${q.name} · ${q.items.join(", ")}`,
+        actionLabel: "Open Machinery workspace",
         time: q.createdAt,
-        accentBg: "bg-[#F3F2EF]",
-        accentText: "text-[#1C1C1C]",
+        accentBg: "bg-[#FFF7DC]",
+        accentText: "text-[#8A6412]",
         dotColor: "bg-[#E87A3E]",
         onOpen: () => {
+          setOpenThreadId(null);
+          setOpenProjectId(null);
+          setActiveCompanyId("tk_machinery");
           setActiveTab("business");
-          setBusinessSubTab("quotes");
         },
       });
     }
-    for (const b of data.bookings.filter((x) => x.status === "confirmed").slice(0, 3)) {
+    // 8. Pending Website Edit Requests -> opens Settings -> Suggest Edit
+    for (const req of (data.siteEditRequests || []).filter((r) => r.status === "sent").slice(0, 3)) {
       notificationItems.push({
-        id: `notif_booking_${b.id}`,
-        category: "Schedule",
-        title: `Upcoming call · ${b.name}`,
-        subtitle: `${b.organization} · ${b.date} at ${b.time}`,
-        time: b.createdAt,
+        id: `notif_edit_${req.id}`,
+        category: "Website Edit",
+        title: `Edit request · ${req.section}`,
+        subtitle: req.request,
+        actionLabel: "Open Settings",
+        time: req.createdAt,
         accentBg: "bg-[#F3F2EF]",
-        accentText: "text-[#1C1C1C]",
-        dotColor: "bg-[#15803D]",
+        accentText: "text-[#5A5752]",
+        dotColor: "bg-[#8E8B85]",
         onOpen: () => {
-          setActiveTab("schedule");
-          setSelectedCalDate(b.date);
+          setOpenThreadId(null);
+          setOpenProjectId(null);
+          setActiveTab("settings");
+          setSettingsSubTab("suggest");
         },
       });
     }
@@ -3791,6 +3880,9 @@ export default function AdminPwaConsole() {
                               {n.title}
                             </p>
                             <p className="text-xs text-[#7A7772] line-clamp-1">{n.subtitle}</p>
+                            <p className="text-[10px] font-bold text-[#1C1C1C]/70 pt-1">
+                              {n.actionLabel} →
+                            </p>
                           </div>
                           <AltArrowRightLinear
                             size={15}
