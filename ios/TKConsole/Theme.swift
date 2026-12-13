@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum TKTheme {
     static let canvas = Color(hex: 0xEFECE8)
@@ -8,7 +9,7 @@ enum TKTheme {
     static let ink = Color(hex: 0x1C1C1C)
     static let secondaryInk = Color(hex: 0x6E6A63)
     static let mutedInk = Color(hex: 0x8E8B85)
-    static let border = Color.black.opacity(0.05)
+    static let border = Color.black.opacity(0.06)
 
     static let accentYellow = Color(hex: 0xF2C94C)
     static let accentYellowSoft = Color(hex: 0xFFF7DC)
@@ -29,6 +30,33 @@ extension Color {
             blue: Double(hex & 0xFF) / 255.0,
             opacity: alpha
         )
+    }
+}
+
+/// Loads bundled PWA PNG/JPG images directly from Bundle.main
+struct BundleImageView: View {
+    let filename: String
+    var contentMode: ContentMode = .fill
+
+    private var uiImage: UIImage? {
+        let base = (filename as NSString).lastPathComponent
+        let name = (base as NSString).deletingPathExtension
+        let ext = (base as NSString).pathExtension
+        if let url = Bundle.main.url(forResource: name, withExtension: ext.isEmpty ? "png" : ext),
+           let img = UIImage(contentsOfFile: url.path) {
+            return img
+        }
+        return nil
+    }
+
+    var body: some View {
+        if let img = uiImage {
+            Image(uiImage: img)
+                .resizable()
+                .aspectRatio(contentMode: contentMode)
+        } else {
+            Color(hex: 0xE8E4DE)
+        }
     }
 }
 
@@ -106,35 +134,139 @@ struct CompanyLogoBadge: View {
             }
         }
         .frame(width: size, height: size)
-        .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
+        .overlay(
+            RoundedRectangle(cornerRadius: size * 0.34, style: .continuous)
+                .stroke(Color.white.opacity(0.28), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.1), radius: 8, y: 3)
     }
 }
 
+/// Real PWA Cricket AI Mascot Avatar (loaded from bundled trent-ai-avatar.png)
 struct AIAvatarBadge: View {
     var size: CGFloat = 44
+    var lookingDown: Bool = false
 
     var body: some View {
-        ZStack {
-            Circle()
-                .fill(TKTheme.accentYellow)
-            Circle()
-                .stroke(TKTheme.ink.opacity(0.08), lineWidth: 1)
-            VStack(spacing: 2) {
-                HStack(spacing: size * 0.12) {
-                    Circle().fill(TKTheme.ink).frame(width: size * 0.13, height: size * 0.13)
-                    Circle().fill(TKTheme.ink).frame(width: size * 0.13, height: size * 0.13)
-                }
-                Capsule()
-                    .fill(TKTheme.ink)
-                    .frame(width: size * 0.24, height: size * 0.08)
-            }
-            .padding(size * 0.2)
-            .background(
-                RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
-                    .fill(Color.white.opacity(0.92))
-            )
-        }
+        BundleImageView(
+            filename: lookingDown ? "trent-ai-avatar-down.png" : "trent-ai-avatar.png",
+            contentMode: .fit
+        )
         .frame(width: size, height: size)
+    }
+}
+
+// MARK: - Apple Liquid Glass Modifiers (Native iOS 26 .glassEffect + Specular Glass Fallback for iOS 17/18)
+
+struct TKLiquidGlassRectModifier: ViewModifier {
+    var cornerRadius: CGFloat = 24
+    var tint: Color = .white
+    var opacity: Double = 0.62
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.tint(tint.opacity(0.18)).interactive(), in: .rect(cornerRadius: cornerRadius))
+        } else {
+            fallbackGlass(content)
+        }
+        #else
+        fallbackGlass(content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func fallbackGlass(_ content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    tint.opacity(opacity + 0.14),
+                                    tint.opacity(opacity * 0.72),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.85),
+                                Color.white.opacity(0.22),
+                                Color.black.opacity(0.06),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.1
+                    )
+            )
+            .shadow(color: Color(hex: 0x1C1A17).opacity(0.08), radius: 16, y: 6)
+    }
+}
+
+struct TKLiquidGlassCapsuleModifier: ViewModifier {
+    var tint: Color = .white
+    var dark: Bool = false
+
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(.regular.tint(dark ? Color.black.opacity(0.75) : tint.opacity(0.25)).interactive(), in: .capsule)
+        } else {
+            fallbackGlass(content)
+        }
+        #else
+        fallbackGlass(content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func fallbackGlass(_ content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    Capsule().fill(dark ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(.ultraThinMaterial))
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: dark
+                                ? [Color(hex: 0x2B2A28).opacity(0.92), Color(hex: 0x141413).opacity(0.96)]
+                                : [tint.opacity(0.76), tint.opacity(0.46)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            )
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(dark ? 0.34 : 0.9),
+                                Color.white.opacity(0.16),
+                                Color.black.opacity(0.08),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.1
+                    )
+            )
+            .shadow(color: Color(hex: 0x1C1A17).opacity(dark ? 0.24 : 0.11), radius: 18, y: 8)
     }
 }
 
@@ -145,18 +277,20 @@ struct TKCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(padding)
-            .background(TKTheme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(TKTheme.border, lineWidth: 1)
-            )
-            .shadow(color: Color(hex: 0x1C1A17).opacity(0.03), radius: 10, y: 3)
+            .modifier(TKLiquidGlassRectModifier(cornerRadius: cornerRadius, tint: .white, opacity: 0.68))
     }
 }
 
 extension View {
     func tkCard(cornerRadius: CGFloat = 24, padding: CGFloat = 16) -> some View {
         modifier(TKCardModifier(cornerRadius: cornerRadius, padding: padding))
+    }
+
+    func tkLiquidGlass(cornerRadius: CGFloat = 24, tint: Color = .white, opacity: Double = 0.62) -> some View {
+        modifier(TKLiquidGlassRectModifier(cornerRadius: cornerRadius, tint: tint, opacity: opacity))
+    }
+
+    func tkLiquidGlassCapsule(tint: Color = .white, dark: Bool = false) -> some View {
+        modifier(TKLiquidGlassCapsuleModifier(tint: tint, dark: dark))
     }
 }

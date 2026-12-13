@@ -8,18 +8,14 @@ struct TrentAIView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top Bar with Home Button on Left
+            // Top Bar with Liquid Glass Home Button on Left
             HStack {
                 Button {
                     dismiss()
                 } label: {
-                    Image(systemName: "house.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(TKTheme.ink)
+                    WonderIcon(name: .grid, size: 18, color: TKTheme.ink)
                         .frame(width: 40, height: 40)
-                        .background(TKTheme.surface)
-                        .clipShape(Circle())
-                        .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                        .tkLiquidGlassCapsule(tint: .white, dark: false)
                 }
                 .buttonStyle(.plain)
                 Spacer()
@@ -35,7 +31,7 @@ struct TrentAIView: View {
                             .font(.title2.weight(.black))
                             .foregroundStyle(TKTheme.ink)
 
-                        AIAvatarBadge(size: 88)
+                        AIAvatarBadge(size: 112, lookingDown: true)
 
                         if let summary = store.overview?.checklistSummary {
                             Text("Hi Trent, you have \(summary.remaining) items today")
@@ -192,8 +188,9 @@ struct PageAIAvatarButton: View {
         Button {
             showSheet = true
         } label: {
-            AIAvatarBadge(size: 36)
-                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
+            AIAvatarBadge(size: 32)
+                .frame(width: 40, height: 40)
+                .tkLiquidGlassCapsule(tint: .white, dark: false)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Ask AI Assistant")

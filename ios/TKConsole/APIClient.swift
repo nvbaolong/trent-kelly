@@ -9,7 +9,7 @@ import UIKit
 final class AppStore: NSObject {
     static let baseURL = URL(string: "https://tren-eta.vercel.app")!
 
-    var overview: OverviewResponse?
+    var overview: OverviewResponse? = DemoData.makeOverview()
     var isLoading = false
     var isRefreshing = false
     var errorMessage: String?

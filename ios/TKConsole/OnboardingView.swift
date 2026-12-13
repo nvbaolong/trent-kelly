@@ -11,7 +11,7 @@ struct OnboardingView: View {
                 Spacer()
 
                 VStack(spacing: 14) {
-                    AIAvatarBadge(size: 86)
+                    AIAvatarBadge(size: 108)
                         .shadow(color: Color.black.opacity(0.08), radius: 14, y: 6)
 
                     Text("TK EXECUTIVE CONSOLE")
@@ -37,17 +37,17 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 14) {
                     featureRow(
-                        icon: "envelope.badge.fill",
+                        icon: .mail,
                         title: "Real Gmail Inbox & Replies",
-                        subtitle: "Read threads and send replies directly via Google OAuth."
+                        subtitle: "Primary important emails only — no spam or promotions."
                     )
                     featureRow(
-                        icon: "sparkles",
+                        icon: .star,
                         title: "AI Drafts & Voice Auto-Fill",
                         subtitle: "Draft client responses or dictate new project details."
                     )
                     featureRow(
-                        icon: "square.stack.3d.up.fill",
+                        icon: .folder,
                         title: "3 Workspaces, 1 Console",
                         subtitle: "Switch between TK Turf, Machinery, and 22 Yards instantly."
                     )
@@ -114,11 +114,9 @@ struct OnboardingView: View {
         }
     }
 
-    private func featureRow(icon: String, title: String, subtitle: String) -> some View {
+    private func featureRow(icon: WonderIconName, title: String, subtitle: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
+            WonderIcon(name: icon, size: 16, color: .white)
                 .frame(width: 30, height: 30)
                 .background(TKTheme.ink)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))

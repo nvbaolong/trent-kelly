@@ -49,9 +49,7 @@ struct RootShellView: View {
                                 store.showNewProjectSheet = true
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: "briefcase.fill")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.white)
+                                    WonderIcon(name: .folderPlus, size: 18, color: .white)
                                         .frame(width: 36, height: 36)
                                         .background(TKTheme.ink)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -67,7 +65,7 @@ struct RootShellView: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
-                                .background(TKTheme.surfaceSubtle)
+                                .background(Color.white.opacity(0.6))
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(.plain)
@@ -77,9 +75,7 @@ struct RootShellView: View {
                                 store.showNewTaskSheet = true
                             } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: "checklist")
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(TKTheme.ink)
+                                    WonderIcon(name: .list, size: 18, color: TKTheme.ink)
                                         .frame(width: 36, height: 36)
                                         .background(TKTheme.accentYellow)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -95,20 +91,14 @@ struct RootShellView: View {
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)
-                                .background(TKTheme.surfaceSubtle)
+                                .background(Color.white.opacity(0.6))
                                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
                         .padding(10)
-                        .frame(width: 236)
-                        .background(TKTheme.surface)
-                        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                .stroke(TKTheme.border, lineWidth: 1)
-                        )
-                        .shadow(color: Color.black.opacity(0.16), radius: 24, y: 10)
+                        .frame(width: 242)
+                        .tkLiquidGlass(cornerRadius: 24, tint: .white, opacity: 0.72)
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 86)
@@ -116,7 +106,7 @@ struct RootShellView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Floating Bottom Pill Navigation + Circular "+" Button
+            // Liquid Glass Floating Bottom Pill Navigation + Circular "+" Button
             if !hideBottomDock {
                 HStack(spacing: 10) {
                     HStack(spacing: 2) {
@@ -129,18 +119,22 @@ struct RootShellView: View {
                                 }
                             } label: {
                                 ZStack(alignment: .topTrailing) {
-                                    Image(systemName: tab.systemImage)
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(isActive ? TKTheme.ink : TKTheme.mutedInk)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 44)
-                                        .background(
-                                            Group {
-                                                if isActive {
-                                                    Capsule().fill(TKTheme.surfaceSoft)
-                                                }
+                                    WonderIcon(
+                                        name: tab.wonderIcon,
+                                        size: 20,
+                                        color: isActive ? TKTheme.ink : TKTheme.mutedInk
+                                    )
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 44)
+                                    .background(
+                                        Group {
+                                            if isActive {
+                                                Capsule()
+                                                    .fill(Color.white.opacity(0.82))
+                                                    .shadow(color: Color.black.opacity(0.06), radius: 6, y: 2)
                                             }
-                                        )
+                                        }
+                                    )
 
                                     if tab == .inbox && !isActive && (store.overview?.counters.needsReply ?? 0) > 0 {
                                         Circle()
@@ -156,25 +150,17 @@ struct RootShellView: View {
                         }
                     }
                     .padding(6)
-                    .background(.ultraThinMaterial)
-                    .background(TKTheme.surface.opacity(0.92))
-                    .clipShape(Capsule())
-                    .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
-                    .shadow(color: Color(hex: 0x1C1A17).opacity(0.09), radius: 18, y: 8)
+                    .tkLiquidGlassCapsule(tint: .white, dark: false)
 
                     Button {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
                             showQuickAddMenu.toggle()
                         }
                     } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 20, weight: .medium))
-                            .foregroundStyle(.white)
+                        WonderIcon(name: .plus, size: 22, color: .white)
                             .rotationEffect(.degrees(showQuickAddMenu ? 45 : 0))
                             .frame(width: 56, height: 56)
-                            .background(TKTheme.ink)
-                            .clipShape(Circle())
-                            .shadow(color: Color(hex: 0x1C1A17).opacity(0.22), radius: 14, y: 6)
+                            .tkLiquidGlassCapsule(dark: true)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Quick Add")
@@ -242,7 +228,11 @@ struct WorkspaceDrawerOverlay: View {
                 }
 
             VStack(alignment: .leading, spacing: 20) {
-                HStack {
+                HStack(spacing: 10) {
+                    BundleImageView(filename: "trent-kelly.png", contentMode: .fill)
+                        .frame(width: 40, height: 40)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Trent Kelly")
                             .font(.headline.weight(.bold))
@@ -250,6 +240,7 @@ struct WorkspaceDrawerOverlay: View {
                         Text(store.overview?.googleAuth?.email ?? "trent@tkturfservices.com.au")
                             .font(.caption)
                             .foregroundStyle(TKTheme.secondaryInk)
+                            .lineLimit(1)
                     }
                     Spacer()
                     Button {
@@ -257,9 +248,7 @@ struct WorkspaceDrawerOverlay: View {
                             store.showWorkspaceDrawer = false
                         }
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(TKTheme.secondaryInk)
+                        WonderIcon(name: .close, size: 15, color: TKTheme.secondaryInk)
                             .frame(width: 30, height: 30)
                             .background(TKTheme.surfaceSoft)
                             .clipShape(Circle())

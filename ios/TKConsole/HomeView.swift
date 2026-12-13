@@ -95,16 +95,11 @@ struct HomeView: View {
                             .background(TKTheme.accentRed)
                             .clipShape(Capsule())
                     }
-                    Image(systemName: "bell.fill")
-                        .font(.subheadline)
-                        .foregroundStyle(TKTheme.ink)
+                    WonderIcon(name: .bell, size: 18, color: TKTheme.ink)
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 40)
-                .background(TKTheme.surface)
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.04), radius: 8, y: 2)
+                .tkLiquidGlassCapsule(tint: .white, dark: false)
             }
             .buttonStyle(.plain)
         }
@@ -319,6 +314,13 @@ struct HomeView: View {
                                 ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
                             } label: {
                                 VStack(alignment: .leading, spacing: 10) {
+                                    if let photo = project.photos?.first, !photo.isEmpty {
+                                        BundleImageView(filename: photo, contentMode: .fill)
+                                            .frame(height: 92)
+                                            .frame(maxWidth: .infinity)
+                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    }
+
                                     HStack {
                                         Text(project.code)
                                             .font(.caption2.weight(.bold))

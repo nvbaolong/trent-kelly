@@ -118,6 +118,13 @@ struct ProjectsView: View {
 
     private func projectCard(_ p: ProjectRecord) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let photo = p.photos?.first, !photo.isEmpty {
+                BundleImageView(filename: photo, contentMode: .fill)
+                    .frame(height: 120)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            }
+
             HStack {
                 Text(p.code)
                     .font(.caption2.weight(.bold))
@@ -176,8 +183,21 @@ struct ProjectDetailView: View {
             ScrollView {
                 if let p = project {
                     VStack(alignment: .leading, spacing: 16) {
-                        // Header Info
-                        VStack(alignment: .leading, spacing: 6) {
+                        // Header Info + Bundled PWA Site Photos
+                        VStack(alignment: .leading, spacing: 8) {
+                            if let photos = p.photos, !photos.isEmpty {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(photos, id: \.self) { imgName in
+                                            BundleImageView(filename: imgName, contentMode: .fill)
+                                                .frame(width: 220, height: 132)
+                                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                        }
+                                    }
+                                }
+                                .padding(.bottom, 4)
+                            }
+
                             HStack {
                                 Text(p.code)
                                     .font(.caption.weight(.bold))
@@ -597,9 +617,7 @@ struct VoiceListeningSheet: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(.white)
+                        WonderIcon(name: .close, size: 16, color: .white)
                             .frame(width: 36, height: 36)
                             .background(Color(hex: 0x3D3D3D))
                             .clipShape(Circle())
@@ -678,9 +696,7 @@ struct VoiceListeningSheet: View {
                             showKeyboard.toggle()
                         }
                     } label: {
-                        Image(systemName: "keyboard")
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
+                        WonderIcon(name: .keyboard, size: 17, color: .white)
                             .frame(width: 36, height: 36)
                             .background(Color(hex: 0x3D3D3D))
                             .clipShape(Circle())
@@ -711,9 +727,7 @@ struct VoiceListeningSheet: View {
                             pulse = true
                         }
                     } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
+                        WonderIcon(name: .refresh, size: 16, color: .white)
                             .frame(width: 36, height: 36)
                             .background(Color(hex: 0x3D3D3D))
                             .clipShape(Circle())
@@ -722,9 +736,7 @@ struct VoiceListeningSheet: View {
                 }
             }
             .padding(16)
-            .background(Color.white)
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .shadow(color: Color.black.opacity(0.18), radius: 28, y: 12)
+            .tkLiquidGlass(cornerRadius: 24, tint: .white, opacity: 0.86)
             .padding(.horizontal, 18)
         }
         .presentationBackground(.clear)

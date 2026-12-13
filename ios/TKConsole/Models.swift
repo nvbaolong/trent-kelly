@@ -281,13 +281,13 @@ enum AppTab: String, CaseIterable, Identifiable {
         }
     }
 
-    var systemImage: String {
+    var wonderIcon: WonderIconName {
         switch self {
-        case .home: return "house.fill"
-        case .inbox: return "tray.fill"
-        case .schedule: return "calendar"
-        case .projects: return "briefcase.fill"
-        case .settings: return "gearshape.fill"
+        case .home: return .grid
+        case .inbox: return .mail
+        case .schedule: return .clockBadge
+        case .projects: return .folder
+        case .settings: return .settings
         }
     }
 }
