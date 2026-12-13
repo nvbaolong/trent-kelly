@@ -573,6 +573,13 @@ export default function AdminPwaConsole() {
       role: "trent" | "ai";
       text: string;
       actions?: string[];
+      suggestedDrafts?: Array<{
+        channel: "email" | "chat";
+        threadId: string;
+        recipient: string;
+        subject?: string;
+        body: string;
+      }>;
       handoff?: {
         sessionId: string;
         visitorName: string;
@@ -653,6 +660,7 @@ export default function AdminPwaConsole() {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [timeGreeting, setTimeGreeting] = useState<string>("Morning, Trent");
+  const [aiSuggestionIdx, setAiSuggestionIdx] = useState<number>(0);
   const [upcomingWeekdays, setUpcomingWeekdays] = useState<Array<{ iso: string; label: string }>>([]);
   const [calendarStrip, setCalendarStrip] = useState<
     Array<{ iso: string; dayName: string; dayNum: string; isToday: boolean }>
@@ -1696,9 +1704,16 @@ export default function AdminPwaConsole() {
       const json = await res.json();
       const replyText = json?.reply || "All sorted for you, Trent.";
       const actions: string[] = Array.isArray(json?.actionsExecuted) ? json.actionsExecuted : [];
+      const suggestedDrafts = Array.isArray(json?.suggestedDrafts) ? json.suggestedDrafts : [];
       setAiMessages((prev) => [
         ...prev,
-        { id: `a_${Date.now()}`, role: "ai", text: replyText, actions },
+        {
+          id: `a_${Date.now()}`,
+          role: "ai",
+          text: replyText,
+          actions,
+          suggestedDrafts: suggestedDrafts.length > 0 ? suggestedDrafts : undefined,
+        },
       ]);
       if (actions.length > 0) {
         fetchOverview(true);
@@ -2142,7 +2157,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Website Chat: ${visitorLabel}`,
       subtitle: shortBrief,
-      cardStyle: "bg-white border border-red-400",
+      cardStyle: "bg-white border border-black/[0.04]",
       ctaLabel: "Open Chat",
       onTap: () => openInboxThread("chat", nextUnreadChat.id),
     });
@@ -2154,7 +2169,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Reply to ${nextUnreadEmail.fromName}`,
       subtitle: nextUnreadEmail.organization,
-      cardStyle: "bg-white border border-red-400",
+      cardStyle: "bg-white border border-black/[0.04]",
       ctaLabel: "Open Email",
       onTap: () => openInboxThread("email", nextUnreadEmail.id),
     });
@@ -2167,7 +2182,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Reply to ${li.senderName}`,
       subtitle: li.company,
-      cardStyle: "bg-white border border-red-400",
+      cardStyle: "bg-white border border-black/[0.04]",
       ctaLabel: "Open Message",
       onTap: () => openInboxThread("linkedin", li.id),
     });
@@ -2179,7 +2194,7 @@ export default function AdminPwaConsole() {
       priority: "urgent",
       title: `Call with ${nextBooking.name}`,
       subtitle: `${nextBooking.date} · ${nextBooking.time}`,
-      cardStyle: "bg-white border border-red-400",
+      cardStyle: "bg-white border border-black/[0.04]",
       ctaLabel: "View Schedule",
       onTap: () => {
         setAiModalOpen(false);
@@ -2195,7 +2210,7 @@ export default function AdminPwaConsole() {
       priority: "later",
       title: `POA Quote: ${nextQuote.organization}`,
       subtitle: nextQuote.items.join(", "),
-      cardStyle: "bg-white border border-sky-400",
+      cardStyle: "bg-white border border-black/[0.04]",
       ctaLabel: "View Quote",
       onTap: () => {
         setAiModalOpen(false);
@@ -2223,7 +2238,107 @@ export default function AdminPwaConsole() {
   const urgentCount = aiSuggestedTodos.filter((t) => t.priority === "urgent").length;
   const laterCount = aiSuggestedTodos.filter((t) => t.priority === "later").length;
 
-  // Helper for gentle soft pastel card & bar styles across To-Do, Home & Schedule
+  // Cross-workspace contextual AI "What to do next" suggestions (covers ALL 3 businesses)
+  const allWorkspaceAiSuggestions = (() => {
+    const list: Array<{ id: string; tag: string; text: string; prompt: string }> = [];
+    const allProjects = data?.projects || [];
+    const workspaceNameOf = (cid?: CompanyWorkspaceId) =>
+      cid === "tk_machinery" ? "TK Machinery" : cid === "tk_academy" ? "22 Yards" : "TK Turf";
+
+    // 1. Weather / high-moisture pitch check context across all turf projects
+    const wetProject = allProjects.find(
+      (p) => p.status === "active" && (p.moisturePct >= 28 || p.name.toLowerCase().includes("drainage"))
+    );
+    if (wetProject) {
+      list.push({
+        id: `sug_weather_${wetProject.id}`,
+        tag: `Weather · ${workspaceNameOf(wetProject.companyId)}`,
+        text: `Rain & ${wetProject.moisturePct}% moisture — cancel ${wetProject.clientName.split(" ")[0]} pitch check`,
+        prompt: `Rain forecast and ${wetProject.moisturePct}% square moisture at ${wetProject.venue}. Help me reschedule the pitch inspection for ${wetProject.clientName} and draft a short note to ${wetProject.contactName || "the curator"}.`,
+      });
+    } else {
+      list.push({
+        id: "sug_weather_default",
+        tag: "Weather · TK Turf",
+        text: "Showers forecast — shift morning pitch check to afternoon",
+        prompt: "Rain is forecast this morning. Help me reschedule today's outdoor pitch inspection and notify the venue curator.",
+      });
+    }
+
+    // 2. Urgent inbox enquiry (Live Chat / Email / LinkedIn across all businesses)
+    if (nextUnreadChat) {
+      const name = nextUnreadChat.visitorName || "website visitor";
+      list.push({
+        id: `sug_chat_${nextUnreadChat.id}`,
+        tag: "Inbox · All Biz",
+        text: `Reply to ${name} in live chat while they're active`,
+        prompt: `Draft a quick, helpful reply to ${name} in website live chat.`,
+      });
+    } else if (nextUnreadEmail && nextUnreadEmail.status === "unread") {
+      list.push({
+        id: `sug_email_${nextUnreadEmail.id}`,
+        tag: "Email · All Biz",
+        text: `Answer ${nextUnreadEmail.fromName} (${nextUnreadEmail.organization})`,
+        prompt: `Draft a concise reply to ${nextUnreadEmail.fromName} from ${nextUnreadEmail.organization} regarding "${nextUnreadEmail.subject}".`,
+      });
+    }
+
+    // 3. TK Machinery pending POA quote or proposal
+    if (nextQuote) {
+      list.push({
+        id: `sug_quote_${nextQuote.id}`,
+        tag: "TK Machinery",
+        text: `Send POA pricing to ${nextQuote.organization} for ${nextQuote.items[0] || "equipment"}`,
+        prompt: `Help me prepare and send a POA equipment quote for ${nextQuote.organization} (${nextQuote.items.join(", ")}).`,
+      });
+    } else {
+      const proposalProj = allProjects.find((p) => p.status === "proposal");
+      if (proposalProj) {
+        list.push({
+          id: `sug_prop_${proposalProj.id}`,
+          tag: workspaceNameOf(proposalProj.companyId),
+          text: `Follow up $${Math.round(proposalProj.contractValueAud / 1000)}k proposal with ${proposalProj.clientName}`,
+          prompt: `Draft a short follow-up to ${proposalProj.contactName || proposalProj.clientName} on the ${proposalProj.name} proposal.`,
+        });
+      }
+    }
+
+    // 4. Upcoming booked consultation
+    if (nextBooking) {
+      list.push({
+        id: `sug_call_${nextBooking.id}`,
+        tag: "Schedule · All Biz",
+        text: `Prep 2-min brief before ${nextBooking.name} call (${nextBooking.time})`,
+        prompt: `Give me a quick 2-sentence prep brief for my call with ${nextBooking.name} from ${nextBooking.organization} at ${nextBooking.time}.`,
+      });
+    }
+
+    // 5. Next incomplete milestone across 22 Yards / TK Machinery / TK Turf projects
+    for (const proj of allProjects.filter((p) => p.status === "active")) {
+      const nextMs = proj.milestones?.find((m) => !m.done);
+      if (nextMs && proj.id !== wetProject?.id) {
+        list.push({
+          id: `sug_proj_${proj.id}`,
+          tag: workspaceNameOf(proj.companyId),
+          text: `${proj.clientName.split(" ")[0]}: ${nextMs.label}`,
+          prompt: `Help me plan the next step for ${proj.name} (${proj.clientName}): ${nextMs.label}.`,
+        });
+      }
+      if (list.length >= 6) break;
+    }
+
+    return list;
+  })();
+
+  useEffect(() => {
+    if (allWorkspaceAiSuggestions.length <= 1) return;
+    const timer = setInterval(() => {
+      setAiSuggestionIdx((prev) => (prev + 1) % allWorkspaceAiSuggestions.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [allWorkspaceAiSuggestions.length]);
+
+  // Warm white cards with restrained red / amber / green accents ONLY on vertical bars & label pills
   const getTaskPastelTheme = (
     source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom",
     priority: "urgent" | "later",
@@ -2231,43 +2346,29 @@ export default function AdminPwaConsole() {
   ) => {
     if (done) {
       return {
-        card: "bg-[#F6F5F2] border-white",
-        bar: "bg-[#CFCBC3]",
-        chip: "bg-[#E7E4DE] text-[#6E6A63]",
+        card: "bg-white/85 border-black/[0.03]",
+        bar: "bg-[#2FA05E]",
+        chip: "bg-[#ECF8F0] text-[#1F7A46]",
       };
     }
     if (priority === "urgent") {
       return {
-        card: "bg-[#FFF1EE] border-[#FCDAD4]",
+        card: "bg-white border-black/[0.04]",
         bar: "bg-[#E54D3E]",
-        chip: "bg-[#E54D3E] text-white",
+        chip: "bg-[#FEF2F2] text-[#D93D2E]",
       };
     }
-    if (source === "chat" || source === "email" || source === "linkedin") {
+    if (source === "booking" || source === "quote") {
       return {
-        card: "bg-[#EFF6FD] border-[#DCEBFA]",
-        bar: "bg-[#3B82C4]",
-        chip: "bg-[#3B82C4] text-white",
-      };
-    }
-    if (source === "booking") {
-      return {
-        card: "bg-[#FFF5EA] border-[#FAE4CC]",
-        bar: "bg-[#E6822E]",
-        chip: "bg-[#E6822E] text-white",
-      };
-    }
-    if (source === "quote") {
-      return {
-        card: "bg-[#FFF9E6] border-[#F7E8B5]",
-        bar: "bg-[#D99B16]",
-        chip: "bg-[#D99B16] text-white",
+        card: "bg-white border-black/[0.04]",
+        bar: "bg-[#E5A00D]",
+        chip: "bg-[#FEF9E7] text-[#B47808]",
       };
     }
     return {
-      card: "bg-[#EEF9F1] border-[#D6EFE0]",
+      card: "bg-white border-black/[0.04]",
       bar: "bg-[#2FA05E]",
-      chip: "bg-[#2FA05E] text-white",
+      chip: "bg-[#ECF8F0] text-[#1F7A46]",
     };
   };
 
@@ -2326,9 +2427,9 @@ export default function AdminPwaConsole() {
         title: `New chat from ${name}`,
         subtitle: lastMsg,
         time: c.updatedAt,
-        accentBg: "bg-[#EFF6FD]",
-        accentText: "text-[#2B72B8]",
-        dotColor: "bg-[#3B82C4]",
+        accentBg: "bg-[#F3F2EF]",
+        accentText: "text-[#1C1C1C]",
+        dotColor: "bg-[#1C1C1C]",
         onOpen: () => openInboxThread("chat", c.id),
       });
     }
@@ -2339,9 +2440,9 @@ export default function AdminPwaConsole() {
         title: `${em.fromName} · ${em.subject}`,
         subtitle: em.organization,
         time: em.updatedAt,
-        accentBg: "bg-[#FFF1EE]",
-        accentText: "text-[#D93D2E]",
-        dotColor: "bg-[#E54D3E]",
+        accentBg: "bg-[#F3F2EF]",
+        accentText: "text-[#1C1C1C]",
+        dotColor: "bg-[#E87A3E]",
         onOpen: () => openInboxThread("email", em.id),
       });
     }
@@ -2352,9 +2453,9 @@ export default function AdminPwaConsole() {
         title: `Message from ${li.senderName}`,
         subtitle: li.company,
         time: li.updatedAt,
-        accentBg: "bg-[#FFF9E6]",
-        accentText: "text-[#B5790A]",
-        dotColor: "bg-[#D99B16]",
+        accentBg: "bg-[#F3F2EF]",
+        accentText: "text-[#1C1C1C]",
+        dotColor: "bg-[#5A5752]",
         onOpen: () => openInboxThread("linkedin", li.id),
       });
     }
@@ -2365,9 +2466,9 @@ export default function AdminPwaConsole() {
         title: `New POA Quote · ${q.organization}`,
         subtitle: `${q.name} · ${q.items.join(", ")}`,
         time: q.createdAt,
-        accentBg: "bg-[#FFF5EA]",
-        accentText: "text-[#C86A1E]",
-        dotColor: "bg-[#E6822E]",
+        accentBg: "bg-[#F3F2EF]",
+        accentText: "text-[#1C1C1C]",
+        dotColor: "bg-[#E87A3E]",
         onOpen: () => {
           setActiveTab("business");
           setBusinessSubTab("quotes");
@@ -2381,9 +2482,9 @@ export default function AdminPwaConsole() {
         title: `Upcoming call · ${b.name}`,
         subtitle: `${b.organization} · ${b.date} at ${b.time}`,
         time: b.createdAt,
-        accentBg: "bg-[#ECF8F0]",
-        accentText: "text-[#22804A]",
-        dotColor: "bg-[#2FA05E]",
+        accentBg: "bg-[#F3F2EF]",
+        accentText: "text-[#1C1C1C]",
+        dotColor: "bg-[#15803D]",
         onOpen: () => {
           setActiveTab("schedule");
           setSelectedCalDate(b.date);
@@ -2441,31 +2542,31 @@ export default function AdminPwaConsole() {
   })();
 
   return (
-    <div className="fixed inset-0 bg-[#F4F3EF] text-[#232220] flex flex-col lg:flex-row overflow-hidden overscroll-none">
+    <div className="fixed inset-0 bg-[#EFECE8] text-[#1C1C1C] flex flex-col lg:flex-row overflow-hidden overscroll-none">
       {!aiModalOpen && (
         <>
           {/* =====================================================================
-              DESKTOP MINIMAL SIDEBAR (>= 1024px) — WARM SOFT STONE STYLE
+              DESKTOP MINIMAL SIDEBAR (>= 1024px) — WARM ALABASTER MONOCHROME
              ===================================================================== */}
-          <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F8F7F4] border-r border-white/90 h-full overflow-y-auto p-5 justify-between shrink-0">
+          <aside className="hidden lg:flex lg:flex-col lg:w-64 bg-[#F6F4F1] border-r border-black/[0.04] h-full overflow-y-auto p-5 justify-between shrink-0">
         <div className="space-y-6">
           {/* Company Workspace Switcher Button (Opens Left Sidebar Drawer) */}
           <div>
             <button
               type="button"
               onClick={() => setCompanyMenuOpen(true)}
-              className="w-full p-2 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white shadow-[0_2px_10px_rgba(32,29,24,0.04)] flex items-center gap-3 text-left transition-colors cursor-pointer"
+              className="w-full p-2.5 rounded-[20px] bg-white hover:bg-[#FAF9F7] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] flex items-center gap-3 text-left transition-colors cursor-pointer"
             >
               <CompanyLogoMark companyId={activeCompany.id} size="md" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-extrabold text-[#232220] leading-tight truncate">
+                <p className="text-xs font-extrabold text-[#1C1C1C] leading-tight truncate">
                   {activeCompany.name}
                 </p>
-                <p className="text-[10px] font-medium text-[#8A857D] truncate mt-0.5">
+                <p className="text-[10px] font-medium text-[#7A7772] truncate mt-0.5">
                   {activeCompany.tagline}
                 </p>
               </div>
-              <AltArrowDownLinear size={14} className="text-[#6E6A63] shrink-0" />
+              <AltArrowDownLinear size={14} className="text-[#7A7772] shrink-0" />
             </button>
           </div>
 
@@ -2477,15 +2578,15 @@ export default function AdminPwaConsole() {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-semibold transition-colors cursor-pointer ${
-                    active ? "text-white" : "text-[#6E6A63] hover:bg-[#EFECE7] hover:text-[#232220]"
+                  className={`relative w-full flex items-center justify-between px-3.5 py-2.5 rounded-full text-sm font-semibold transition-colors cursor-pointer ${
+                    active ? "text-white" : "text-[#7A7772] hover:bg-white/80 hover:text-[#1C1C1C]"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="desktop-stone-nav"
                       transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                      className="absolute inset-0 rounded-2xl bg-[#232220]"
+                      className="absolute inset-0 rounded-full bg-[#1C1C1C]"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-3">
@@ -2495,7 +2596,7 @@ export default function AdminPwaConsole() {
                   {item.badge ? (
                     <span
                       className={`relative z-10 text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                        active ? "bg-white text-[#232220]" : "bg-[#E7E4DE] text-[#232220]"
+                        active ? "bg-white text-[#1C1C1C]" : "bg-[#EAE7E2] text-[#1C1C1C]"
                       }`}
                     >
                       {item.badge}
@@ -2514,10 +2615,10 @@ export default function AdminPwaConsole() {
               setActiveTab("notifications");
               setOpenThreadId(null);
             }}
-            className={`w-full py-2.5 px-4 rounded-2xl border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
+            className={`w-full py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-between transition-colors cursor-pointer ${
               activeTab === "notifications"
-                ? "bg-[#232220] border-[#232220] text-white"
-                : "bg-white hover:bg-[#F2F0EC] border-white text-[#232220] shadow-2xs"
+                ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                : "bg-white hover:bg-[#FAF9F7] border-black/[0.04] text-[#1C1C1C] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
             }`}
           >
             <span className="inline-flex items-center gap-2">
@@ -2530,7 +2631,7 @@ export default function AdminPwaConsole() {
                   ? "bg-[#E54D3E] text-white"
                   : activeTab === "notifications"
                   ? "bg-white/20 text-white"
-                  : "bg-[#E7E4DE] text-[#6E6A63]"
+                  : "bg-[#EFECE8] text-[#7A7772]"
               }`}
             >
               {notificationCount}
@@ -2538,7 +2639,7 @@ export default function AdminPwaConsole() {
           </button>
           <Link
             href="/"
-            className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-white text-xs font-semibold text-[#232220] flex items-center justify-between shadow-2xs"
+            className="w-full py-2.5 px-4 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.04] text-xs font-semibold text-[#1C1C1C] flex items-center justify-between shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
           >
             <span>Website</span>
             <ArrowRightLinear size={14} />
@@ -2557,11 +2658,11 @@ export default function AdminPwaConsole() {
           style={{ WebkitOverflowScrolling: "touch" }}
         >
           <div className="max-w-[1120px] w-full mx-auto">
-            {/* Scrollable Page Header (Not sticky!): Full Greeting on Home, Minimal Title (+ Back) on other pages */}
+            {/* Scrollable Page Header: Editorial Greeting + Dual Circular White Icon Buttons */}
             {activeTab === "home" ? (
               <header className="pb-4 flex items-center justify-between gap-3">
-                <div className="relative flex items-center gap-2.5 min-w-0">
-                  {/* Swipeable Gmail-Style Company Logo Switcher (Tap = Dropdown, Swipe = Instant Switch) */}
+                <div className="relative flex items-center gap-3 min-w-0">
+                  {/* Swipeable Company Logo Switcher (Tap = Drawer, Swipe = Instant Switch) */}
                   <button
                     type="button"
                     onTouchStart={(e) => {
@@ -2601,19 +2702,19 @@ export default function AdminPwaConsole() {
                     onClick={() => setCompanyMenuOpen(true)}
                     className="min-w-0 text-left cursor-pointer"
                   >
-                    <p className="text-sm font-extrabold tracking-tight text-[#232220] leading-tight truncate">
+                    <p className="text-lg sm:text-xl font-bold tracking-tight text-[#1C1C1C] leading-tight truncate">
                       {timeGreeting}
                     </p>
                     <div className="flex items-center gap-1 mt-0.5">
-                      <span className="text-[11px] font-bold text-[#5A564F] truncate">
+                      <span className="text-[11px] font-semibold text-[#7A7772] truncate">
                         {activeCompany.name}
                       </span>
-                      <AltArrowDownLinear size={12} className="text-[#6E6A63] shrink-0" />
+                      <AltArrowDownLinear size={12} className="text-[#7A7772] shrink-0" />
                     </div>
                   </button>
                 </div>
 
-                {/* Right: Notification Count + Bell Icon (opens dedicated Notifications page) */}
+                {/* Right: Notification Bell Button */}
                 <div className="flex items-center shrink-0">
                   <button
                     type="button"
@@ -2622,36 +2723,32 @@ export default function AdminPwaConsole() {
                       setOpenThreadId(null);
                     }}
                     aria-label="Open Notifications"
-                    className="relative h-10 px-3.5 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] inline-flex items-center gap-2 cursor-pointer transition-colors"
+                    className="relative size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1C1C] cursor-pointer transition-colors"
                   >
-                    <span
-                      className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums ${
-                        notificationCount > 0
-                          ? "bg-[#E54D3E] text-white"
-                          : "bg-[#E7E4DE] text-[#6E6A63]"
-                      }`}
-                    >
-                      {notificationCount}
-                    </span>
-                    <BellBingBold size={18} className="text-[#232220]" />
+                    <BellBingBold size={18} />
+                    {notificationCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E54D3E] text-white text-[9px] font-mono font-bold flex items-center justify-center ring-2 ring-[#EFECE8] tabular-nums">
+                        {notificationCount}
+                      </span>
+                    )}
                   </button>
                 </div>
               </header>
             ) : (activeTab === "inbox" && (activeChat || activeEmail || activeLinkedIn)) ||
               (activeTab === "business" && (openProjectId || projectModalOpen)) ? null : (
-              <header className="pb-3.5 flex items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2.5 min-w-0">
+              <header className="pb-4 flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-3 min-w-0">
                   {activeTab === "notifications" && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("home")}
                       aria-label="Back to Home"
-                      className="size-9 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] flex items-center justify-center text-[#232220] cursor-pointer shrink-0 transition-colors"
+                      className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1C1C] cursor-pointer shrink-0 transition-colors"
                     >
                       <AltArrowLeftLinear size={18} />
                     </button>
                   )}
-                  <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-[#232220] truncate">
+                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1C1C1C] truncate">
                     {activeTab === "inbox"
                       ? "Inbox"
                       : activeTab === "schedule"
@@ -2675,7 +2772,7 @@ export default function AdminPwaConsole() {
                       });
                       setProjectModalOpen(true);
                     }}
-                    className="min-h-[38px] px-3.5 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    className="min-h-[38px] px-4 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors shadow-[0_4px_14px_rgba(28,26,23,0.14)]"
                   >
                     <AddCircleBold size={16} />
                     <span>New Project</span>
@@ -2688,11 +2785,11 @@ export default function AdminPwaConsole() {
           ) : (
             <>
               {/* =============================================================
-                  TAB 1: HOME (AI TODAY SUMMARY -> COMPACT CALENDAR -> PASTEL TODAY'S TASK)
+                  TAB 1: HOME (WARM ALABASTER MONOCHROME REFERENCE LAYOUT)
                  ============================================================= */}
               {activeTab === "home" && bucket && (
                 <div className="space-y-5">
-                  {/* 1. AI Today Summary Card (Gentle Sage Pastel + Striped Green Progress Bar) */}
+                  {/* 1. Performance / All-Workspaces AI Summary Card (Covers ALL 3 Businesses + 5s Rotating Next-Action Suggest) */}
                   {(() => {
                     const summary = data.checklistSummary || {
                       total: aiSuggestedTodos.length,
@@ -2702,76 +2799,112 @@ export default function AdminPwaConsole() {
                       pct: aiSuggestedTodos.length === 0 ? 100 : 0,
                     };
                     const clampedPct = Math.max(0, Math.min(100, summary.pct));
+                    const activeSuggestion =
+                      allWorkspaceAiSuggestions[
+                        aiSuggestionIdx % Math.max(1, allWorkspaceAiSuggestions.length)
+                      ];
                     return (
-                      <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
-                        <button
-                          type="button"
-                          onClick={() => setAiModalOpen(true)}
-                          className="w-full text-left bg-[#ECF8F0] hover:bg-[#E2F4E8] border border-[#D4ECDC] rounded-[20px] p-3.5 sm:p-4 flex items-center gap-3.5 sm:gap-4 transition-colors cursor-pointer"
-                        >
-                          <div className="size-14 rounded-2xl bg-white/95 border border-white shadow-2xs overflow-hidden shrink-0 flex items-center justify-center">
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setAiModalOpen(true)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setAiModalOpen(true);
+                          }
+                        }}
+                        className="bg-white hover:bg-[#FCFBF9] rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3.5 cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center gap-3.5">
+                          {/* Left: AI Avatar */}
+                          <div className="size-14 sm:size-16 rounded-[18px] bg-[#F4F3F0] border border-black/[0.04] flex items-center justify-center overflow-hidden shrink-0">
                             <img
                               src={imgAiAvatar}
                               alt="Trent AI"
-                              className="size-12 object-contain"
+                              className="size-12 sm:size-14 object-contain select-none"
                             />
                           </div>
-                          <div className="min-w-0 flex-1 space-y-1">
-                            <p className="text-xs font-semibold text-[#288450]">
-                              {activeCompany.name} · Today Summary
-                            </p>
-                            <p className="text-sm sm:text-base font-extrabold text-[#232220] leading-snug">
+
+                          {/* Middle: Task & Urgent Summary Text */}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm sm:text-base font-bold text-[#1C1C1C] leading-snug truncate">
                               {summary.remaining > 0 ? (
                                 <>
                                   {summary.remaining}{" "}
                                   {summary.remaining === 1 ? "task" : "tasks"} left today
-                                  {summary.urgentRemaining > 0 ? (
-                                    <>
-                                      {" "}
-                                      ·{" "}
-                                      <span className="text-[#E54D3E]">
-                                        {summary.urgentRemaining} urgent
-                                      </span>{" "}
-                                      need attention
-                                    </>
-                                  ) : (
-                                    " · nothing urgent"
-                                  )}
                                 </>
                               ) : (
-                                `All ${summary.total} tasks completed today. Great work, Trent!`
+                                "All tasks complete"
                               )}
                             </p>
-                            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#288450]/85 pt-0.5">
-                              <span>Tap for detail</span>
-                              <AltArrowRightLinear size={12} />
+                            <p className="text-xs text-[#7A7772] mt-0.5 truncate">
+                              {summary.urgentRemaining > 0
+                                ? `${summary.urgentRemaining} urgent across all businesses`
+                                : "All businesses on track"}
                             </p>
                           </div>
-                        </button>
 
-                        {/* Fresh Mint Striped Progress Bar */}
-                        <div className="space-y-2 px-0.5">
-                          <div className="relative h-5 rounded-xl bg-[#EAE7E1] flex items-center">
+                          {/* Right: Check now Button */}
+                          <span className="shrink-0 inline-flex items-center px-3.5 py-2 rounded-full bg-[#1C1C1C] text-white text-xs font-semibold">
+                            Check now
+                          </span>
+                        </div>
+
+                        {/* Contextual AI "What to do next" Auto-Rotating Ticker (Every 5s, All Businesses) */}
+                        {activeSuggestion && (
+                          <div className="w-full text-left rounded-[16px] bg-[#F4F3F0] px-3.5 py-2.5 space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#7A7772] uppercase tracking-wide truncate">
+                                <StarsMinimalisticBold size={11} className="text-[#1C1C1C] shrink-0" />
+                                <span>Next · {activeSuggestion.tag}</span>
+                              </span>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {allWorkspaceAiSuggestions.map((s, idx) => {
+                                  const isCur =
+                                    idx === aiSuggestionIdx % allWorkspaceAiSuggestions.length;
+                                  return (
+                                    <span
+                                      key={s.id}
+                                      className={`h-1 rounded-full transition-all duration-300 ${
+                                        isCur ? "w-3 bg-[#1C1C1C]" : "w-1 bg-[#CBC8C2]"
+                                      }`}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <div className="min-h-[20px] flex items-center justify-between gap-2">
+                              <AnimatePresence mode="wait" initial={false}>
+                                <motion.p
+                                  key={activeSuggestion.id}
+                                  initial={{ opacity: 0, y: 4 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -4 }}
+                                  transition={{ duration: 0.22 }}
+                                  className="text-xs font-semibold text-[#1C1C1C] leading-snug line-clamp-1 flex-1"
+                                >
+                                  {activeSuggestion.text}
+                                </motion.p>
+                              </AnimatePresence>
+                              <AltArrowRightLinear size={13} className="text-[#7A7772] shrink-0" />
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Sleek Thin Monochrome Progress Bar */}
+                        <div className="space-y-1.5 pt-1 border-t border-[#F2F0EC]">
+                          <div className="h-1.5 rounded-full bg-[#EFECE8] overflow-hidden">
                             <div
-                              className="h-full rounded-xl transition-all duration-500 ease-out"
-                              style={{
-                                width: `${clampedPct}%`,
-                                backgroundImage:
-                                  "repeating-linear-gradient(-45deg, #49B66D, #49B66D 7px, #68CA88 7px, #68CA88 14px)",
-                              }}
-                            />
-                            <div
-                              className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-7 rounded-full bg-[#232220] ring-2 ring-white shadow-xs transition-all duration-500 ease-out"
-                              style={{
-                                left: `${Math.max(2, Math.min(98, clampedPct))}%`,
-                              }}
+                              className="h-full rounded-full bg-[#1C1C1C] transition-all duration-500 ease-out"
+                              style={{ width: `${clampedPct}%` }}
                             />
                           </div>
-                          <div className="flex items-center justify-between text-xs font-semibold text-[#8A857D]">
+                          <div className="flex items-center justify-between text-[11px] font-medium text-[#7A7772]">
                             <span>
                               {summary.done} of {summary.total} done
                             </span>
-                            <span className="font-mono font-bold text-[#288450]">
+                            <span className="font-mono font-semibold text-[#1C1C1C]">
                               {clampedPct}%
                             </span>
                           </div>
@@ -2780,65 +2913,27 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 2. Compact Calendar Card on Home (Old Compact 7-Day Strip + Your Day Bar, NOT Full Month!) */}
-                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
+                  {/* 2. Compact Calendar Card on Home (7-Day Strip — No Timeline) */}
+                  <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-[#232220]">Your day</span>
+                      <span className="text-sm font-bold text-[#1C1C1C]">Calendar</span>
                       <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-semibold text-[#6E6A63]">
+                        <span className="text-xs font-medium text-[#7A7772]">
                           {data.counters.activeBookings} calls ·{" "}
-                          {Math.max(0, 5 - data.blackoutDates.length)} open days
+                          {Math.max(0, 5 - data.blackoutDates.length)} open
                         </span>
                         <button
                           type="button"
                           onClick={() => setActiveTab("schedule")}
-                          className="px-2.5 py-1 rounded-full bg-[#EAF6EE] hover:bg-[#DDF0E3] text-[#288450] text-[11px] font-bold transition-colors cursor-pointer"
+                          className="px-3 py-1 rounded-full bg-[#F4F3F0] hover:bg-[#EAE8E3] text-[#1C1C1C] text-[11px] font-semibold transition-colors cursor-pointer"
                         >
                           Full Calendar
                         </button>
                       </div>
                     </div>
 
-                    {/* Fresh Pastel Time-Block Track (8 .. 8) */}
-                    <div className="space-y-2">
-                      <div className="relative h-9 rounded-xl bg-[#F2F0EC] p-1 grid grid-cols-12 gap-1 items-center">
-                        <div className="col-span-2 h-full rounded-lg bg-[#CBE3F7]" title="Morning calls" />
-                        <div className="col-span-3 h-full rounded-lg bg-[#FBE7B2]" title="Field & turf focus" />
-                        <div className="col-span-1" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#C5EBD2]" title="Priority tasks" />
-                        <div className="col-span-2 h-full rounded-lg bg-[#FCDAC1]" title="Afternoon slots" />
-                        <div className="col-span-2" />
-                        <div className="pointer-events-none absolute top-[-3px] bottom-[-3px] left-[36%] w-[2px] bg-[#232220] flex flex-col items-center">
-                          <span className="size-2 rounded-full bg-[#232220] -mt-1" />
-                        </div>
-                      </div>
-                      <div className="flex justify-between px-1 text-[10px] font-mono text-[#9A958C]">
-                        <span>8</span>
-                        <span>10</span>
-                        <span>12</span>
-                        <span>2</span>
-                        <span>4</span>
-                        <span>6</span>
-                        <span>8</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-4 pt-0.5 text-[11px] font-medium text-[#6E6A63]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#3B82C4]" />
-                          {data.counters.activeBookings} calls
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#D99B16]" />
-                          Field focus
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="size-2.5 rounded-xs bg-[#2FA05E]" />
-                          {aiSuggestedTodos.length} tasks
-                        </span>
-                      </div>
-                    </div>
-
                     {/* Compact 7-Day Strip */}
-                    <div className="grid grid-cols-7 gap-1.5 pt-1 border-t border-[#ECE9E3]">
+                    <div className="grid grid-cols-7 gap-1.5">
                       {calendarStrip.map((d) => {
                         const hasCall = data.bookings.some(
                           (b) => b.status === "confirmed" && b.date === d.iso
@@ -2854,24 +2949,24 @@ export default function AdminPwaConsole() {
                             }
                             className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
                               isSelected
-                                ? "bg-[#232220] text-white shadow-xs"
+                                ? "bg-[#1C1C1C] text-white shadow-xs"
                                 : d.isToday
-                                ? "bg-[#EAF6EE] text-[#1F6A40] ring-1 ring-[#CDEBD6]"
-                                : "bg-[#F4F2EE] text-[#232220] hover:bg-[#ECE9E3]"
+                                ? "bg-[#F4F3F0] text-[#1C1C1C] ring-1 ring-[#1C1C1C]/15"
+                                : "text-[#1C1C1C] hover:bg-[#F7F6F3]"
                             }`}
                           >
-                            <span className="text-[9px] font-semibold opacity-75">
+                            <span className={`text-[9px] font-medium ${isSelected ? "text-white/75" : "text-[#8E8B86]"}`}>
                               {d.dayName}
                             </span>
-                            <span className="text-xs font-extrabold">{d.dayNum}</span>
+                            <span className="text-xs font-bold">{d.dayNum}</span>
                             <span
                               className={`size-1.5 rounded-full ${
                                 isBlackout
-                                  ? "bg-[#E54D3E]"
+                                  ? "bg-[#D93D2E]"
                                   : hasCall
                                   ? isSelected
-                                    ? "bg-[#86DC6F]"
-                                    : "bg-[#2FA05E]"
+                                    ? "bg-white"
+                                    : "bg-[#1C1C1C]"
                                   : "bg-transparent"
                               }`}
                             />
@@ -2886,7 +2981,7 @@ export default function AdminPwaConsole() {
                         b.status === "confirmed" &&
                         (!selectedCalDate || b.date === selectedCalDate)
                     ).length > 0 && (
-                      <div className="space-y-1.5">
+                      <div className="space-y-2 pt-1 border-t border-[#F2F0EC]">
                         {data.bookings
                           .filter(
                             (b) =>
@@ -2903,21 +2998,24 @@ export default function AdminPwaConsole() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
                               }}
-                              className="px-3.5 py-2.5 rounded-2xl bg-[#FFF6EC] border border-[#F8E5CF] flex items-center justify-between gap-2 cursor-pointer"
+                              className="px-3.5 py-2.5 rounded-2xl bg-[#F6F5F2] hover:bg-[#EFECE8] flex items-stretch gap-3 cursor-pointer transition-colors"
                             >
-                              <div className="min-w-0">
-                                <p className="text-xs font-extrabold text-[#232220] truncate">
-                                  {b.name}
-                                </p>
-                                <p className="text-[11px] text-[#B8651B] truncate">
-                                  {b.organization}
-                                </p>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <p className="text-[11px] font-mono font-bold text-[#232220]">
-                                  {b.date}
-                                </p>
-                                <p className="text-[10px] font-mono text-[#B8651B]">{b.time}</p>
+                              <span className="w-[3px] rounded-full bg-[#1C1C1C] shrink-0" />
+                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#1C1C1C] truncate">
+                                    {b.name}
+                                  </p>
+                                  <p className="text-[11px] text-[#7A7772] truncate">
+                                    {b.organization}
+                                  </p>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <p className="text-[11px] font-mono font-semibold text-[#1C1C1C]">
+                                    {b.date}
+                                  </p>
+                                  <p className="text-[10px] font-mono text-[#7A7772]">{b.time}</p>
+                                </div>
                               </div>
                             </div>
                           ))}
@@ -2925,7 +3023,19 @@ export default function AdminPwaConsole() {
                     )}
                   </div>
 
-                  {/* 3. "Today's Task" Preview (Gentle Pastel Cards — See All opens To-Do Tab) */}
+                  {/* 3. Dynamic Day Tasks Preview ("Today's tasks", "Monday's tasks", "Friday's tasks"...) */}
+                  {(() => {
+                    const selectedDayHeading = (() => {
+                      if (!selectedCalDate || selectedCalDate === baseTodayIso) {
+                        return "Today's tasks";
+                      }
+                      const [sy, sm, sd] = selectedCalDate.split("-").map(Number);
+                      if (!sy || !sm || !sd) return "Today's tasks";
+                      const dt = new Date(sy, sm - 1, sd);
+                      const weekdayName = dt.toLocaleDateString("en-US", { weekday: "long" });
+                      return `${weekdayName}'s tasks`;
+                    })();
+                    return (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between px-1">
                       <button
@@ -2933,12 +3043,12 @@ export default function AdminPwaConsole() {
                         onClick={() => setTasksExpanded((v) => !v)}
                         className="inline-flex items-center gap-2 cursor-pointer"
                       >
-                        <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220]">
-                          Today&apos;s Task
+                        <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#1C1C1C]">
+                          {selectedDayHeading}
                         </h2>
                         <AltArrowDownLinear
-                          size={16}
-                          className={`text-[#6E6A63] transition-transform ${
+                          size={15}
+                          className={`text-[#7A7772] transition-transform ${
                             tasksExpanded ? "" : "-rotate-90"
                           }`}
                         />
@@ -2947,10 +3057,10 @@ export default function AdminPwaConsole() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("schedule")}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#6E6A63] hover:text-[#232220] transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A7772] hover:text-[#1C1C1C] transition-colors cursor-pointer"
                       >
                         <span>See all</span>
-                        <AltArrowRightLinear size={14} />
+                        <AltArrowRightLinear size={13} />
                       </button>
                     </div>
 
@@ -2967,10 +3077,10 @@ export default function AdminPwaConsole() {
                               return (
                                 <div
                                   key={item.id}
-                                  className={`${theme.card} rounded-[24px] border shadow-[0_4px_16px_rgba(32,29,24,0.03)] p-4 flex items-stretch gap-3.5 transition-colors`}
+                                  className={`${theme.card} rounded-[20px] border shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 flex items-stretch gap-3.5 transition-colors`}
                                 >
                                   <span
-                                    className={`w-1 rounded-full shrink-0 ${theme.bar}`}
+                                    className={`w-[3px] rounded-full shrink-0 ${theme.bar}`}
                                   />
                                   <div className="flex-1 min-w-0 space-y-2">
                                     <div className="flex items-start justify-between gap-3">
@@ -2997,15 +3107,15 @@ export default function AdminPwaConsole() {
                                         className="min-w-0 flex-1 text-left cursor-pointer"
                                       >
                                         <p
-                                          className={`text-sm sm:text-[15px] font-bold leading-snug ${
+                                          className={`text-sm font-bold leading-snug ${
                                             item.done
-                                              ? "line-through text-[#9A958C]"
-                                              : "text-[#232220]"
+                                              ? "line-through text-[#9A9792]"
+                                              : "text-[#1C1C1C]"
                                           }`}
                                         >
                                           {item.title}
                                         </p>
-                                        <p className="text-xs font-medium text-[#6E6A63] mt-0.5 line-clamp-1">
+                                        <p className="text-xs font-medium text-[#7A7772] mt-0.5 line-clamp-1">
                                           {item.subtitle}
                                         </p>
                                       </button>
@@ -3022,8 +3132,8 @@ export default function AdminPwaConsole() {
                                         aria-label={item.done ? "Mark undone" : "Mark complete"}
                                         className={`mt-0.5 size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                           item.done
-                                            ? "bg-[#232220] text-white"
-                                            : "bg-white/80 border-2 border-[#B8B2A8] hover:border-[#232220]"
+                                            ? "bg-[#1C1C1C] text-white"
+                                            : "bg-white border-2 border-[#CBC8C2] hover:border-[#1C1C1C]"
                                         }`}
                                       >
                                         {item.done && <CheckCircleBold size={15} />}
@@ -3032,15 +3142,15 @@ export default function AdminPwaConsole() {
 
                                     <div className="flex items-center justify-between gap-2 pt-0.5">
                                       <span
-                                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${theme.chip}`}
+                                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold capitalize ${theme.chip}`}
                                       >
                                         {item.done
-                                          ? "Done"
+                                          ? "Complete"
                                           : item.priority === "urgent"
                                           ? "Urgent"
-                                          : item.source}
+                                          : "Upcoming"}
                                       </span>
-                                      <span className="text-[11px] font-medium text-[#7A756D] inline-flex items-center gap-1 capitalize">
+                                      <span className="text-[11px] font-medium text-[#8E8B86] inline-flex items-center gap-1 capitalize">
                                         <ClockCircleLinear size={12} />
                                         <span>{item.source}</span>
                                       </span>
@@ -3051,9 +3161,9 @@ export default function AdminPwaConsole() {
                             })}
                           </div>
                         ) : (
-                          <div className="bg-[#ECF8F0] rounded-[24px] border border-[#D4ECDC] px-5 py-4 flex items-center gap-3">
-                            <CheckCircleBold size={20} className="text-[#2C8D5B]" />
-                            <p className="text-sm font-bold text-[#232220]">
+                          <div className="bg-white rounded-[22px] border border-black/[0.04] px-5 py-4 flex items-center gap-3 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
+                            <CheckCircleBold size={20} className="text-[#1C1C1C]" />
+                            <p className="text-sm font-bold text-[#1C1C1C]">
                               All caught up — no tasks remaining
                             </p>
                           </div>
@@ -3061,8 +3171,10 @@ export default function AdminPwaConsole() {
                       </>
                     )}
                   </div>
+                    );
+                  })()}
 
-                  {/* 3.5. Active Projects Horizontal Scroll Section (View all › opens Projects Tab) */}
+                  {/* 3.5. Active Projects Horizontal Scroll Section (Reference: "Projects" Cards + Thin Charcoal Progress Bar) */}
                   {(() => {
                     const activeWorkspaceProjects = workspaceProjects.filter(
                       (p) => p.status === "active"
@@ -3070,8 +3182,8 @@ export default function AdminPwaConsole() {
                     return (
                       <div className="space-y-3">
                         <div className="flex items-center justify-between px-1">
-                          <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220]">
-                            Active Projects
+                          <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#1C1C1C]">
+                            Projects
                           </h2>
                           <button
                             type="button"
@@ -3080,10 +3192,10 @@ export default function AdminPwaConsole() {
                               setProjectModalOpen(false);
                               setActiveTab("business");
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#6E6A63] hover:text-[#232220] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A7772] hover:text-[#1C1C1C] transition-colors cursor-pointer"
                           >
                             <span>View all</span>
-                            <AltArrowRightLinear size={14} />
+                            <AltArrowRightLinear size={13} />
                           </button>
                         </div>
 
@@ -3115,34 +3227,61 @@ export default function AdminPwaConsole() {
                                       setActiveTab("business");
                                     }
                                   }}
-                                  className="snap-start shrink-0 w-[270px] sm:w-[295px] bg-white rounded-[22px] border border-white shadow-[0_4px_16px_rgba(32,29,24,0.035)] p-4 space-y-2.5 cursor-pointer hover:shadow-[0_8px_22px_rgba(32,29,24,0.06)] transition-shadow"
+                                  className="snap-start shrink-0 w-[250px] sm:w-[272px] bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-3.5 space-y-3 cursor-pointer hover:shadow-[0_6px_20px_rgba(28,26,23,0.06)] transition-shadow"
                                 >
-                                  <div className="flex items-start justify-between gap-2">
-                                    <div className="min-w-0">
-                                      <h3 className="text-sm font-extrabold text-[#232220] leading-snug truncate">
-                                        {p.name}
-                                      </h3>
-                                      <p className="text-xs font-medium text-[#6E6A63] truncate mt-0.5">
-                                        {p.clientName}
-                                      </p>
+                                  {/* Reference-Style Inset Preview Box with Monochrome Bars */}
+                                  <div className="rounded-[16px] bg-[#F3F2EF] p-3 flex items-end justify-between gap-2 h-[76px]">
+                                    <div className="flex items-end gap-2 h-full flex-1">
+                                      <div className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                                        <span className="text-[9px] font-mono text-[#7A7772]">{p.wicketsCount}w</span>
+                                        <div
+                                          className="w-full rounded-t-md bg-[#E2DFDA]"
+                                          style={{
+                                            height: "52%",
+                                            backgroundImage:
+                                              "repeating-linear-gradient(-45deg, #DFDCD6, #DFDCD6 4px, #ECEAE5 4px, #ECEAE5 8px)",
+                                          }}
+                                        />
+                                      </div>
+                                      <div className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                                        <span className="text-[9px] font-mono font-bold text-[#1C1C1C]">{p.cleggCiv}</span>
+                                        <div className="w-full rounded-t-md bg-[#1C1C1C]" style={{ height: "78%" }} />
+                                      </div>
+                                      <div className="flex-1 flex flex-col items-center justify-end gap-1 h-full">
+                                        <span className="text-[9px] font-mono text-[#7A7772]">{p.moisturePct}%</span>
+                                        <div
+                                          className="w-full rounded-t-md bg-[#E2DFDA]"
+                                          style={{
+                                            height: "60%",
+                                            backgroundImage:
+                                              "repeating-linear-gradient(-45deg, #DFDCD6, #DFDCD6 4px, #ECEAE5 4px, #ECEAE5 8px)",
+                                          }}
+                                        />
+                                      </div>
                                     </div>
-                                    <span className="px-2.5 py-0.5 rounded-full bg-[#ECF8F0] text-[#22804A] text-[10px] font-bold shrink-0">
-                                      Active
+                                    <span className="self-start px-2 py-0.5 rounded-full bg-white text-[#1C1C1C] text-[9px] font-bold shadow-2xs shrink-0">
+                                      ${Math.round(p.contractValueAud / 1000)}k
                                     </span>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#6E6A63] pt-0.5">
-                                    <span className="font-mono">Start {p.startDate}</span>
-                                    <span className="font-mono font-bold text-[#232220]">
-                                      ${p.contractValueAud.toLocaleString()}
-                                    </span>
+                                  <div className="space-y-0.5 px-0.5">
+                                    <h3 className="text-sm font-bold text-[#1C1C1C] leading-snug truncate">
+                                      {p.name}
+                                    </h3>
+                                    <p className="text-xs text-[#7A7772] truncate">
+                                      {p.clientName} · {p.startDate}
+                                    </p>
                                   </div>
 
-                                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#8A857D] pt-1.5 border-t border-[#F2EFEA]">
-                                    <span>
-                                      {p.wicketsCount} wickets · {p.cleggCiv} GM · {p.moisturePct}%
-                                    </span>
-                                    <span className="font-mono font-bold text-[#232220]">
+                                  {/* Signature Ultra-Thin Charcoal Progress Bar + Right % */}
+                                  <div className="flex items-center gap-2.5 px-0.5 pt-0.5">
+                                    <div className="flex-1 h-[3px] rounded-full bg-[#ECEAE6] overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-[#1C1C1C]"
+                                        style={{ width: `${Math.max(4, pct)}%` }}
+                                      />
+                                    </div>
+                                    <span className="text-[11px] font-mono font-semibold text-[#7A7772] shrink-0">
                                       {pct}%
                                     </span>
                                   </div>
@@ -3151,8 +3290,8 @@ export default function AdminPwaConsole() {
                             })}
                           </div>
                         ) : (
-                          <div className="bg-white rounded-[22px] border border-white px-5 py-4 flex items-center justify-between gap-3">
-                            <p className="text-xs font-semibold text-[#6E6A63]">
+                          <div className="bg-white rounded-[22px] border border-black/[0.04] px-5 py-4 flex items-center justify-between gap-3">
+                            <p className="text-xs font-semibold text-[#7A7772]">
                               No active projects in {activeCompany.name}
                             </p>
                             <button
@@ -3167,7 +3306,7 @@ export default function AdminPwaConsole() {
                                 setProjectModalOpen(true);
                                 setActiveTab("business");
                               }}
-                              className="px-3 py-1.5 rounded-full bg-[#232220] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                              className="px-3.5 py-1.5 rounded-full bg-[#1C1C1C] text-white text-[11px] font-bold shrink-0 cursor-pointer"
                             >
                               + New
                             </button>
@@ -3177,26 +3316,26 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 4. Analytics Row — Gentle Sky & Mint Pastel Accents */}
+                  {/* 4. Analytics Row — Clean Monochrome & Striped Editorial Charts */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                    <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 space-y-4">
+                    <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-5 space-y-4">
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="text-sm font-extrabold text-[#232220]">Website Visitors</p>
-                          <p className="text-xs text-[#8A857D]">
+                          <p className="text-sm font-bold text-[#1C1C1C]">Website Visitors</p>
+                          <p className="text-xs text-[#7A7772]">
                             {bucket.uniqueVisitors} unique · {bucket.pageViews} views
                           </p>
                         </div>
-                        <div className="inline-flex p-0.5 rounded-full bg-[#ECE9E3]">
+                        <div className="inline-flex p-0.5 rounded-full bg-[#F3F2EF]">
                           {(["today", "week"] as const).map((r) => (
                             <button
                               key={r}
                               type="button"
                               onClick={() => setAnalyticsRange(r)}
-                              className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                              className={`px-3 py-1 rounded-full text-[10px] font-bold cursor-pointer transition-colors ${
                                 analyticsRange === r
-                                  ? "bg-[#232220] text-white"
-                                  : "text-[#6E6A63]"
+                                  ? "bg-[#1C1C1C] text-white"
+                                  : "text-[#7A7772]"
                               }`}
                             >
                               {r === "today" ? "24h" : "7d"}
@@ -3205,12 +3344,12 @@ export default function AdminPwaConsole() {
                         </div>
                       </div>
 
-                      <div className="bg-[#EFF6FD] border border-[#DCEBFA] rounded-[20px] p-4 space-y-3">
+                      <div className="bg-[#F4F3F0] rounded-[18px] p-4 space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-2xl font-extrabold tracking-tight text-[#232220]">
+                          <span className="text-2xl font-bold tracking-tight text-[#1C1C1C]">
                             {bucket.uniqueVisitors}
                           </span>
-                          <span className="px-2.5 py-1 rounded-full bg-white text-[#1F8A4D] text-[11px] font-extrabold shadow-2xs">
+                          <span className="px-2.5 py-1 rounded-full bg-white text-[#15803D] text-[11px] font-bold shadow-[0_2px_8px_rgba(0,0,0,0.05)]">
                             ▲ {bucket.pageViews} views
                           </span>
                         </div>
@@ -3225,18 +3364,24 @@ export default function AdminPwaConsole() {
                                 key={loc.label}
                                 className="flex flex-col items-center gap-1.5 h-full justify-end"
                               >
-                                <span className="text-[9px] font-bold text-[#6E6A63]">
+                                <span className="text-[9px] font-bold text-[#7A7772]">
                                   {loc.count}
                                 </span>
                                 <div
-                                  className={`w-full rounded-xl ${
-                                    isPeak ? "bg-[#2B6CB0]" : "bg-[#A9CFF0]"
+                                  className={`w-full rounded-lg ${
+                                    isPeak ? "bg-[#1C1C1C]" : "bg-[#DDDAD4]"
                                   }`}
                                   style={{
                                     height: `${Math.max(24, (loc.count / maxLocCount) * 100)}%`,
+                                    ...(!isPeak
+                                      ? {
+                                          backgroundImage:
+                                            "repeating-linear-gradient(-45deg, #D9D6D0, #D9D6D0 4px, #E7E4DF 4px, #E7E4DF 8px)",
+                                        }
+                                      : {}),
                                   }}
                                 />
-                                <span className="text-[9px] font-mono text-[#6E6A63] truncate w-full text-center">
+                                <span className="text-[9px] font-mono text-[#7A7772] truncate w-full text-center">
                                   {loc.label.split("·")[1]?.trim().slice(0, 6) ||
                                     loc.label.slice(0, 6)}
                                 </span>
@@ -3247,40 +3392,40 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
 
-                    <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-5 flex flex-col justify-between space-y-3">
+                    <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-5 flex flex-col justify-between space-y-3">
                       <div className="flex items-center justify-between">
                         <div>
-                          <h3 className="text-sm font-extrabold text-[#232220]">
+                          <h3 className="text-sm font-bold text-[#1C1C1C]">
                             Most Visited Pages
                           </h3>
-                          <p className="text-xs text-[#8A857D]">
+                          <p className="text-xs text-[#7A7772]">
                             {analyticsRange === "today" ? "Today (24h)" : "Past 7 days"}
                           </p>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-[#E9F7EE] text-[#22804A] text-[10px] font-bold">
-                          Live
+                        <span className="px-2.5 py-1 rounded-full bg-[#F4F3F0] text-[#15803D] text-[10px] font-bold">
+                          ● Live
                         </span>
                       </div>
                       <div className="space-y-3">
                         {bucket.topPages.slice(0, 5).map((pg, idx) => {
                           const barPalette = [
-                            "bg-[#3BB26B]",
-                            "bg-[#4B93D4]",
-                            "bg-[#E5A92A]",
-                            "bg-[#E6823C]",
-                            "bg-[#8B7CE0]",
+                            "bg-[#1C1C1C]",
+                            "bg-[#4A4844]",
+                            "bg-[#E87A3E]",
+                            "bg-[#8E8B86]",
+                            "bg-[#B8B5AF]",
                           ];
                           return (
                             <div key={pg.label} className="space-y-1.5">
                               <div className="flex justify-between text-xs gap-2">
-                                <span className="font-mono text-[#6E6A63] truncate">
+                                <span className="font-mono text-[#7A7772] truncate">
                                   {pg.label}
                                 </span>
-                                <span className="font-mono font-bold text-[#232220]">
+                                <span className="font-mono font-bold text-[#1C1C1C]">
                                   {pg.count}
                                 </span>
                               </div>
-                              <div className="h-2 rounded-full bg-[#EFECE7] overflow-hidden">
+                              <div className="h-1.5 rounded-full bg-[#EFECE8] overflow-hidden">
                                 <div
                                   className={`h-full rounded-full ${
                                     barPalette[idx % barPalette.length]
@@ -3303,46 +3448,42 @@ export default function AdminPwaConsole() {
               {activeTab === "notifications" && (
                 <div className="space-y-3">
                   {notificationItems.length === 0 ? (
-                    <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-10 text-center space-y-2">
-                      <CheckCircleBold size={28} className="text-[#2FA05E] mx-auto" />
-                      <p className="text-sm font-extrabold text-[#232220]">All caught up</p>
-                      <p className="text-xs text-[#8A857D]">
+                    <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-10 text-center space-y-2">
+                      <CheckCircleBold size={28} className="text-[#1C1C1C] mx-auto" />
+                      <p className="text-sm font-bold text-[#1C1C1C]">All caught up</p>
+                      <p className="text-xs text-[#7A7772]">
                         No new notifications right now.
                       </p>
                     </div>
                   ) : (
-                    <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] divide-y divide-[#F0EDE8] overflow-hidden">
+                    <div className="space-y-2.5">
                       {notificationItems.map((n) => (
                         <button
                           key={n.id}
                           type="button"
                           onClick={n.onOpen}
-                          className="w-full px-4 py-3.5 text-left flex items-start gap-3 hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                          className="w-full bg-white hover:bg-[#FAF9F7] rounded-[20px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] px-4 py-3.5 text-left flex items-stretch gap-3 transition-colors cursor-pointer"
                         >
-                          <div
-                            className={`size-9 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${n.accentBg} ${n.accentText}`}
-                          >
-                            <span className={`size-2.5 rounded-full ${n.dotColor}`} />
-                          </div>
+                          <span className={`w-[3px] rounded-full shrink-0 ${n.dotColor}`} />
                           <div className="flex-1 min-w-0 space-y-0.5">
                             <div className="flex items-center justify-between gap-2">
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${n.accentBg} ${n.accentText}`}
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${n.accentBg} ${n.accentText}`}
                               >
                                 {n.category}
                               </span>
-                              <span className="text-[10px] font-mono text-[#9A958C] shrink-0">
+                              <span className="text-[10px] font-mono text-[#8E8B86] shrink-0">
                                 {timeAgo(n.time)}
                               </span>
                             </div>
-                            <p className="text-sm font-extrabold text-[#232220] truncate pt-0.5">
+                            <p className="text-sm font-bold text-[#1C1C1C] truncate pt-0.5">
                               {n.title}
                             </p>
-                            <p className="text-xs text-[#6E6A63] line-clamp-1">{n.subtitle}</p>
+                            <p className="text-xs text-[#7A7772] line-clamp-1">{n.subtitle}</p>
                           </div>
                           <AltArrowRightLinear
-                            size={16}
-                            className="text-[#9A958C] shrink-0 mt-2.5"
+                            size={15}
+                            className="text-[#9A9792] shrink-0 self-center"
                           />
                         </button>
                       ))}
@@ -3391,21 +3532,15 @@ export default function AdminPwaConsole() {
                                 setOpenThreadId(null);
                                 setDraftReply("");
                               }}
-                              className={`min-h-[40px] px-4 rounded-full text-xs font-bold shrink-0 inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                              className={`min-h-[38px] px-4 rounded-full text-xs font-semibold shrink-0 inline-flex items-center gap-2 cursor-pointer transition-colors ${
                                 selected
-                                  ? "bg-[#232220] text-white shadow-2xs"
-                                  : "bg-[#FBFaf8] border border-white text-[#6E6A63] hover:bg-white"
+                                  ? "bg-[#1C1C1C] text-white shadow-[0_2px_10px_rgba(28,26,23,0.12)]"
+                                  : "bg-white border border-black/[0.04] text-[#7A7772] hover:text-[#1C1C1C]"
                               }`}
                             >
                               <span>{ch.label}</span>
                               {ch.unread > 0 ? (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold leading-none ${
-                                    selected
-                                      ? "bg-[#E54D3E] text-white"
-                                      : "bg-[#FFF1EE] text-[#D93D2E]"
-                                  }`}
-                                >
+                                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold leading-none bg-[#E54D3E] text-white">
                                   {ch.unread}
                                 </span>
                               ) : (
@@ -3416,8 +3551,8 @@ export default function AdminPwaConsole() {
                         })}
                       </div>
 
-                      {/* Gmail-Style Thread List */}
-                      <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] divide-y divide-[#F0EDE8] overflow-hidden">
+                      {/* Thread List */}
+                      <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] divide-y divide-[#F2F0EC] overflow-hidden">
                         {inboxChannel === "chat" &&
                           (data.conversations.length === 0 ? (
                             <div className="p-10 text-center text-xs text-[#8A857D]">
@@ -3447,10 +3582,10 @@ export default function AdminPwaConsole() {
                                   }`}
                                 >
                                   <div
-                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
                                       isUnread
-                                        ? "bg-[#EFF6FD] text-[#2B72B8]"
-                                        : "bg-[#F2F0EC] text-[#8A857D]"
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "bg-[#F3F2EF] text-[#8E8B86]"
                                     }`}
                                   >
                                     {initial}
@@ -3459,13 +3594,13 @@ export default function AdminPwaConsole() {
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 min-w-0">
                                         {isUnread && (
-                                          <span className="size-2 rounded-full bg-[#3B82C4] shrink-0" />
+                                          <span className="size-2 rounded-full bg-[#E54D3E] shrink-0" />
                                         )}
                                         <p
                                           className={`text-sm truncate ${
                                             isUnread
-                                              ? "font-extrabold text-[#232220]"
-                                              : "font-semibold text-[#6E6A63]"
+                                              ? "font-bold text-[#1C1C1C]"
+                                              : "font-semibold text-[#7A7772]"
                                           }`}
                                         >
                                           {name}
@@ -3474,8 +3609,8 @@ export default function AdminPwaConsole() {
                                       <span
                                         className={`text-[11px] font-mono shrink-0 ${
                                           isUnread
-                                            ? "font-bold text-[#2B72B8]"
-                                            : "text-[#9A958C]"
+                                            ? "font-bold text-[#1C1C1C]"
+                                            : "text-[#9A9792]"
                                         }`}
                                       >
                                         {timeAgo(c.updatedAt)}
@@ -3484,13 +3619,13 @@ export default function AdminPwaConsole() {
                                     <p
                                       className={`text-xs truncate ${
                                         isUnread
-                                          ? "font-bold text-[#232220]"
-                                          : "font-medium text-[#6E6A63]"
+                                          ? "font-semibold text-[#1C1C1C]"
+                                          : "font-medium text-[#7A7772]"
                                       }`}
                                     >
                                       {c.visitorOrg || "Website Live Chat"}
                                     </p>
-                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                    <p className="text-xs text-[#8E8B86] line-clamp-1">
                                       {lastMsg?.content || "New conversation"}
                                     </p>
                                   </div>
@@ -3503,8 +3638,8 @@ export default function AdminPwaConsole() {
                                     aria-label={isUnread ? "Mark as read" : "Mark as unread"}
                                     className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                       !isUnread
-                                        ? "bg-[#ECF8F0] text-[#22804A]"
-                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                        ? "bg-[#F3F2EF] text-[#1C1C1C]"
+                                        : "hover:bg-[#F3F2EF] text-[#CFCBC4]"
                                     }`}
                                   >
                                     <CheckCircleBold size={17} />
@@ -3543,10 +3678,10 @@ export default function AdminPwaConsole() {
                                   }`}
                                 >
                                   <div
-                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
                                       isUnread
-                                        ? "bg-[#FFF1EE] text-[#D93D2E]"
-                                        : "bg-[#F2F0EC] text-[#8A857D]"
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "bg-[#F3F2EF] text-[#8E8B86]"
                                     }`}
                                   >
                                     {initial}
@@ -3560,8 +3695,8 @@ export default function AdminPwaConsole() {
                                         <p
                                           className={`text-sm truncate ${
                                             isUnread
-                                              ? "font-extrabold text-[#232220]"
-                                              : "font-semibold text-[#6E6A63]"
+                                              ? "font-bold text-[#1C1C1C]"
+                                              : "font-semibold text-[#7A7772]"
                                           }`}
                                         >
                                           {em.fromName}
@@ -3570,8 +3705,8 @@ export default function AdminPwaConsole() {
                                       <span
                                         className={`text-[11px] font-mono shrink-0 ${
                                           isUnread
-                                            ? "font-bold text-[#D93D2E]"
-                                            : "text-[#9A958C]"
+                                            ? "font-bold text-[#1C1C1C]"
+                                            : "text-[#9A9792]"
                                         }`}
                                       >
                                         {timeAgo(em.updatedAt)}
@@ -3580,13 +3715,13 @@ export default function AdminPwaConsole() {
                                     <p
                                       className={`text-xs truncate ${
                                         isUnread
-                                          ? "font-bold text-[#232220]"
-                                          : "font-medium text-[#6E6A63]"
+                                          ? "font-semibold text-[#1C1C1C]"
+                                          : "font-medium text-[#7A7772]"
                                       }`}
                                     >
                                       {em.subject}
                                     </p>
-                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                    <p className="text-xs text-[#8E8B86] line-clamp-1">
                                       {em.organization} · {lastBody}
                                     </p>
                                   </div>
@@ -3599,8 +3734,8 @@ export default function AdminPwaConsole() {
                                     aria-label={isUnread ? "Mark as replied" : "Mark as unread"}
                                     className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                       !isUnread
-                                        ? "bg-[#ECF8F0] text-[#22804A]"
-                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                        ? "bg-[#F3F2EF] text-[#1C1C1C]"
+                                        : "hover:bg-[#F3F2EF] text-[#CFCBC4]"
                                     }`}
                                   >
                                     <CheckCircleBold size={17} />
@@ -3639,10 +3774,10 @@ export default function AdminPwaConsole() {
                                   }`}
                                 >
                                   <div
-                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-extrabold shrink-0 ${
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
                                       isUnread
-                                        ? "bg-[#FFF9E6] text-[#B5790A]"
-                                        : "bg-[#F2F0EC] text-[#8A857D]"
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "bg-[#F3F2EF] text-[#8E8B86]"
                                     }`}
                                   >
                                     {initial}
@@ -3651,13 +3786,13 @@ export default function AdminPwaConsole() {
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 min-w-0">
                                         {isUnread && (
-                                          <span className="size-2 rounded-full bg-[#D99B16] shrink-0" />
+                                          <span className="size-2 rounded-full bg-[#E54D3E] shrink-0" />
                                         )}
                                         <p
                                           className={`text-sm truncate ${
                                             isUnread
-                                              ? "font-extrabold text-[#232220]"
-                                              : "font-semibold text-[#6E6A63]"
+                                              ? "font-bold text-[#1C1C1C]"
+                                              : "font-semibold text-[#7A7772]"
                                           }`}
                                         >
                                           {li.senderName}
@@ -3666,8 +3801,8 @@ export default function AdminPwaConsole() {
                                       <span
                                         className={`text-[11px] font-mono shrink-0 ${
                                           isUnread
-                                            ? "font-bold text-[#B5790A]"
-                                            : "text-[#9A958C]"
+                                            ? "font-bold text-[#1C1C1C]"
+                                            : "text-[#9A9792]"
                                         }`}
                                       >
                                         {timeAgo(li.updatedAt)}
@@ -3676,13 +3811,13 @@ export default function AdminPwaConsole() {
                                     <p
                                       className={`text-xs truncate ${
                                         isUnread
-                                          ? "font-bold text-[#232220]"
-                                          : "font-medium text-[#6E6A63]"
+                                          ? "font-semibold text-[#1C1C1C]"
+                                          : "font-medium text-[#7A7772]"
                                       }`}
                                     >
                                       {li.company}
                                     </p>
-                                    <p className="text-xs text-[#8A857D] line-clamp-1">
+                                    <p className="text-xs text-[#8E8B86] line-clamp-1">
                                       {lastBody}
                                     </p>
                                   </div>
@@ -3695,8 +3830,8 @@ export default function AdminPwaConsole() {
                                     aria-label={isUnread ? "Mark as replied" : "Mark as unread"}
                                     className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                       !isUnread
-                                        ? "bg-[#ECF8F0] text-[#22804A]"
-                                        : "hover:bg-[#F2F0EC] text-[#C8C3BA]"
+                                        ? "bg-[#F3F2EF] text-[#1C1C1C]"
+                                        : "hover:bg-[#F3F2EF] text-[#CFCBC4]"
                                     }`}
                                   >
                                     <CheckCircleBold size={17} />
@@ -3729,11 +3864,7 @@ export default function AdminPwaConsole() {
                         : activeEmail
                         ? "Email"
                         : "LinkedIn";
-                      const channelBadge = activeChat
-                        ? "bg-[#EFF6FD] text-[#2B72B8]"
-                        : activeEmail
-                        ? "bg-[#FFF1EE] text-[#D93D2E]"
-                        : "bg-[#FFF9E6] text-[#B5790A]";
+                      const channelBadge = "bg-[#F3F2EF] text-[#1C1C1C]";
                       const isDone = activeChat
                         ? activeChat.unreadByTrent === 0
                         : activeEmail
@@ -3785,10 +3916,10 @@ export default function AdminPwaConsole() {
                                 onClick={() =>
                                   handleToggleChecklistItem(threadSource, threadId, !isDone)
                                 }
-                                className={`min-h-[38px] px-3.5 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                                className={`min-h-[38px] px-3.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                                   isDone
-                                    ? "bg-[#ECF8F0] text-[#22804A] border border-[#D4ECDC]"
-                                    : "bg-white hover:bg-[#FAF9F6] text-[#232220] border border-white shadow-2xs"
+                                    ? "bg-[#1C1C1C] text-white border border-[#1C1C1C]"
+                                    : "bg-white hover:bg-[#FAF9F7] text-[#1C1C1C] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
                                 }`}
                               >
                                 <CheckCircleBold size={15} />
@@ -3843,23 +3974,23 @@ export default function AdminPwaConsole() {
                               return (
                                 <div
                                   key={m.id}
-                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                  className={`rounded-[20px] p-4 space-y-1.5 border ${
                                     isFromClient
-                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
+                                      ? "bg-white border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
                                       : m.role === "trent"
-                                      ? "bg-[#ECF8F0] border-[#D4ECDC]"
-                                      : "bg-[#F8F7F4] border-[#EAE7E1]"
+                                      ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                                      : "bg-[#F5F4F1] border-black/[0.04]"
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-extrabold text-[#232220]">
+                                    <span className={`text-xs font-bold ${m.role === "trent" ? "text-white" : "text-[#1C1C1C]"}`}>
                                       {who}
                                     </span>
-                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                    <span className={`text-[10px] font-mono ${m.role === "trent" ? "text-white/60" : "text-[#8E8B86]"}`}>
                                       {timeAgo(m.timestamp)}
                                     </span>
                                   </div>
-                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                  <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${m.role === "trent" ? "text-white/95" : "text-[#1C1C1C]"}`}>
                                     {m.content}
                                   </p>
                                 </div>
@@ -3871,21 +4002,21 @@ export default function AdminPwaConsole() {
                               return (
                                 <div
                                   key={m.id}
-                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                  className={`rounded-[20px] p-4 space-y-1.5 border ${
                                     isFromClient
-                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
-                                      : "bg-[#ECF8F0] border-[#D4ECDC]"
+                                      ? "bg-white border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
+                                      : "bg-[#1C1C1C] border-[#1C1C1C] text-white"
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-extrabold text-[#232220]">
+                                    <span className={`text-xs font-bold ${!isFromClient ? "text-white" : "text-[#1C1C1C]"}`}>
                                       {isFromClient ? activeEmail.fromName : "Trent Kelly"}
                                     </span>
-                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                    <span className={`text-[10px] font-mono ${!isFromClient ? "text-white/60" : "text-[#8E8B86]"}`}>
                                       {timeAgo(m.timestamp)}
                                     </span>
                                   </div>
-                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                  <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${!isFromClient ? "text-white/95" : "text-[#1C1C1C]"}`}>
                                     {m.body}
                                   </p>
                                 </div>
@@ -3897,21 +4028,21 @@ export default function AdminPwaConsole() {
                               return (
                                 <div
                                   key={m.id}
-                                  className={`rounded-[22px] p-4 space-y-1.5 border ${
+                                  className={`rounded-[20px] p-4 space-y-1.5 border ${
                                     isFromClient
-                                      ? "bg-white border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)]"
-                                      : "bg-[#ECF8F0] border-[#D4ECDC]"
+                                      ? "bg-white border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
+                                      : "bg-[#1C1C1C] border-[#1C1C1C] text-white"
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-xs font-extrabold text-[#232220]">
+                                    <span className={`text-xs font-bold ${!isFromClient ? "text-white" : "text-[#1C1C1C]"}`}>
                                       {isFromClient ? activeLinkedIn.senderName : "Trent Kelly"}
                                     </span>
-                                    <span className="text-[10px] font-mono text-[#8A857D]">
+                                    <span className={`text-[10px] font-mono ${!isFromClient ? "text-white/60" : "text-[#8E8B86]"}`}>
                                       {timeAgo(m.timestamp)}
                                     </span>
                                   </div>
-                                  <p className="text-xs sm:text-sm text-[#232220] leading-relaxed whitespace-pre-wrap">
+                                  <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${!isFromClient ? "text-white/95" : "text-[#1C1C1C]"}`}>
                                     {m.body}
                                   </p>
                                 </div>
@@ -3935,7 +4066,7 @@ export default function AdminPwaConsole() {
                                     ""
                                   )
                                 }
-                                className="min-h-[34px] px-3 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors disabled:opacity-60"
+                                className="min-h-[34px] px-3.5 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-[11px] font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors disabled:opacity-60"
                               >
                                 <StarsMinimalisticBold
                                   size={13}
@@ -3991,7 +4122,7 @@ export default function AdminPwaConsole() {
                                     )
                                   }
                                   aria-label="Dictate reply"
-                                  className="size-10 rounded-full bg-[#EFF6FD] hover:bg-[#DCEBFA] text-[#2B72B8] flex items-center justify-center cursor-pointer transition-colors"
+                                  className="size-10 rounded-full bg-[#F3F2EF] hover:bg-[#E7E4DF] text-[#1C1C1C] flex items-center justify-center cursor-pointer transition-colors"
                                 >
                                   <MicrophoneBold size={17} />
                                 </button>
@@ -4044,40 +4175,29 @@ export default function AdminPwaConsole() {
                  ============================================================= */}
               {activeTab === "schedule" && (
                 <div className="space-y-4">
-                  {/* Top Calendar Header Card: Month Dropdown ("December v" / "2026") + 7-Day Strip + Expandable Full Month */}
-                  <div className="bg-[#FBFaf8] rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
-                    <div className="flex items-start justify-between gap-3">
+                  {/* Top Calendar Section (Reference: Month/Year + 7-Day Strip directly on Warm Alabaster Canvas, Selected Day in White Pill) */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-3 px-0.5">
                       {/* Clickable Month Dropdown Button (toggles Full Month Calendar!) */}
                       <button
                         type="button"
                         onClick={() => setFullCalExpanded((v) => !v)}
-                        className="text-left group cursor-pointer"
+                        className="text-left group cursor-pointer inline-flex items-center gap-2"
                       >
-                        <div className="inline-flex items-center gap-1.5">
-                          <span className="text-2xl font-extrabold tracking-tight text-[#232220] leading-none">
-                            {monthGridInfo.monthYearLabel
-                              ? monthGridInfo.monthYearLabel.split(" ")[0]
-                              : "Schedule"}
-                          </span>
+                        <span className="text-base sm:text-lg font-bold tracking-tight text-[#1C1C1C]">
+                          {monthGridInfo.monthYearLabel || "Schedule"}
+                        </span>
+                        <span className="size-6 rounded-full bg-white border border-black/[0.04] flex items-center justify-center text-[#7A7772]">
                           <AltArrowDownLinear
-                            size={18}
-                            className={`text-[#6E6A63] transition-transform duration-200 ${
+                            size={13}
+                            className={`transition-transform duration-200 ${
                               fullCalExpanded ? "rotate-180" : ""
                             }`}
                           />
-                        </div>
-                        <p className="text-xs font-semibold text-[#8A857D] mt-1">
-                          {monthGridInfo.monthYearLabel
-                            ? monthGridInfo.monthYearLabel.split(" ")[1] || "2026"
-                            : "2026"}
-                          {" · "}
-                          <span className="text-[#5A564F]">
-                            {fullCalExpanded ? "Hide month" : "Full calendar"}
-                          </span>
-                        </p>
+                        </span>
                       </button>
 
-                      {/* Right Quick Buttons: Block Dates + Add Task */}
+                      {/* Right Quick Buttons: Block Dates + Add Task (Circular White Buttons) */}
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
@@ -4088,11 +4208,11 @@ export default function AdminPwaConsole() {
                           aria-label="Block out dates"
                           className={`size-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                             showBlackoutDrawer
-                              ? "bg-[#FFF1EE] border-[#FCDAD4] text-[#D93D2E]"
-                              : "bg-[#EFECE7] border-white text-[#5A564F]"
+                              ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                              : "bg-white border-black/[0.04] text-[#1C1C1C] shadow-[0_2px_10px_rgba(28,26,23,0.04)]"
                           }`}
                         >
-                          <CalendarMarkBold size={18} />
+                          <CalendarMarkBold size={17} />
                         </button>
                         <button
                           type="button"
@@ -4103,20 +4223,20 @@ export default function AdminPwaConsole() {
                           aria-label="Add new task"
                           className={`size-10 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
                             showAddTaskDrawer
-                              ? "bg-[#232220] border-[#232220] text-white"
-                              : "bg-[#ECF8F0] border-[#D4ECDC] text-[#22804A]"
+                              ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                              : "bg-white border-black/[0.04] text-[#1C1C1C] shadow-[0_2px_10px_rgba(28,26,23,0.04)]"
                           }`}
                         >
-                          <AddCircleBold size={19} />
+                          <AddCircleBold size={18} />
                         </button>
                       </div>
                     </div>
 
-                    {/* Default 7-Day Horizontal Week Strip with Multi-Color Dots (Exact Screenshot Style!) */}
+                    {/* Default 7-Day Horizontal Week Strip (Reference: Transparent Unselected, Crisp White Vertical Pill for Selected!) */}
                     {!fullCalExpanded && (
-                      <div className="grid grid-cols-7 gap-1 text-center">
+                      <div className="grid grid-cols-7 gap-1 text-center pb-1 border-b border-black/[0.05]">
                         {calendarStrip.map((d) => {
-                          const isSelected = selectedCalDate === d.iso;
+                          const isSelected = selectedCalDate === d.iso || (!selectedCalDate && d.isToday);
                           const hasCall = data.bookings.some(
                             (b) => b.status === "confirmed" && b.date === d.iso
                           );
@@ -4128,39 +4248,31 @@ export default function AdminPwaConsole() {
                               onClick={() =>
                                 setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
                               }
-                              className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                              className="flex flex-col items-center gap-1 cursor-pointer group"
                             >
                               <div
-                                className={`w-full py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all ${
+                                className={`w-full py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all ${
                                   isSelected
-                                    ? "bg-[#232220] text-white shadow-[0_6px_16px_rgba(32,29,24,0.16)]"
-                                    : d.isToday
-                                    ? "bg-[#EAE6DC] text-[#232220]"
-                                    : "text-[#232220] group-hover:bg-[#F2F0EC]"
+                                    ? "bg-white text-[#1C1C1C] shadow-[0_4px_14px_rgba(28,26,23,0.06)] border border-black/[0.04]"
+                                    : "text-[#1C1C1C] hover:bg-white/50"
                                 }`}
                               >
                                 <span
-                                  className={`text-[10px] font-semibold ${
-                                    isSelected
-                                      ? "text-white/85"
-                                      : d.isToday
-                                      ? "text-[#232220]"
-                                      : "text-[#8A857D]"
+                                  className={`text-[10px] font-medium ${
+                                    isSelected ? "text-[#7A7772]" : "text-[#8E8B86]"
                                   }`}
                                 >
                                   {d.dayName}
                                 </span>
-                                <span className="text-sm font-extrabold">{d.dayNum}</span>
+                                <span className={`text-sm ${isSelected ? "font-bold text-[#1C1C1C]" : "font-semibold text-[#3A3835]"}`}>
+                                  {d.dayNum}
+                                </span>
                               </div>
-                              {/* Multi-colored tiny activity dots below each day */}
                               <div className="h-1.5 flex items-center justify-center gap-0.5">
-                                {isBlocked && <span className="size-1.5 rounded-full bg-[#E54D3E]" />}
-                                {hasCall && <span className="size-1.5 rounded-full bg-[#232220]" />}
-                                {d.isToday && (data.checklistSummary?.urgentRemaining || 0) > 0 && (
-                                  <span className="size-1.5 rounded-full bg-[#F59E0B]" />
-                                )}
+                                {isBlocked && <span className="size-1.5 rounded-full bg-[#D93D2E]" />}
+                                {hasCall && <span className="size-1.5 rounded-full bg-[#1C1C1C]" />}
                                 {d.isToday && (data.checklistSummary?.remaining || 0) > 0 && (
-                                  <span className="size-1.5 rounded-full bg-[#2FA05E]" />
+                                  <span className="size-1.5 rounded-full bg-[#E87A3E]" />
                                 )}
                               </div>
                             </button>
@@ -4169,7 +4281,7 @@ export default function AdminPwaConsole() {
                       </div>
                     )}
 
-                    {/* Dropdown Full Month Calendar (toggled by clicking "December v") */}
+                    {/* Dropdown Full Month Calendar (toggled by clicking Month Header) */}
                     <AnimatePresence initial={false}>
                       {fullCalExpanded && (
                         <motion.div
@@ -4177,10 +4289,10 @@ export default function AdminPwaConsole() {
                           animate={{ opacity: 1, height: "auto" }}
                           exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.2 }}
-                          className="overflow-hidden space-y-3 pt-1 border-t border-[#ECE9E3]"
+                          className="overflow-hidden bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3"
                         >
-                          <div className="flex items-center justify-between pt-1">
-                            <span className="text-xs font-bold text-[#6E6A63]">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#7A7772]">
                               {monthGridInfo.headerShort} · {monthGridInfo.headerWeekday}
                             </span>
                             <div className="flex items-center gap-1">
@@ -4188,7 +4300,7 @@ export default function AdminPwaConsole() {
                                 <button
                                   type="button"
                                   onClick={() => setSelectedCalDate("")}
-                                  className="px-2.5 py-1 rounded-full bg-[#EFECE7] text-[#5A564F] text-[10px] font-bold cursor-pointer mr-1"
+                                  className="px-2.5 py-1 rounded-full bg-[#F4F3F0] text-[#1C1C1C] text-[10px] font-bold cursor-pointer mr-1"
                                 >
                                   All dates
                                 </button>
@@ -4197,7 +4309,7 @@ export default function AdminPwaConsole() {
                                 type="button"
                                 onClick={() => setCalMonthOffset((m) => m - 1)}
                                 aria-label="Previous month"
-                                className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] cursor-pointer"
+                                className="size-8 rounded-full hover:bg-[#F4F3F0] flex items-center justify-center text-[#1C1C1C] cursor-pointer"
                               >
                                 <AltArrowLeftLinear size={15} />
                               </button>
@@ -4205,7 +4317,7 @@ export default function AdminPwaConsole() {
                                 type="button"
                                 onClick={() => setCalMonthOffset((m) => m + 1)}
                                 aria-label="Next month"
-                                className="size-8 rounded-full hover:bg-[#EFECE7] flex items-center justify-center text-[#6E6A63] cursor-pointer"
+                                className="size-8 rounded-full hover:bg-[#F4F3F0] flex items-center justify-center text-[#1C1C1C] cursor-pointer"
                               >
                                 <AltArrowRightLinear size={15} />
                               </button>
@@ -4216,7 +4328,7 @@ export default function AdminPwaConsole() {
                             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
                               <span
                                 key={wd}
-                                className="text-[11px] font-medium text-[#9A958C] py-1"
+                                className="text-[11px] font-medium text-[#9A9792] py-1"
                               >
                                 {wd}
                               </span>
@@ -4246,10 +4358,10 @@ export default function AdminPwaConsole() {
                                   <span
                                     className={`size-8 rounded-full flex items-center justify-center text-xs transition-all ${
                                       isSelected
-                                        ? "bg-[#232220] text-white font-extrabold"
+                                        ? "bg-[#1C1C1C] text-white font-bold"
                                         : isTodayCell
-                                        ? "bg-[#EAE6DC] text-[#232220] font-extrabold"
-                                        : "text-[#232220] font-semibold hover:bg-[#F2F0EC]"
+                                        ? "bg-[#F3F2EF] text-[#1C1C1C] font-bold"
+                                        : "text-[#1C1C1C] font-medium hover:bg-[#F4F3F0]"
                                     }`}
                                   >
                                     {cell.day}
@@ -4257,7 +4369,7 @@ export default function AdminPwaConsole() {
                                   {(hasCall || isBlocked) && (
                                     <span
                                       className={`absolute bottom-0 size-1.5 rounded-full ${
-                                        isBlocked ? "bg-[#E54D3E]" : "bg-[#2FA05E]"
+                                        isBlocked ? "bg-[#D93D2E]" : "bg-[#1C1C1C]"
                                       }`}
                                     />
                                   )}
@@ -4269,8 +4381,6 @@ export default function AdminPwaConsole() {
                       )}
                     </AnimatePresence>
 
-                    {/* New Task opens as a dedicated SpringSheet popup below */}
-
                     {/* Collapsible Block Out Weekdays Drawer */}
                     <AnimatePresence initial={false}>
                       {showBlackoutDrawer && (
@@ -4278,9 +4388,9 @@ export default function AdminPwaConsole() {
                           initial={{ opacity: 0, height: 0 }}
                           animate={{ opacity: 1, height: "auto" }}
                           exit={{ opacity: 0, height: 0 }}
-                          className="overflow-hidden pt-3 border-t border-[#ECE9E3] space-y-2"
+                          className="overflow-hidden bg-white rounded-[22px] border border-black/[0.04] p-4 space-y-2.5"
                         >
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A857D]">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-[#7A7772]">
                             Tap weekdays to block / unblock
                           </p>
                           <div className="flex flex-wrap gap-1.5">
@@ -4291,10 +4401,10 @@ export default function AdminPwaConsole() {
                                   key={day.iso}
                                   type="button"
                                   onClick={() => handleToggleBlackout(day.iso)}
-                                  className={`min-h-[34px] px-3 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                  className={`min-h-[34px] px-3 rounded-full text-xs font-semibold cursor-pointer transition-colors ${
                                     isBlocked
-                                      ? "bg-[#FFF1EE] border border-[#FCDAD4] text-[#D93D2E] line-through"
-                                      : "bg-[#EFECE7] hover:bg-[#E5E1DA] text-[#232220]"
+                                      ? "bg-[#1C1C1C] text-white line-through"
+                                      : "bg-[#F4F3F0] hover:bg-[#EAE8E3] text-[#1C1C1C]"
                                   }`}
                                 >
                                   {day.label}
@@ -4307,16 +4417,16 @@ export default function AdminPwaConsole() {
                     </AnimatePresence>
                   </div>
 
-                  {/* "To-do list" Header with "X Meetings" + "Y Tasks" Pills (Exact Screenshot Layout!) */}
-                  <div className="flex items-center justify-between gap-2 px-1 pt-1">
-                    <h2 className="text-base sm:text-lg font-extrabold text-[#232220]">
-                      To-do list
+                  {/* Header + Filter Chips */}
+                  <div className="flex items-center justify-between gap-2 px-0.5 pt-1">
+                    <h2 className="text-base font-bold text-[#1C1C1C]">
+                      Agenda
                     </h2>
                     <div className="flex items-center gap-1.5">
-                      <span className="px-2.5 py-1 rounded-full bg-[#EFECE7] text-[#5A564F] text-[11px] font-bold">
-                        {data.counters.activeBookings} Meetings
+                      <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.04] text-[#7A7772] text-[11px] font-semibold">
+                        {data.counters.activeBookings} Calls
                       </span>
-                      <span className="px-2.5 py-1 rounded-full bg-[#EFECE7] text-[#4A4742] text-[11px] font-bold">
+                      <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.04] text-[#1C1C1C] text-[11px] font-semibold">
                         {(data.dailyChecklist || []).filter((i) => !i.done && i.source !== "booking").length}{" "}
                         Tasks
                       </span>
@@ -4337,10 +4447,10 @@ export default function AdminPwaConsole() {
                         key={f.id}
                         type="button"
                         onClick={() => setTodoFilter(f.id)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold shrink-0 cursor-pointer transition-colors ${
                           todoFilter === f.id
-                            ? "bg-[#232220] text-white"
-                            : "bg-[#FBFaf8] border border-white text-[#6E6A63]"
+                            ? "bg-[#1C1C1C] text-white"
+                            : "bg-white border border-black/[0.04] text-[#7A7772] hover:text-[#1C1C1C]"
                         }`}
                       >
                         {f.label}
@@ -4446,19 +4556,19 @@ export default function AdminPwaConsole() {
                                       {slotBookings.map((b) => {
                                         const isDone = b.status === "completed";
                                         const accentBar = isDone
-                                          ? "bg-[#CFCBC3]"
-                                          : "bg-[#3B82C4]";
+                                          ? "bg-[#2FA05E]"
+                                          : "bg-[#E5A00D]";
                                         const labelBadge = isDone
-                                          ? "bg-[#EFECE7] text-[#8A857D]"
-                                          : "bg-[#EFF6FD] text-[#3B82C4]";
+                                          ? "bg-[#ECF8F0] text-[#1F7A46]"
+                                          : "bg-[#FEF9E7] text-[#B47808]";
                                         return (
                                           <div
                                             key={b.id}
-                                            className="bg-white rounded-[20px] border border-white shadow-[0_6px_20px_rgba(32,29,24,0.045)] p-3.5 flex items-stretch gap-3"
+                                            className="bg-white rounded-[20px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-3.5 flex items-stretch gap-3"
                                           >
-                                            {/* Small Vertical Left Bar matching Label Color */}
+                                            {/* Signature 3px Charcoal Vertical Left Bar */}
                                             <span
-                                              className={`w-1 rounded-full shrink-0 ${accentBar}`}
+                                              className={`w-[3px] rounded-full shrink-0 ${accentBar}`}
                                             />
 
                                             <div className="flex-1 min-w-0 space-y-2">
@@ -4466,9 +4576,9 @@ export default function AdminPwaConsole() {
                                                 <div className="min-w-0 space-y-1">
                                                   <div className="flex items-center gap-1.5 flex-wrap">
                                                     <span
-                                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${labelBadge}`}
+                                                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${labelBadge}`}
                                                     >
-                                                      {isDone ? "Completed" : "Meeting"}
+                                                      {isDone ? "Complete" : "Upcoming"}
                                                     </span>
                                                     {!isDone && (
                                                       <button
@@ -4479,7 +4589,7 @@ export default function AdminPwaConsole() {
                                                             `Give me a quick 2-sentence prep brief for my call with ${b.name} from ${b.organization}.`
                                                           );
                                                         }}
-                                                        className="px-2 py-0.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[10px] font-extrabold inline-flex items-center gap-0.5 shrink-0 cursor-pointer transition-colors"
+                                                        className="px-2 py-0.5 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                                                       >
                                                         <StarsMinimalisticBold size={10} />
                                                         <span>AI Assist</span>
@@ -4487,10 +4597,10 @@ export default function AdminPwaConsole() {
                                                     )}
                                                   </div>
                                                   <p
-                                                    className={`text-sm font-extrabold truncate ${
+                                                    className={`text-sm font-bold truncate ${
                                                       isDone
-                                                        ? "line-through text-[#9A958C]"
-                                                        : "text-[#232220]"
+                                                        ? "line-through text-[#9A9792]"
+                                                        : "text-[#1C1C1C]"
                                                     }`}
                                                   >
                                                     Call: {b.name}
@@ -4513,18 +4623,23 @@ export default function AdminPwaConsole() {
                                                   }
                                                   className={`size-6 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                                                     isDone
-                                                      ? "bg-[#232220] text-white"
-                                                      : "border-2 border-[#C8C3BA] hover:border-[#232220]"
+                                                      ? "bg-[#1C1C1C] text-white"
+                                                      : "border-2 border-[#CBC8C2] hover:border-[#1C1C1C]"
                                                   }`}
                                                 >
                                                   {isDone && <CheckCircleBold size={14} />}
                                                 </button>
                                               </div>
 
-                                              <p className="text-xs text-[#6E6A63] line-clamp-1">
-                                                {b.organization}
-                                                {b.notes ? ` · ${b.notes}` : ""}
-                                              </p>
+                                              {b.notes ? (
+                                                <div className="rounded-xl bg-[#F5F4F1] px-3 py-2 text-xs text-[#5A5752] leading-relaxed">
+                                                  <span className="font-semibold text-[#1C1C1C]">{b.organization}</span> · {b.notes}
+                                                </div>
+                                              ) : (
+                                                <p className="text-xs text-[#7A7772] line-clamp-1">
+                                                  {b.organization}
+                                                </p>
+                                              )}
 
                                               <div className="flex items-center justify-between gap-2">
                                                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A857D]">
@@ -4587,46 +4702,46 @@ export default function AdminPwaConsole() {
                                 {visibleTasks.map((item) => {
                                   const labelTheme = item.done
                                     ? {
-                                        label: "Done",
-                                        bar: "bg-[#CFCBC3]",
-                                        pill: "bg-[#EFECE7] text-[#8A857D]",
+                                        label: "Complete",
+                                        bar: "bg-[#2FA05E]",
+                                        pill: "bg-[#ECF8F0] text-[#1F7A46]",
                                       }
                                     : item.priority === "urgent"
                                     ? {
                                         label: "Urgent",
                                         bar: "bg-[#E54D3E]",
-                                        pill: "bg-[#FFF1EE] text-[#D93D2E]",
+                                        pill: "bg-[#FEF2F2] text-[#D93D2E]",
                                       }
                                     : item.source === "quote"
                                     ? {
                                         label: "Quote",
-                                        bar: "bg-[#D99B16]",
-                                        pill: "bg-[#FFF9E6] text-[#B5790A]",
+                                        bar: "bg-[#E5A00D]",
+                                        pill: "bg-[#FEF9E7] text-[#B47808]",
                                       }
                                     : item.source === "custom"
                                     ? {
                                         label: "Task",
                                         bar: "bg-[#2FA05E]",
-                                        pill: "bg-[#ECF8F0] text-[#22804A]",
+                                        pill: "bg-[#ECF8F0] text-[#1F7A46]",
                                       }
                                     : {
                                         label: item.source,
-                                        bar: "bg-[#3B82C4]",
-                                        pill: "bg-[#EFF6FD] text-[#3B82C4]",
+                                        bar: "bg-[#E5A00D]",
+                                        pill: "bg-[#FEF9E7] text-[#B47808]",
                                       };
 
                                   return (
                                     <div
                                       key={item.id}
-                                      className={`rounded-[20px] border p-3.5 shadow-[0_6px_20px_rgba(32,29,24,0.04)] flex items-stretch gap-3 transition-colors ${
+                                      className={`rounded-[20px] border p-3.5 shadow-[0_2px_12px_rgba(28,26,23,0.03)] flex items-stretch gap-3 transition-colors ${
                                         item.done
-                                          ? "bg-[#F6F5F2] border-white opacity-80"
-                                          : "bg-white border-white"
+                                          ? "bg-white/75 border-black/[0.03] opacity-85"
+                                          : "bg-white border-black/[0.04]"
                                       }`}
                                     >
-                                      {/* Small Vertical Left Bar matching Label Color */}
+                                      {/* Signature 3px Vertical Left Bar */}
                                       <span
-                                        className={`w-1 rounded-full shrink-0 ${labelTheme.bar}`}
+                                        className={`w-[3px] rounded-full shrink-0 ${labelTheme.bar}`}
                                       />
 
                                       <div className="flex-1 min-w-0 space-y-1.5">
@@ -4634,7 +4749,7 @@ export default function AdminPwaConsole() {
                                           <div className="min-w-0 space-y-1">
                                             <div className="flex items-center gap-1.5 flex-wrap">
                                               <span
-                                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold capitalize ${labelTheme.pill}`}
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${labelTheme.pill}`}
                                               >
                                                 {labelTheme.label}
                                               </span>
@@ -4647,7 +4762,7 @@ export default function AdminPwaConsole() {
                                                       `Help me handle this task: ${item.title} (${item.subtitle}).`
                                                     );
                                                   }}
-                                                  className="px-2 py-0.5 rounded-full bg-[#FFF8DF]/80 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[10px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer transition-colors"
+                                                  className="px-2 py-0.5 rounded-full bg-[#F3F2EF] hover:bg-[#1C1C1C] hover:text-white text-[#1C1C1C] text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                                                 >
                                                   <StarsMinimalisticBold size={10} />
                                                   <span>AI Assist</span>
@@ -4800,21 +4915,21 @@ export default function AdminPwaConsole() {
                   if (status === "active") {
                     return {
                       label: "Active",
-                      bar: "bg-[#2FA05E]",
-                      pill: "bg-[#ECF8F0] text-[#22804A]",
+                      bar: "bg-[#1C1C1C]",
+                      pill: "bg-[#1C1C1C] text-white",
                     };
                   }
                   if (status === "proposal") {
                     return {
                       label: "Proposal",
-                      bar: "bg-[#D99B16]",
-                      pill: "bg-[#FFF9E6] text-[#B5790A]",
+                      bar: "bg-[#8E8B86]",
+                      pill: "bg-[#F3F2EF] text-[#1C1C1C]",
                     };
                   }
                   return {
                     label: "Completed",
-                    bar: "bg-[#3B82C4]",
-                    pill: "bg-[#EFF6FD] text-[#2B72B8]",
+                    bar: "bg-[#C8C5BF]",
+                    pill: "bg-[#F3F2EF] text-[#7A7772]",
                   };
                 };
 
@@ -5000,28 +5115,28 @@ export default function AdminPwaConsole() {
                         </div>
 
                         {/* Dates & Contract Billing Summary */}
-                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#F0EDE8]">
-                          <div className="rounded-2xl bg-[#F8F7F4] p-3 space-y-0.5">
-                            <p className="text-[10px] font-bold uppercase text-[#8A857D]">
+                        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#F2F0EC]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 space-y-0.5">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Start Date
                             </p>
-                            <p className="text-xs sm:text-sm font-mono font-extrabold text-[#232220]">
+                            <p className="text-xs sm:text-sm font-mono font-bold text-[#1C1C1C]">
                               {activeProject.startDate || "TBD"}
                             </p>
                             {activeProject.targetEndDate && (
-                              <p className="text-[10px] font-mono text-[#8A857D]">
+                              <p className="text-[10px] font-mono text-[#7A7772]">
                                 End: {activeProject.targetEndDate}
                               </p>
                             )}
                           </div>
-                          <div className="rounded-2xl bg-[#ECF8F0] p-3 space-y-0.5">
-                            <p className="text-[10px] font-bold uppercase text-[#22804A]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 space-y-0.5">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Contract Value
                             </p>
-                            <p className="text-xs sm:text-sm font-mono font-extrabold text-[#232220]">
+                            <p className="text-xs sm:text-sm font-mono font-bold text-[#1C1C1C]">
                               ${activeProject.contractValueAud.toLocaleString()} AUD
                             </p>
-                            <p className="text-[10px] font-semibold text-[#22804A]">
+                            <p className="text-[10px] font-semibold text-[#15803D]">
                               Invoiced: ${activeProject.invoicedAud.toLocaleString()} ({invoicePct}%)
                             </p>
                           </div>
@@ -5029,13 +5144,13 @@ export default function AdminPwaConsole() {
 
                         {/* Progress Bar */}
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between text-xs font-bold">
-                            <span className="text-[#6E6A63]">Project Completion</span>
-                            <span className="font-mono text-[#232220]">{pct}%</span>
+                          <div className="flex items-center justify-between text-xs font-semibold">
+                            <span className="text-[#7A7772]">Project Completion</span>
+                            <span className="font-mono font-bold text-[#1C1C1C]">{pct}%</span>
                           </div>
-                          <div className="h-2.5 rounded-full bg-[#EFECE7] overflow-hidden">
+                          <div className="h-1.5 rounded-full bg-[#EFECE8] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#2FA05E] transition-all duration-300"
+                              className="h-full rounded-full bg-[#1C1C1C] transition-all duration-300"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -5043,52 +5158,52 @@ export default function AdminPwaConsole() {
                       </div>
 
                       {/* Business-Specific Cricket Turf & Field Metrics */}
-                      <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-3">
+                      <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3">
                         <div className="flex items-center justify-between">
-                          <h3 className="text-sm font-extrabold text-[#232220]">
+                          <h3 className="text-sm font-bold text-[#1C1C1C]">
                             Turf &amp; Operations Metrics
                           </h3>
-                          <span className="text-[11px] font-semibold text-[#6E6A63]">
+                          <span className="text-[11px] font-semibold text-[#7A7772]">
                             {activeProject.wicketsCount} Wickets
                           </span>
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                          <div className="rounded-2xl bg-[#ECF8F0] border border-[#D4ECDC] p-3 text-center">
-                            <p className="text-[10px] font-bold uppercase text-[#22804A]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Clegg Impact
                             </p>
-                            <p className="text-base font-mono font-extrabold text-[#232220] mt-0.5">
+                            <p className="text-base font-mono font-bold text-[#1C1C1C] mt-0.5">
                               {activeProject.cleggCiv} GM
                             </p>
                           </div>
-                          <div className="rounded-2xl bg-[#EFF6FD] border border-[#DCEBFA] p-3 text-center">
-                            <p className="text-[10px] font-bold uppercase text-[#2B72B8]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Moisture
                             </p>
-                            <p className="text-base font-mono font-extrabold text-[#232220] mt-0.5">
+                            <p className="text-base font-mono font-bold text-[#1C1C1C] mt-0.5">
                               {activeProject.moisturePct}%
                             </p>
                           </div>
-                          <div className="rounded-2xl bg-[#FFF9E6] border border-[#F7E8B5] p-3 text-center">
-                            <p className="text-[10px] font-bold uppercase text-[#B5790A]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Cut Height
                             </p>
-                            <p className="text-base font-mono font-extrabold text-[#232220] mt-0.5">
+                            <p className="text-base font-mono font-bold text-[#1C1C1C] mt-0.5">
                               {activeProject.cutHeightMm} mm
                             </p>
                           </div>
-                          <div className="rounded-2xl bg-[#FFF5EA] border border-[#FAE4CC] p-3 text-center">
-                            <p className="text-[10px] font-bold uppercase text-[#C86A1E]">
+                          <div className="rounded-2xl bg-[#F4F3F0] p-3 text-center">
+                            <p className="text-[10px] font-bold uppercase text-[#7A7772]">
                               Site Visits
                             </p>
-                            <p className="text-base font-mono font-extrabold text-[#232220] mt-0.5">
+                            <p className="text-base font-mono font-bold text-[#1C1C1C] mt-0.5">
                               {activeProject.visitsCompleted}/{activeProject.visitsPlanned}
                             </p>
                           </div>
                         </div>
-                        <div className="rounded-2xl bg-[#F8F7F4] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-                          <span className="font-bold text-[#6E6A63]">Equipment</span>
-                          <span className="font-semibold text-[#232220] text-right">
+                        <div className="rounded-2xl bg-[#F4F3F0] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold text-[#7A7772]">Equipment</span>
+                          <span className="font-semibold text-[#1C1C1C] text-right">
                             {activeProject.equipmentAssigned || "None assigned"}
                           </span>
                         </div>
@@ -5122,8 +5237,8 @@ export default function AdminPwaConsole() {
                               <span
                                 className={`size-5 rounded-full flex items-center justify-center shrink-0 ${
                                   ms.done
-                                    ? "bg-[#2FA05E] text-white"
-                                    : "border-2 border-[#C8C3BA] bg-white"
+                                    ? "bg-[#1C1C1C] text-white"
+                                    : "border-2 border-[#CBC8C2] bg-white"
                                 }`}
                               >
                                 {ms.done && <CheckCircleBold size={13} />}
@@ -5239,7 +5354,7 @@ export default function AdminPwaConsole() {
                           onClick={toggleProjectVoiceAutoFill}
                           disabled={projectVoiceBusy || projectAiBusy}
                           aria-label="Speak to AI about this project"
-                          className="size-14 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220] shadow-[0_12px_30px_rgba(32,29,24,0.22)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
+                          className="size-14 rounded-full bg-[#1C1C1C] hover:bg-black text-white shadow-[0_12px_30px_rgba(28,26,23,0.24)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
                         >
                           <MicrophoneBold size={24} />
                         </button>
@@ -5760,7 +5875,7 @@ export default function AdminPwaConsole() {
                           onClick={toggleProjectVoiceAutoFill}
                           disabled={projectVoiceBusy || projectAiBusy}
                           aria-label="Speak to auto-fill project"
-                          className="size-14 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220] shadow-[0_12px_30px_rgba(32,29,24,0.22)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
+                          className="size-14 rounded-full bg-[#1C1C1C] hover:bg-black text-white shadow-[0_12px_30px_rgba(28,26,23,0.24)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60"
                         >
                           <MicrophoneBold size={24} />
                         </button>
@@ -5838,10 +5953,10 @@ export default function AdminPwaConsole() {
                           const pct = getProgressPct(p);
                           const subtleBadge =
                             p.status === "active"
-                              ? "bg-[#ECF8F0] text-[#22804A]"
+                              ? "bg-[#1C1C1C] text-white"
                               : p.status === "proposal"
-                              ? "bg-[#F4F3EF] text-[#6E6A63]"
-                              : "bg-[#F4F3EF] text-[#5A564F]";
+                              ? "bg-[#F3F2EF] text-[#1C1C1C]"
+                              : "bg-[#F3F2EF] text-[#7A7772]";
                           const statusLabel =
                             p.status === "active"
                               ? "Active"
@@ -5857,36 +5972,44 @@ export default function AdminPwaConsole() {
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") setOpenProjectId(p.id);
                               }}
-                              className="bg-white rounded-[22px] border border-white shadow-[0_4px_16px_rgba(32,29,24,0.035)] p-4 space-y-2.5 cursor-pointer hover:shadow-[0_8px_22px_rgba(32,29,24,0.06)] transition-shadow"
+                              className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3 cursor-pointer hover:shadow-[0_6px_20px_rgba(28,26,23,0.06)] transition-shadow"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <h3 className="text-sm sm:text-[15px] font-extrabold text-[#232220] leading-snug truncate">
+                                  <h3 className="text-sm sm:text-[15px] font-bold text-[#1C1C1C] leading-snug truncate">
                                     {p.name}
                                   </h3>
-                                  <p className="text-xs font-medium text-[#6E6A63] truncate mt-0.5">
+                                  <p className="text-xs font-medium text-[#7A7772] truncate mt-0.5">
                                     {p.clientName}
                                   </p>
                                 </div>
                                 <span
-                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${subtleBadge}`}
+                                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${subtleBadge}`}
                                 >
                                   {statusLabel}
                                 </span>
                               </div>
 
-                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6E6A63] pt-0.5">
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#7A7772]">
                                 <span className="font-mono">Start {p.startDate}</span>
-                                <span className="font-mono font-bold text-[#232220]">
+                                <span className="font-mono font-bold text-[#1C1C1C]">
                                   ${p.contractValueAud.toLocaleString()} · {p.contractType}
                                 </span>
                               </div>
 
-                              <div className="flex items-center justify-between gap-2 text-[11px] text-[#8A857D] pt-1 border-t border-[#F2EFEA]">
-                                <span>
-                                  {p.wicketsCount} wickets · {p.cleggCiv} GM · {p.moisturePct}%
-                                </span>
-                                <span className="font-mono font-bold text-[#232220]">{pct}%</span>
+                              <div className="space-y-1.5 pt-1 border-t border-[#F2F0EC]">
+                                <div className="flex items-center justify-between text-[11px] text-[#8E8B86]">
+                                  <span>
+                                    {p.wicketsCount} wickets · {p.cleggCiv} GM · {p.moisturePct}%
+                                  </span>
+                                  <span className="font-mono font-semibold text-[#1C1C1C]">{pct}%</span>
+                                </div>
+                                <div className="h-[3px] rounded-full bg-[#ECEAE6] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#1C1C1C]"
+                                    style={{ width: `${Math.max(4, pct)}%` }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           );
@@ -5902,29 +6025,26 @@ export default function AdminPwaConsole() {
                  ============================================================= */}
               {activeTab === "settings" && (
                 <div className="space-y-5">
-                  {/* 3 Pastel Settings Section Switchers */}
+                  {/* 3 Monochrome Tactile Settings Section Switchers */}
                   <div className="grid grid-cols-3 gap-2.5">
                     {[
                       {
                         id: "ai" as const,
                         label: "AI & Rules",
                         sub: "Categories & bot",
-                        pastel: "bg-[#ECF8F0] border-[#D4ECDC]",
-                        icon: <Tuning2Bold size={17} className="text-[#22804A]" />,
+                        icon: <Tuning2Bold size={17} />,
                       },
                       {
                         id: "user" as const,
                         label: "User Profile",
                         sub: "Status & contact",
-                        pastel: "bg-[#EFECE7] border-white",
-                        icon: <UserCircleBold size={17} className="text-[#5A564F]" />,
+                        icon: <UserCircleBold size={17} />,
                       },
                       {
                         id: "suggest" as const,
                         label: "Suggest Edit",
                         sub: "Method & Motion",
-                        pastel: "bg-[#FFF9E6] border-[#F7E8B5]",
-                        icon: <MagicStick3Bold size={17} className="text-[#9E710B]" />,
+                        icon: <MagicStick3Bold size={17} />,
                       },
                     ].map((st) => {
                       const active = settingsSubTab === st.id;
@@ -5933,19 +6053,23 @@ export default function AdminPwaConsole() {
                           key={st.id}
                           type="button"
                           onClick={() => setSettingsSubTab(st.id)}
-                          className={`rounded-[22px] p-3.5 text-left border transition-all cursor-pointer ${
+                          className={`rounded-[20px] p-3.5 text-left border transition-all cursor-pointer ${
                             active
-                              ? `${st.pastel} ring-2 ring-[#232220] shadow-xs`
-                              : `${st.pastel} opacity-80 hover:opacity-100`
+                              ? "bg-white border-[#1C1C1C] ring-1 ring-[#1C1C1C] shadow-[0_4px_14px_rgba(28,26,23,0.06)]"
+                              : "bg-white border-black/[0.04] hover:border-black/15"
                           }`}
                         >
-                          <div className="size-8 rounded-xl bg-white/90 flex items-center justify-center mb-2">
+                          <div
+                            className={`size-8 rounded-xl flex items-center justify-center mb-2 transition-colors ${
+                              active ? "bg-[#1C1C1C] text-white" : "bg-[#F4F3F0] text-[#7A7772]"
+                            }`}
+                          >
                             {st.icon}
                           </div>
-                          <p className="text-xs sm:text-sm font-extrabold text-[#232220] truncate">
+                          <p className="text-xs sm:text-sm font-bold text-[#1C1C1C] truncate">
                             {st.label}
                           </p>
-                          <p className="text-[10px] font-medium text-[#6E6A63] truncate mt-0.5">
+                          <p className="text-[10px] font-medium text-[#7A7772] truncate mt-0.5">
                             {st.sub}
                           </p>
                         </button>
@@ -5957,12 +6081,12 @@ export default function AdminPwaConsole() {
                   {settingsSubTab === "ai" && (
                     <div className="space-y-4">
                       {/* AI Task Categories */}
-                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                      <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 space-y-3.5 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
                         <div>
-                          <h3 className="text-sm font-extrabold text-[#232220]">
+                          <h3 className="text-sm font-bold text-[#1C1C1C]">
                             AI Task &amp; Priority Categories
                           </h3>
-                          <p className="text-xs text-[#8A857D] mt-0.5">
+                          <p className="text-xs text-[#7A7772] mt-0.5">
                             Categories used by TRENT AI and your To-Do List to organize daily work.
                           </p>
                         </div>
@@ -5978,7 +6102,7 @@ export default function AdminPwaConsole() {
                           ).map((cat, idx) => (
                             <span
                               key={cat}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#ECF8F0] border border-[#D4ECDC] text-xs font-bold text-[#232220]"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F4F3F0] border border-black/[0.04] text-xs font-semibold text-[#1C1C1C]"
                             >
                               <span>{cat}</span>
                               <button
@@ -6049,15 +6173,15 @@ export default function AdminPwaConsole() {
 
                       {/* Approved Answers & Blocked Topics */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
-                          <h3 className="text-sm font-extrabold text-[#232220]">
+                        <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 space-y-3 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
+                          <h3 className="text-sm font-bold text-[#1C1C1C]">
                             AI Approved Rules &amp; Answers
                           </h3>
                           <ul className="space-y-2">
                             {data.botControls.approvedAnswers.map((ans, idx) => (
                               <li
                                 key={idx}
-                                className="p-3 rounded-2xl bg-[#EFECE7]/65 border border-white text-xs text-[#232220] flex justify-between gap-2"
+                                className="p-3 rounded-2xl bg-[#F4F3F0] text-xs text-[#1C1C1C] flex justify-between gap-2"
                               >
                                 <span>{ans}</span>
                                 <button
@@ -6117,15 +6241,15 @@ export default function AdminPwaConsole() {
                           </div>
                         </div>
 
-                        <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
-                          <h3 className="text-sm font-extrabold text-[#232220]">
+                        <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 space-y-3 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
+                          <h3 className="text-sm font-bold text-[#1C1C1C]">
                             Restricted / Blocked Topics
                           </h3>
                           <ul className="space-y-2">
                             {data.botControls.blockedTopics.map((topic, idx) => (
                               <li
                                 key={idx}
-                                className="p-3 rounded-2xl bg-[#FFF1EE] border border-[#FCDAD4] text-xs font-medium text-[#9E2B1F]"
+                                className="p-3 rounded-2xl bg-[#F4F3F0] border-l-[3px] border-l-[#1C1C1C] text-xs font-medium text-[#4A4844]"
                               >
                                 {topic}
                               </li>
@@ -6139,8 +6263,8 @@ export default function AdminPwaConsole() {
                   {/* SETTINGS 2: USER PROFILE & STATUS */}
                   {settingsSubTab === "user" && (
                     <div className="space-y-4">
-                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
-                        <h3 className="text-sm font-extrabold text-[#232220]">
+                      <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 space-y-3.5 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
+                        <h3 className="text-sm font-bold text-[#1C1C1C]">
                           Live Availability Status
                         </h3>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -6153,21 +6277,21 @@ export default function AdminPwaConsole() {
                                 onClick={() => handleSetTrentStatus(preset)}
                                 className={`p-3.5 rounded-2xl text-left border transition-all cursor-pointer ${
                                   active
-                                    ? "bg-[#ECF8F0] border-[#2C8D5B] shadow-2xs"
-                                    : "bg-[#F2F0EC] border-transparent hover:bg-[#EAE7E1]"
+                                    ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                                    : "bg-[#F4F3F0] border-transparent hover:bg-[#EAE8E3] text-[#1C1C1C]"
                                 }`}
                               >
-                                <p className="text-xs font-extrabold text-[#232220]">
+                                <p className={`text-xs font-bold ${active ? "text-white" : "text-[#1C1C1C]"}`}>
                                   {preset.label}
                                 </p>
-                                <p className="text-[11px] text-[#6E6A63] mt-0.5">{preset.detail}</p>
+                                <p className={`text-[11px] mt-0.5 ${active ? "text-white/70" : "text-[#7A7772]"}`}>{preset.detail}</p>
                               </button>
                             );
                           })}
                         </div>
                       </div>
 
-                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 space-y-3.5 shadow-[0_6px_24px_rgba(32,29,24,0.04)]">
+                      <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 space-y-3.5 shadow-[0_2px_12px_rgba(28,26,23,0.03)]">
                         <div className="flex items-center justify-between">
                           <h3 className="text-sm font-extrabold text-[#232220]">
                             User &amp; Contact Settings
@@ -6256,7 +6380,7 @@ export default function AdminPwaConsole() {
                   {/* SETTINGS 3: SUGGEST SITE EDIT (SENT STRICTLY TO METHOD & MOTION) */}
                   {settingsSubTab === "suggest" && (
                     <div className="space-y-4">
-                      <div className="bg-[#FBFaf8] border border-white rounded-[26px] p-5 shadow-[0_6px_24px_rgba(32,29,24,0.04)] space-y-4">
+                      <div className="bg-white border border-black/[0.04] rounded-[24px] p-5 shadow-[0_2px_12px_rgba(28,26,23,0.03)] space-y-4">
                         <div>
                           <h3 className="text-base font-extrabold text-[#232220]">
                             Suggest a Website Edit
@@ -6331,10 +6455,10 @@ export default function AdminPwaConsole() {
                           {data.siteEditRequests.map((req) => (
                             <div
                               key={req.id}
-                              className="bg-[#FBFaf8] border border-white rounded-[22px] p-4 shadow-[0_2px_12px_rgba(32,29,24,0.03)] space-y-1.5"
+                              className="bg-white border border-black/[0.04] rounded-[20px] p-4 shadow-[0_2px_12px_rgba(28,26,23,0.03)] space-y-1.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#FFF9E6] text-[#8F6507]">
+                                <span className="text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-full bg-[#F4F3F0] text-[#1C1C1C]">
                                   {req.section} · Sent
                                 </span>
                                 <span className="text-[10px] font-mono text-[#8A857D]">
@@ -6383,7 +6507,7 @@ export default function AdminPwaConsole() {
                     await installPrompt.userChoice;
                     setInstallPrompt(null);
                   }}
-                  className="px-3.5 py-1.5 rounded-full bg-[#FFD23F] hover:bg-[#f6c524] text-[#232220] text-xs font-extrabold cursor-pointer transition-colors"
+                  className="px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F4F3F0] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
                 >
                   Install
                 </button>
@@ -6420,13 +6544,13 @@ export default function AdminPwaConsole() {
       </AnimatePresence>
 
       {/* =====================================================================
-          FLOATING FROSTED SOFT STONE BOTTOM DOCK (HIDDEN ON SUB-PAGES WITH BACK)
+          FLOATING WHITE PILL BOTTOM DOCK
          ===================================================================== */}
       {!isSubPageWithBack && (
-      <div className="lg:hidden absolute bottom-3 inset-x-0 z-40 px-3 flex items-center justify-center pointer-events-none">
+      <div className="lg:hidden absolute bottom-3.5 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[400px] bg-[#FBFaf8]/95 backdrop-blur-xl text-[#232220] rounded-full px-1.5 py-1.5 border border-white shadow-[0_14px_36px_rgba(32,29,24,0.10)] flex items-center justify-between gap-0.5"
+          className="pointer-events-auto w-full max-w-[360px] bg-white/95 backdrop-blur-xl text-[#1C1C1C] rounded-full px-1.5 py-1.5 border border-black/[0.04] shadow-[0_12px_32px_rgba(28,26,23,0.09)] flex items-center justify-between gap-0.5"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -6439,25 +6563,22 @@ export default function AdminPwaConsole() {
                   setOpenThreadId(null);
                 }}
                 aria-label={item.label}
-                className={`relative h-11 rounded-full flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  active ? "px-3 text-white shrink-0" : "flex-1 text-[#9E9990] hover:text-[#232220]"
+                className={`relative h-11 flex-1 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                  active ? "text-[#1C1C1C]" : "text-[#A6A39D] hover:text-[#1C1C1C]"
                 }`}
               >
                 {active && (
                   <motion.span
                     layoutId="mobile-stone-nav-pill"
                     transition={{ type: "spring", stiffness: 500, damping: 35 }}
-                    className="absolute inset-0 rounded-full bg-[#232220] shadow-xs"
+                    className="absolute inset-0.5 rounded-full bg-[#F2F0EC]"
                   />
                 )}
-                <span className="relative z-10 flex items-center gap-1.5">
+                <span className="relative z-10 flex items-center justify-center">
                   {item.icon}
-                  {active && <span className="text-xs font-extrabold">{item.label}</span>}
                 </span>
                 {item.badge && !active ? (
-                  <span className="absolute top-1 right-2 z-20 min-w-4 h-4 px-1 rounded-full bg-[#E54D3E] text-white text-[9px] font-mono font-bold flex items-center justify-center">
-                    {item.badge}
-                  </span>
+                  <span className="absolute top-1.5 right-2.5 z-20 size-2 rounded-full bg-[#E54D3E] ring-2 ring-white" />
                 ) : null}
               </button>
             );
@@ -6482,9 +6603,9 @@ export default function AdminPwaConsole() {
           TRENT AI CHAT PAGE (DEDICATED FULL PAGE — NOT A MODAL OVER HOME!)
          ===================================================================== */}
       {aiModalOpen && (
-        <div className="flex-1 flex flex-col min-h-0 w-full bg-[#F4F3EF] overflow-hidden">
+        <div className="relative flex-1 flex flex-col min-h-0 w-full bg-[#EFECE8] overflow-hidden">
             {/* Top Bar: Home Button on Left with Comfortable Top Safe-Area Breathing Room */}
-            <div className="px-4 sm:px-8 pt-4 pb-1.5 flex items-center justify-start max-w-3xl w-full mx-auto shrink-0">
+            <div className="px-4 sm:px-8 pt-4 pb-1.5 flex items-center justify-start max-w-2xl w-full mx-auto shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -6494,15 +6615,15 @@ export default function AdminPwaConsole() {
                   setAiModalOpen(false);
                 }}
                 aria-label="Go to Home"
-                className="size-10 rounded-full bg-[#FBFaf8] hover:bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.06)] flex items-center justify-center text-[#232220] cursor-pointer transition-colors"
+                className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1C1C] cursor-pointer transition-colors"
               >
-                <Home2Bold size={20} />
+                <Home2Bold size={19} />
               </button>
             </div>
 
-            {/* Scrollable Center Body */}
+            {/* Scrollable Center Body (pb-28 for Floating Input Bar) */}
             <div
-              className="flex-1 overflow-y-auto overscroll-contain touch-pan-y flex flex-col"
+              className="flex-1 overflow-y-auto overscroll-contain touch-pan-y flex flex-col pb-28"
               style={{ WebkitOverflowScrolling: "touch" }}
             >
               {/* Centered Hero Title, Transparent Floating Cricket AI Avatar & Greeting */}
@@ -6557,57 +6678,59 @@ export default function AdminPwaConsole() {
                 </div>
               </div>
 
-              {/* HORIZONTAL SWIPEABLE TASK CAROUSEL (White Fill + Thin Colored Stroke) OR Compact Empty Suggestions */}
+              {/* COMPACT VERTICAL TASK-STYLE ACTION CARDS (All Workspaces — Navigate or Chat) */}
               {aiSuggestedTodos.length > 0 ? (
-                <div className="w-full max-w-4xl mx-auto pb-3">
-                  <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory px-6 sm:px-10 py-2 scrollbar-none">
-                    {aiSuggestedTodos.map((todo) => (
-                      <div
-                        key={todo.id}
-                        onClick={todo.onTap}
-                        role="button"
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            todo.onTap();
-                          }
-                        }}
-                        className={`snap-center shrink-0 w-[245px] sm:w-[270px] rounded-[26px] p-5 flex flex-col justify-between min-h-[186px] shadow-[0_8px_24px_-12px_rgba(0,0,0,0.08)] cursor-pointer active:scale-[0.99] transition-transform ${todo.cardStyle}`}
-                      >
-                        <div className="space-y-2">
+                <div className="w-full max-w-xl mx-auto px-4 pb-4 space-y-2">
+                  {aiSuggestedTodos.map((todo) => (
+                    <div
+                      key={todo.id}
+                      onClick={todo.onTap}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          todo.onTap();
+                        }
+                      }}
+                      className="bg-white hover:bg-[#FCFBF9] rounded-[18px] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)] px-3.5 py-3 flex items-stretch gap-3 cursor-pointer active:scale-[0.99] transition-all"
+                    >
+                      <span
+                        className={`w-[3px] rounded-full shrink-0 ${
+                          todo.priority === "urgent" ? "bg-[#E54D3E]" : "bg-[#E5A00D]"
+                        }`}
+                      />
+                      <div className="flex-1 min-w-0 flex items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full ${
+                              className={`text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${
                                 todo.priority === "urgent"
-                                  ? "bg-red-600 text-white"
-                                  : todo.tag === "Quote"
-                                  ? "bg-sky-600 text-white"
-                                  : "bg-emerald-600 text-white"
+                                  ? "bg-[#FEF2F2] text-[#D93D2E]"
+                                  : "bg-[#FEF9E7] text-[#B47808]"
                               }`}
                             >
-                              {todo.priority === "urgent" ? "Urgent" : "Can Wait"}
+                              {todo.priority === "urgent" ? "Urgent" : "Next"}
                             </span>
-                            <span className="text-[10px] font-bold uppercase text-zinc-500">
+                            <span className="text-[10px] font-semibold text-[#7A7772] truncate">
                               {todo.tag}
                             </span>
                           </div>
-
-                          <p className="text-base font-extrabold text-[#232220] leading-snug">
+                          <p className="text-xs sm:text-sm font-bold text-[#1C1C1C] truncate">
                             {todo.title}
                           </p>
-                          <p className="text-xs text-zinc-500 line-clamp-2 leading-relaxed">
+                          <p className="text-[11px] text-[#7A7772] truncate">
                             {todo.subtitle}
                           </p>
                         </div>
 
-                        <div className="mt-4 w-full min-h-[42px] px-4 rounded-full bg-[#232220] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors">
+                        <span className="shrink-0 h-8 px-3 rounded-full bg-[#F4F3F0] hover:bg-[#1C1C1C] hover:text-white text-[#1C1C1C] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors">
                           <span>{todo.ctaLabel}</span>
-                          <AltArrowRightLinear size={14} />
-                        </div>
+                          <AltArrowRightLinear size={12} />
+                        </span>
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <div className="w-full max-w-md mx-auto px-6 pb-4 text-center space-y-2">
@@ -6656,6 +6779,39 @@ export default function AdminPwaConsole() {
                         </div>
                       )}
                       <p className="whitespace-pre-wrap">{m.text}</p>
+                      {m.suggestedDrafts && m.suggestedDrafts.length > 0 && (
+                        <div className="space-y-2 pt-1">
+                          {m.suggestedDrafts.map((dr, idx) => (
+                            <div
+                              key={`${m.id}_draft_${idx}`}
+                              className="rounded-2xl bg-[#F4F3F0] border border-black/[0.05] p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wide text-[#7A7772]">
+                                  Suggested {dr.channel === "email" ? "Email" : "Chat"} Draft · {dr.recipient}
+                                </span>
+                                <span className="text-[10px] font-semibold text-[#7A7772]">
+                                  Not sent yet
+                                </span>
+                              </div>
+                              <p className="text-xs text-[#1C1C1C] leading-relaxed whitespace-pre-wrap bg-white rounded-xl p-2.5 border border-black/[0.04]">
+                                {dr.body}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  openInboxThread(dr.channel, dr.threadId);
+                                  setDraftReply(dr.body);
+                                }}
+                                className="min-h-[34px] px-3.5 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <span>Review &amp; Send in Inbox</span>
+                                <AltArrowRightLinear size={13} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {m.handoff && (
                         <div className="pt-1">
                           {m.handoff.handled ? (
@@ -6785,11 +6941,13 @@ export default function AdminPwaConsole() {
               )}
             </div>
 
-            {/* Bottom Input Bar: Text Input OR Slack-Style Voice Recorder (Record -> Stop -> Send / Cancel) */}
-            <div className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))] bg-white border-t border-zinc-200/70 shrink-0">
-              <div className="max-w-2xl mx-auto space-y-2">
+            {/* Floating Bottom Input Bar: Floats cleanly over scrollable content */}
+            <div className="absolute bottom-3.5 inset-x-0 z-30 px-4 pb-[env(safe-area-inset-bottom)] pointer-events-none">
+              <div className="pointer-events-auto max-w-xl mx-auto space-y-1.5">
                 {recordError && (
-                  <p className="text-[11px] font-semibold text-red-600 text-center">{recordError}</p>
+                  <p className="text-[11px] font-semibold text-red-600 text-center bg-white/95 rounded-full py-1 px-3 shadow-xs">
+                    {recordError}
+                  </p>
                 )}
 
                 {recordPhase === "idle" && (
@@ -6798,7 +6956,7 @@ export default function AdminPwaConsole() {
                       e.preventDefault();
                       runPersonalAiCommand();
                     }}
-                    className="flex items-center gap-2"
+                    className="flex items-center gap-1.5 bg-white/95 backdrop-blur-xl rounded-full p-1.5 pl-4 border border-black/[0.05] shadow-[0_12px_32px_rgba(28,26,23,0.12)]"
                   >
                     <input
                       type="text"
@@ -6812,24 +6970,24 @@ export default function AdminPwaConsole() {
                       enterKeyHint="send"
                       autoComplete="off"
                       placeholder="Ask Trent AI anything..."
-                      className="flex-1 min-w-0 min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 focus:border-[#232220] rounded-full px-4 text-sm text-[#232220] outline-none transition-colors"
+                      className="flex-1 min-w-0 min-h-[40px] bg-transparent text-sm text-[#1C1C1C] placeholder:text-[#8E8B86] outline-none"
                     />
                     <button
                       type="button"
                       onClick={startSlackRecording}
                       disabled={isAiThinking}
                       aria-label="Record voice message"
-                      className="size-12 rounded-full bg-[#FFD23F] hover:bg-[#f9db63] disabled:opacity-40 text-[#232220] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                      className="size-10 rounded-full bg-[#F4F3F0] hover:bg-[#E7E4DF] disabled:opacity-40 text-[#1C1C1C] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                     >
-                      <MicrophoneBold size={20} />
+                      <MicrophoneBold size={18} />
                     </button>
                     <button
                       type="submit"
                       disabled={!aiCommandInput.trim() || isAiThinking}
                       aria-label="Send"
-                      className="size-12 rounded-full bg-[#232220] disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                      className="size-10 rounded-full bg-[#1C1C1C] hover:bg-black disabled:opacity-40 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                     >
-                      <PlainBold size={19} />
+                      <PlainBold size={17} />
                     </button>
                   </form>
                 )}
@@ -6975,7 +7133,7 @@ export default function AdminPwaConsole() {
                   }))
                 )
               }
-              className="absolute right-2.5 top-2.5 size-9 rounded-full bg-[#FFD23F] flex items-center justify-center cursor-pointer"
+              className="absolute right-2.5 top-2.5 size-9 rounded-full bg-[#1C1C1C] text-white flex items-center justify-center cursor-pointer"
             >
               <MicrophoneBold size={16} />
             </button>
@@ -7272,10 +7430,10 @@ export default function AdminPwaConsole() {
               <button
                 type="button"
                 onClick={() => setNewTodoPriority("later")}
-                className={`min-h-[44px] rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
                   newTodoPriority === "later"
-                    ? "bg-[#ECF8F0] border-[#2FA05E] text-[#22804A]"
-                    : "bg-[#F4F3EF] border-transparent text-[#6E6A63]"
+                    ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                    : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
                 }`}
               >
                 Normal
@@ -7283,10 +7441,10 @@ export default function AdminPwaConsole() {
               <button
                 type="button"
                 onClick={() => setNewTodoPriority("urgent")}
-                className={`min-h-[44px] rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                className={`min-h-[44px] rounded-2xl text-xs font-bold border transition-colors cursor-pointer ${
                   newTodoPriority === "urgent"
-                    ? "bg-[#FFF1EE] border-[#E54D3E] text-[#D93D2E]"
-                    : "bg-[#F4F3EF] border-transparent text-[#6E6A63]"
+                    ? "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                    : "bg-[#F4F3F0] border-transparent text-[#7A7772]"
                 }`}
               >
                 Urgent
@@ -7359,11 +7517,11 @@ export default function AdminPwaConsole() {
       >
         {editingQuote && (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-[#FFF9E6] border border-[#F7E8B5] p-3.5 space-y-1">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-[#B5790A]">
+            <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-1">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[#7A7772]">
                 Requested Equipment
               </p>
-              <p className="text-xs font-semibold text-[#232220]">
+              <p className="text-xs font-semibold text-[#1C1C1C]">
                 {editingQuote.items.join(", ")}
               </p>
             </div>
@@ -7468,7 +7626,7 @@ export default function AdminPwaConsole() {
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 420, damping: 36 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-[300px] max-w-[84vw] h-full bg-[#FBFaf8] shadow-2xl border-r border-white flex flex-col overflow-hidden"
+              className="w-[300px] max-w-[84vw] h-full bg-[#EFECE8] shadow-2xl border-r border-black/[0.04] flex flex-col overflow-hidden"
             >
               {/* Top Profile + Close */}
               <div className="px-5 pt-5 pb-4 flex items-center justify-between gap-3 border-b border-[#ECE9E3]">
@@ -7844,7 +8002,7 @@ export default function AdminPwaConsole() {
                 type="button"
                 disabled={projectAiBusy}
                 onClick={() => void applyProjectAiExtraction(sample, true)}
-                className="px-3 py-1.5 rounded-full bg-[#FFF8DF]/90 hover:bg-[#FFF0BD] border border-[#E5C24F] text-[#9A7209] text-[11px] font-bold shrink-0 cursor-pointer transition-colors"
+                className="px-3 py-1.5 rounded-full bg-[#F4F3F0] hover:bg-[#1C1C1C] hover:text-white text-[#1C1C1C] text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
               >
                 {sample}
               </button>

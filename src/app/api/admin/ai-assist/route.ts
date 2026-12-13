@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  appendMessage,
   createSiteEditRequest,
   formatDateISO,
   getAnalyticsSummary,
   listAllConversations,
   readDb,
-  replyEmailThread,
-  setHumanTakeover,
   setTrentStatus,
   toggleBlackoutDate,
   updateBookingStatus,
@@ -37,27 +34,27 @@ const ASSISTANT_TOOLS = [
   {
     functionDeclarations: [
       {
-        name: "reply_email",
+        name: "suggest_email_reply",
         description:
-          "Send a reply to a client email thread in Trent's inbox on Trent's behalf.",
+          "Prepare a suggested email reply draft for Trent to review and send himself. NEVER sends the email automatically.",
         parameters: {
           type: "OBJECT",
           properties: {
             threadId: { type: "STRING", description: "Email thread ID (e.g. em_seed_1)." },
-            body: { type: "STRING", description: "Reply text in concise Australian English." },
+            body: { type: "STRING", description: "Suggested reply text in concise Australian English." },
           },
           required: ["threadId", "body"],
         },
       },
       {
-        name: "reply_website_chat",
+        name: "suggest_chat_reply",
         description:
-          "Reply directly to a website visitor's live chat session as Trent Kelly.",
+          "Prepare a suggested website live chat reply draft for Trent to review and send himself. NEVER sends the message automatically.",
         parameters: {
           type: "OBJECT",
           properties: {
             sessionId: { type: "STRING", description: "Chat session ID." },
-            body: { type: "STRING", description: "Reply text to send to the visitor." },
+            body: { type: "STRING", description: "Suggested reply text for Trent to review and send." },
           },
           required: ["sessionId", "body"],
         },
@@ -191,14 +188,19 @@ export async function POST(req: NextRequest) {
       ]);
 
       const todayISO = formatDateISO(new Date());
-      const systemPrompt = `You are **Trent AI**, Trent Kelly's personal voice-first AI executive assistant for TK Turf Services (Adelaide, SA).
-You can DIRECTLY execute tasks on Trent's behalf using your tools: reply to emails, reply to website live chats, complete/cancel bookings, block dates, update Trent's live status, or send site edit requests to Method & Motion.
+      const systemPrompt = `You are **Trent AI**, Trent Kelly's personal voice-first AI executive assistant covering ALL 3 of Trent's businesses: TK Turf Services, TK Turf Machinery, and 22 Yards Consulting (Adelaide, SA).
+You ONLY take actions when Trent explicitly commands you to.
+CRITICAL REPLY RULE: For any email, website live chat, or LinkedIn reply, NEVER send it automatically — ALWAYS use suggest_email_reply or suggest_chat_reply (or write a suggested draft) so Trent can review and press Send himself.
 
 TODAY: ${todayISO}
 
-LIVE WORKSPACE SNAPSHOT:
+LIVE ALL-WORKSPACES SNAPSHOT:
 - Status: ${db.trentStatus.label} (${db.trentStatus.detail})
 - Traffic: ${analytics.today.uniqueVisitors} visitors today, ${analytics.week.uniqueVisitors} this week.
+- Active Projects (All 3 Businesses):
+${(db.projects || [])
+  .map((p) => `  • [${p.companyId || "tk_turf"}] ${p.name} (${p.clientName}, ${p.status}) — Clegg ${p.cleggCiv} GM, Moisture ${p.moisturePct}%, Value $${p.contractValueAud}`)
+  .join("\n")}
 - Unread Emails:
 ${db.emails
   .map((e) => `  • [${e.id}] (${e.status}) ${e.fromName} <${e.fromEmail}> (${e.organization}) — "${e.subject}": ${e.messages[e.messages.length - 1]?.body || ""}`)
@@ -208,7 +210,7 @@ ${conversations
   .slice(0, 5)
   .map((c) => `  • [${c.id}] ${c.visitorName || "Visitor"} (unread: ${c.unreadByTrent}): ${c.messages[c.messages.length - 1]?.content || ""}`)
   .join("\n") || "  (none)"}
-- LinkedIn Inbox (copy-only, cannot send directly):
+- LinkedIn Inbox (suggest-only, Trent copies & sends):
 ${db.linkedin
   .map((l) => `  • [${l.id}] (${l.status}) ${l.senderName} (${l.company}): ${l.messages[l.messages.length - 1]?.body || ""}`)
   .join("\n")}
@@ -226,7 +228,8 @@ RULES:
 - Speak concisely and naturally in friendly Australian English (2–3 short sentences max — your response will be read aloud via Text-to-Speech!).
 - NO markdown asterisks, hashtags, or bullet symbols — write clean spoken plain sentences.
 - NEVER mention SACA or Karen Rolton Oval.
-- When Trent asks you to handle an email, chat, booking, blackout date, status, or site edit, CALL THE TOOL IMMEDIATELY and confirm cleanly what you did.`;
+- For emails or live chats: ALWAYS suggest a draft via suggest_email_reply / suggest_chat_reply and tell Trent the draft is ready for him to review and press Send.
+- Only call booking, blackout, status, or site-edit tools when Trent explicitly instructs you to.`;
 
       const contents: GeminiContent[] = history.map((m) => ({
         role: m.role === "trent" ? "user" : "model",
@@ -235,6 +238,13 @@ RULES:
       contents.push({ role: "user", parts: [{ text: command }] });
 
       const actionsExecuted: string[] = [];
+      const suggestedDrafts: Array<{
+        channel: "email" | "chat";
+        threadId: string;
+        recipient: string;
+        subject?: string;
+        body: string;
+      }> = [];
       let replyText = "";
 
       for (let round = 0; round < 3; round++) {
@@ -258,20 +268,37 @@ RULES:
           const args = (fn.args || {}) as Record<string, unknown>;
           let resObj: Record<string, unknown> = {};
 
-          if (fn.name === "reply_email") {
-            const updated = await replyEmailThread(String(args.threadId), String(args.body || ""));
-            if (updated) {
-              actionsExecuted.push(`Replied to ${updated.fromName} via Email`);
-              resObj = { ok: true, to: updated.fromName };
+          if (fn.name === "suggest_email_reply") {
+            const tid = String(args.threadId || "");
+            const draftBody = String(args.body || "").trim();
+            const em = db.emails.find((e) => e.id === tid);
+            if (em && draftBody) {
+              suggestedDrafts.push({
+                channel: "email",
+                threadId: em.id,
+                recipient: em.fromName,
+                subject: em.subject,
+                body: draftBody,
+              });
+              resObj = { ok: true, draftOnly: true, to: em.fromName, note: "Draft prepared for Trent to review and press Send." };
             } else {
               resObj = { ok: false, error: "Email thread not found" };
             }
-          } else if (fn.name === "reply_website_chat") {
-            const sid = String(args.sessionId);
-            await appendMessage(sid, { role: "trent", content: String(args.body || "") });
-            await setHumanTakeover(sid, true);
-            actionsExecuted.push(`Replied to live website chat (${sid.slice(-5)})`);
-            resObj = { ok: true };
+          } else if (fn.name === "suggest_chat_reply") {
+            const sid = String(args.sessionId || "");
+            const draftBody = String(args.body || "").trim();
+            const chat = conversations.find((c) => c.id === sid);
+            if (draftBody) {
+              suggestedDrafts.push({
+                channel: "chat",
+                threadId: sid,
+                recipient: chat?.visitorName || `Visitor · ${sid.slice(-5)}`,
+                body: draftBody,
+              });
+              resObj = { ok: true, draftOnly: true, note: "Draft prepared for Trent to review and press Send." };
+            } else {
+              resObj = { ok: false, error: "Empty draft body" };
+            }
           } else if (fn.name === "update_booking_status") {
             const st = args.status === "cancelled" ? "cancelled" : "completed";
             const updated = await updateBookingStatus(String(args.bookingId), st);
@@ -318,6 +345,7 @@ RULES:
         ok: true,
         reply: replyText || "Done! I've taken care of that for you.",
         actionsExecuted,
+        suggestedDrafts,
       });
     }
 

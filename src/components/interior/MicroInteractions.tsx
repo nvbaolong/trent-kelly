@@ -16,10 +16,10 @@ export function useBodyScrollLock(locked: boolean) {
     if (activeScrollLocks === 0) {
       document.documentElement.style.overflow = "hidden";
       document.documentElement.style.overscrollBehavior = "none";
-      document.documentElement.style.backgroundColor = "#F4F3EF";
+      document.documentElement.style.backgroundColor = "#EFECE8";
       document.body.style.overflow = "hidden";
       document.body.style.overscrollBehavior = "none";
-      document.body.style.backgroundColor = "#F4F3EF";
+      document.body.style.backgroundColor = "#EFECE8";
     }
     activeScrollLocks += 1;
 
@@ -94,10 +94,10 @@ export function LoadingButton({
   };
 
   const styles = {
-    primary: "bg-[#121212] hover:bg-black text-white border border-zinc-800",
-    gold: "bg-[#f8dc6c] hover:bg-[#ffdc50] text-[#121212] border border-[#eab308]/40",
-    outline: "bg-white hover:bg-zinc-50 text-[#121212] border border-zinc-300",
-    danger: "bg-red-600 hover:bg-red-700 text-white border border-red-700",
+    primary: "bg-[#1C1C1C] hover:bg-black text-white border border-[#1C1C1C]",
+    gold: "bg-[#1C1C1C] hover:bg-black text-white border border-[#1C1C1C]",
+    outline: "bg-white hover:bg-[#F4F3F0] text-[#1C1C1C] border border-black/[0.08]",
+    danger: "bg-[#D93D2E] hover:bg-[#BE3123] text-white border border-[#D93D2E]",
   }[variant];
 
   return (
@@ -431,27 +431,27 @@ export function SpringSheet({
           role="dialog"
           aria-modal="true"
           onClick={onClose}
-          className="fixed inset-0 z-[60] bg-black/65 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6 overscroll-none"
+          className="fixed inset-0 z-[60] bg-black/45 backdrop-blur-xs flex items-end lg:items-center justify-center lg:p-6 overscroll-none"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-3xl lg:rounded-3xl max-h-[88dvh] flex flex-col overflow-hidden shadow-2xl border border-zinc-200/80"
+            className="w-full max-w-lg lg:max-w-2xl bg-white rounded-t-[28px] lg:rounded-[28px] max-h-[88dvh] flex flex-col overflow-hidden shadow-[0_24px_60px_rgba(24,22,19,0.16)] border border-black/[0.04]"
           >
             {/* Mobile drag indicator */}
             <div className="lg:hidden flex justify-center pt-2.5 pb-1 shrink-0">
-              <span className="w-10 h-1 rounded-full bg-zinc-300" />
+              <span className="w-10 h-1 rounded-full bg-[#DCD9D3]" />
             </div>
 
-            <div className="px-5 py-3.5 border-b border-zinc-200/80 flex items-center justify-between gap-3 shrink-0">
+            <div className="px-5 py-3.5 border-b border-[#EFECE8] flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-bold text-[#121212] truncate">{title}</h2>
-                {subtitle && <p className="text-[11px] text-zinc-500 truncate">{subtitle}</p>}
+                <h2 className="text-sm sm:text-base font-bold text-[#1C1C1C] truncate">{title}</h2>
+                {subtitle && <p className="text-[11px] text-[#7A7772] truncate">{subtitle}</p>}
               </div>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Close panel"
-                className="size-9 rounded-full bg-zinc-100 hover:bg-zinc-200 flex items-center justify-center text-zinc-600 hover:text-black transition-colors cursor-pointer shrink-0"
+                className="size-9 rounded-full bg-[#F4F3F0] hover:bg-[#EAE8E4] flex items-center justify-center text-[#7A7772] hover:text-[#1C1C1C] transition-colors cursor-pointer shrink-0"
               >
                 <CloseCircleLinear size={20} />
               </button>
