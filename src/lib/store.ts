@@ -216,6 +216,17 @@ export interface ProjectRecord {
   updatedAt: string;
 }
 
+export interface GoogleOAuthRecord {
+  email: string;
+  name: string;
+  picture?: string;
+  accessToken: string;
+  refreshToken?: string;
+  expiresAt: number; // epoch ms
+  scope: string;
+  connectedAt: string;
+}
+
 export interface CrmDatabase {
   conversations: Record<string, ConversationSession>;
   bookings: BookingRecord[];
@@ -233,6 +244,7 @@ export interface CrmDatabase {
   siteEditRequests: SiteEditRequestRecord[];
   customTodos: CustomTodoRecord[];
   projects: ProjectRecord[];
+  googleAuth?: GoogleOAuthRecord | null;
 }
 
 const DATA_FILE =
@@ -796,6 +808,7 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
           companyId: p.companyId || "tk_turf",
         }))
       : seed.projects,
+    googleAuth: parsed.googleAuth ?? null,
   };
 }
 
@@ -1697,4 +1710,22 @@ export async function deleteProject(projectId: string): Promise<boolean> {
     return true;
   }
   return false;
+}
+
+export async function getGoogleAuth(): Promise<GoogleOAuthRecord | null> {
+  const db = await readDb();
+  return db.googleAuth || null;
+}
+
+export async function saveGoogleAuth(record: GoogleOAuthRecord): Promise<GoogleOAuthRecord> {
+  const db = await readDb();
+  db.googleAuth = record;
+  await writeDb(db);
+  return record;
+}
+
+export async function clearGoogleAuth(): Promise<void> {
+  const db = await readDb();
+  db.googleAuth = null;
+  await writeDb(db);
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sendRealGmailReply } from "@/lib/google-oauth";
 import {
   addProjectNote,
   createCustomTodo,
@@ -28,7 +29,19 @@ export async function POST(req: NextRequest) {
     const { action } = body;
 
     if (action === "reply_email") {
-      const updated = await replyEmailThread(String(body.threadId), String(body.body || ""));
+      const threadId = String(body.threadId || "");
+      const replyBody = String(body.body || "");
+      if (threadId.startsWith("gmail_")) {
+        const sent = await sendRealGmailReply(threadId, replyBody);
+        if (!sent) {
+          return NextResponse.json(
+            { error: "Failed to send Gmail reply. Reconnect Google in Settings." },
+            { status: 502 }
+          );
+        }
+        return NextResponse.json({ ok: true, sentViaGmail: true });
+      }
+      const updated = await replyEmailThread(threadId, replyBody);
       if (!updated) return NextResponse.json({ error: "Email thread not found" }, { status: 404 });
       return NextResponse.json({ ok: true, thread: updated });
     }

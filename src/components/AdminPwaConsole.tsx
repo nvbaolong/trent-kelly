@@ -356,6 +356,15 @@ interface AdminData {
   };
   conversations: ConversationSession[];
   emails: EmailThread[];
+  googleAuth?: {
+    configured: boolean;
+    connected: boolean;
+    email: string | null;
+    name: string | null;
+    picture: string | null;
+    connectedAt: string | null;
+    liveGmailCount: number;
+  };
   linkedin: LinkedInThread[];
   bookings: BookingRecord[];
   quotes: QuoteRecord[];
@@ -556,6 +565,47 @@ export default function AdminPwaConsole() {
   const [data, setData] = useState<AdminData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Onboarding + Google OAuth + Bottom Bar Quick "+" Add Menu
+  const [onboardingDismissed, setOnboardingDismissed] = useState(true);
+  const [oauthNotice, setOauthNotice] = useState<string | null>(null);
+  const [disconnectingGoogle, setDisconnectingGoogle] = useState(false);
+  const [showQuickAddMenu, setShowQuickAddMenu] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const oauth = params.get("oauth");
+    if (oauth === "connected") {
+      window.localStorage.setItem("tk_onboarding_done", "1");
+      setOnboardingDismissed(true);
+      const emailParam = params.get("email");
+      setOauthNotice(
+        emailParam ? `Connected Gmail: ${emailParam}` : "Google account connected!"
+      );
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (oauth === "not_configured") {
+      setOauthNotice(
+        "Google OAuth needs GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in Vercel env vars."
+      );
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (oauth === "cancelled") {
+      setOauthNotice("Google sign-in was cancelled.");
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (oauth === "error") {
+      setOauthNotice("Google sign-in failed. Please check your OAuth redirect URI.");
+      window.history.replaceState({}, "", window.location.pathname);
+    } else {
+      const done = window.localStorage.getItem("tk_onboarding_done") === "1";
+      setOnboardingDismissed(done);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!oauthNotice) return;
+    const t = setTimeout(() => setOauthNotice(null), 5000);
+    return () => clearTimeout(t);
+  }, [oauthNotice]);
 
   // Full-Screen Floating AI Assistant state (opens FIRST on entering /admin!)
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -2540,6 +2590,142 @@ export default function AdminPwaConsole() {
       cells,
     };
   })();
+
+  const handleOpenQuickNewProject = () => {
+    setShowQuickAddMenu(false);
+    setAiModalOpen(false);
+    setOpenThreadId(null);
+    setOpenProjectId(null);
+    setActiveTab("business");
+    setEditingProjectId(null);
+    setProjectForm({
+      ...EMPTY_PROJECT_FORM,
+      startDate: baseTodayIso || new Date().toISOString().slice(0, 10),
+    });
+    setProjectModalOpen(true);
+  };
+
+  const handleOpenQuickNewTask = () => {
+    setShowQuickAddMenu(false);
+    setShowAddTaskDrawer(true);
+  };
+
+  const handleDisconnectGoogle = async () => {
+    setDisconnectingGoogle(true);
+    try {
+      await fetch("/api/auth/google/disconnect", { method: "POST" });
+      setOauthNotice("Disconnected Google account.");
+      await fetchOverview(true);
+    } finally {
+      setDisconnectingGoogle(false);
+    }
+  };
+
+  const showOnboarding = !onboardingDismissed && !data?.googleAuth?.connected;
+
+  if (showOnboarding) {
+    return (
+      <div className="fixed inset-0 bg-[#EFECE8] text-[#1C1C1C] flex flex-col justify-between overflow-y-auto px-6 py-10 sm:py-14">
+        <div className="w-full max-w-md mx-auto flex-1 flex flex-col justify-center">
+          <div className="flex flex-col items-center text-center">
+            <img
+              src={imgAiAvatar}
+              alt="TK Console AI"
+              className="w-28 h-auto object-contain select-none mb-5"
+            />
+            <span className="px-3 py-1 rounded-full bg-white border border-black/[0.05] text-[11px] font-bold tracking-wide uppercase text-[#6E6A63] mb-3">
+              TK Executive Console
+            </span>
+            <h1 className="text-3xl font-extrabold tracking-tight text-[#1C1C1C]">
+              Welcome to TK Turf
+            </h1>
+            <p className="text-sm text-[#6E6A63] mt-2 max-w-xs leading-relaxed">
+              Connect your Google account to read real Gmail threads, draft replies with AI, and manage all 3 workspaces in one place.
+            </p>
+          </div>
+
+          <div className="mt-8 bg-white border border-black/[0.04] rounded-[26px] p-5 space-y-3.5 shadow-[0_4px_20px_rgba(28,26,23,0.04)]">
+            {[
+              {
+                title: "Real Gmail Inbox & Replies",
+                sub: "Read your inbox and send replies directly via Google OAuth.",
+              },
+              {
+                title: "AI Drafts & Voice Auto-Fill",
+                sub: "Speak project updates or draft client emails in one tap.",
+              },
+              {
+                title: "3 Workspaces, 1 Console",
+                sub: "Switch seamlessly between TK Turf, Machinery, and 22 Yards.",
+              },
+            ].map((feat) => (
+              <div key={feat.title} className="flex items-start gap-3">
+                <span className="size-6 rounded-full bg-[#1C1C1C] text-white flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-bold">
+                  ✓
+                </span>
+                <div>
+                  <p className="text-xs font-bold text-[#1C1C1C]">{feat.title}</p>
+                  <p className="text-[11px] text-[#7A7772] mt-0.5">{feat.sub}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {oauthNotice && (
+            <div className="mt-4 rounded-2xl bg-[#FFF6E5] border border-[#E6B84C]/40 px-4 py-3 text-xs font-semibold text-[#7A5610]">
+              {oauthNotice}
+            </div>
+          )}
+
+          <div className="mt-6 space-y-2.5">
+            <a
+              href="/api/auth/google?platform=web"
+              className="w-full h-13 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-sm font-bold flex items-center justify-center gap-3 shadow-[0_8px_24px_rgba(28,26,23,0.16)] transition-colors"
+            >
+              <span className="size-6 rounded-full bg-white flex items-center justify-center">
+                <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+              </span>
+              <span>Continue with Google</span>
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") {
+                  window.localStorage.setItem("tk_onboarding_done", "1");
+                }
+                setOnboardingDismissed(true);
+              }}
+              className="w-full h-12 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
+            >
+              Continue in Demo Mode
+            </button>
+          </div>
+        </div>
+
+        <p className="text-center text-[11px] text-[#8E8B85] mt-6">
+          OAuth scopes: Gmail Read, Modify &amp; Send · Revoke anytime in Settings
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-[#EFECE8] text-[#1C1C1C] flex flex-col lg:flex-row overflow-hidden overscroll-none">
@@ -6025,6 +6211,84 @@ export default function AdminPwaConsole() {
                  ============================================================= */}
               {activeTab === "settings" && (
                 <div className="space-y-5">
+                  {/* Google / Gmail OAuth Account Card */}
+                  <div className="bg-white border border-black/[0.04] rounded-[24px] p-4 sm:p-5 shadow-[0_2px_12px_rgba(28,26,23,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="size-11 rounded-2xl bg-[#F4F3F0] border border-black/[0.04] flex items-center justify-center shrink-0">
+                        <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+                          <path
+                            fill="#4285F4"
+                            d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                          />
+                        </svg>
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-bold text-[#1C1C1C] truncate">
+                            {data.googleAuth?.connected
+                              ? data.googleAuth.email || "Google Connected"
+                              : "Gmail Account"}
+                          </p>
+                          {data.googleAuth?.connected && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E8F6EE] text-[#1F7A4D] text-[10px] font-bold shrink-0">
+                              Live · {data.googleAuth.liveGmailCount} threads
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-[#7A7772] truncate mt-0.5">
+                          {data.googleAuth?.connected
+                            ? "Synced with Inbox & real Gmail replies."
+                            : "Sign in with Google OAuth to sync your real Gmail."}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {data.googleAuth?.connected ? (
+                        <button
+                          type="button"
+                          disabled={disconnectingGoogle}
+                          onClick={handleDisconnectGoogle}
+                          className="h-9 px-3.5 rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors disabled:opacity-50"
+                        >
+                          {disconnectingGoogle ? "Disconnecting..." : "Disconnect"}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (typeof window !== "undefined") {
+                                window.localStorage.removeItem("tk_onboarding_done");
+                              }
+                              setOnboardingDismissed(false);
+                            }}
+                            className="h-9 px-3 rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#5F5C57] text-xs font-semibold cursor-pointer transition-colors"
+                          >
+                            Onboarding
+                          </button>
+                          <a
+                            href="/api/auth/google?platform=web"
+                            className="h-9 px-4 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <span>Connect Google</span>
+                          </a>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
                   {/* 3 Monochrome Tactile Settings Section Switchers */}
                   <div className="grid grid-cols-3 gap-2.5">
                     {[
@@ -6543,14 +6807,82 @@ export default function AdminPwaConsole() {
         )}
       </AnimatePresence>
 
+      {/* OAuth Status Toast */}
+      <AnimatePresence>
+        {oauthNotice && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.16 }}
+            className="fixed bottom-24 inset-x-0 z-50 flex justify-center pointer-events-none px-4"
+          >
+            <div className="px-4 py-2.5 rounded-full bg-[#1C1C1C] text-white text-xs font-bold shadow-lg max-w-sm text-center">
+              {oauthNotice}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* =====================================================================
-          FLOATING WHITE PILL BOTTOM DOCK
+          FLOATING WHITE PILL BOTTOM DOCK + QUICK "+" ADD BUTTON
          ===================================================================== */}
       {!isSubPageWithBack && (
-      <div className="lg:hidden absolute bottom-3.5 inset-x-0 z-40 px-4 flex items-center justify-center pointer-events-none">
+      <>
+        <AnimatePresence>
+          {showQuickAddMenu && (
+            <>
+              <motion.button
+                type="button"
+                aria-label="Close quick add menu"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setShowQuickAddMenu(false)}
+                className="lg:hidden fixed inset-0 z-40 bg-black/20 backdrop-blur-[2px]"
+              />
+              <motion.div
+                initial={{ opacity: 0, y: 14, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                className="lg:hidden fixed bottom-[84px] right-4 z-50 w-56 bg-white rounded-[22px] p-2 border border-black/[0.06] shadow-[0_18px_40px_rgba(28,26,23,0.16)] space-y-1"
+              >
+                <button
+                  type="button"
+                  onClick={handleOpenQuickNewProject}
+                  className="w-full px-3.5 py-3 rounded-[16px] hover:bg-[#F4F3F0] active:bg-[#EAE7E1] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <span className="size-9 rounded-xl bg-[#1C1C1C] text-white flex items-center justify-center shrink-0">
+                    <CaseRoundMinimalisticBold size={17} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1C1C1C]">New Project</p>
+                    <p className="text-[10px] text-[#7A7772] truncate">Client, contract &amp; turf KPIs</p>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenQuickNewTask}
+                  className="w-full px-3.5 py-3 rounded-[16px] hover:bg-[#F4F3F0] active:bg-[#EAE7E1] flex items-center gap-3 text-left transition-colors cursor-pointer"
+                >
+                  <span className="size-9 rounded-xl bg-[#F2C94C] text-[#1C1C1C] flex items-center justify-center shrink-0">
+                    <ChecklistMinimalisticBold size={17} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1C1C1C]">New Task</p>
+                    <p className="text-[10px] text-[#7A7772] truncate">Add to Schedule &amp; To-Do</p>
+                  </div>
+                </button>
+              </motion.div>
+            </>
+          )}
+        </AnimatePresence>
+
+      <div className="lg:hidden absolute bottom-3.5 inset-x-0 z-40 px-4 flex items-center justify-center gap-2.5 pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-[360px] bg-white/95 backdrop-blur-xl text-[#1C1C1C] rounded-full px-1.5 py-1.5 border border-black/[0.04] shadow-[0_12px_32px_rgba(28,26,23,0.09)] flex items-center justify-between gap-0.5"
+          className="pointer-events-auto flex-1 max-w-[304px] bg-white/95 backdrop-blur-xl text-[#1C1C1C] rounded-full px-1.5 py-1.5 border border-black/[0.04] shadow-[0_12px_32px_rgba(28,26,23,0.09)] flex items-center justify-between gap-0.5"
         >
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -6559,6 +6891,7 @@ export default function AdminPwaConsole() {
                 key={item.id}
                 type="button"
                 onClick={() => {
+                  setShowQuickAddMenu(false);
                   setActiveTab(item.id);
                   setOpenThreadId(null);
                 }}
@@ -6578,13 +6911,30 @@ export default function AdminPwaConsole() {
                   {item.icon}
                 </span>
                 {item.badge && !active ? (
-                  <span className="absolute top-1.5 right-2.5 z-20 size-2 rounded-full bg-[#E54D3E] ring-2 ring-white" />
+                  <span className="absolute top-1.5 right-2 z-20 size-2 rounded-full bg-[#E54D3E] ring-2 ring-white" />
                 ) : null}
               </button>
             );
           })}
         </nav>
+
+        <button
+          type="button"
+          onClick={() => setShowQuickAddMenu((prev) => !prev)}
+          aria-label="Quick Add"
+          aria-expanded={showQuickAddMenu}
+          className="pointer-events-auto size-[56px] rounded-full bg-[#1C1C1C] hover:bg-black text-white shadow-[0_12px_28px_rgba(28,26,23,0.22)] flex items-center justify-center shrink-0 cursor-pointer transition-transform active:scale-95"
+        >
+          <span
+            className={`text-2xl font-light leading-none transition-transform duration-200 ${
+              showQuickAddMenu ? "rotate-45" : "rotate-0"
+            }`}
+          >
+            +
+          </span>
+        </button>
       </div>
+      </>
       )}
         </>
       )}

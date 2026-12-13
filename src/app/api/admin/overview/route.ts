@@ -1,7 +1,9 @@
 import { connection, NextResponse } from "next/server";
+import { fetchRealGmailThreads, getGoogleOAuthConfig } from "@/lib/google-oauth";
 import {
   DailyChecklistItem,
   getAnalyticsSummary,
+  getGoogleAuth,
   listAllConversations,
   readDb,
 } from "@/lib/store";
@@ -9,14 +11,18 @@ import {
 export async function GET() {
   await connection();
   try {
-    const [db, analytics, conversations] = await Promise.all([
+    const [db, analytics, conversations, googleAuth] = await Promise.all([
       readDb(),
       getAnalyticsSummary(),
       listAllConversations(),
+      getGoogleAuth(),
     ]);
 
+    const realGmail = googleAuth ? await fetchRealGmailThreads(10) : null;
+    const allEmails = realGmail && realGmail.length > 0 ? [...realGmail, ...db.emails] : db.emails;
+
     const unreadChats = conversations.filter((c) => c.unreadByTrent > 0).length;
-    const unreadEmails = db.emails.filter((e) => e.status === "unread").length;
+    const unreadEmails = allEmails.filter((e) => e.status === "unread").length;
     const unreadLinkedIn = db.linkedin.filter((l) => l.status === "unread").length;
     const activeBookings = db.bookings.filter((b) => b.status === "confirmed").length;
     const newQuotes = db.quotes.filter((q) => q.status === "new").length;
@@ -37,7 +43,7 @@ export async function GET() {
           done: c.unreadByTrent === 0,
         };
       }),
-      ...db.emails
+      ...allEmails
         .slice(0, 6)
         .map((e) => ({
           id: `email:${e.id}`,
@@ -98,10 +104,21 @@ export async function GET() {
     const urgentRemaining = dailyChecklist.filter((i) => !i.done && i.priority === "urgent").length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 100;
 
+    const { configured: googleConfigured } = getGoogleOAuthConfig();
+
     return NextResponse.json({
       analytics,
       conversations,
-      emails: db.emails,
+      emails: allEmails,
+      googleAuth: {
+        configured: googleConfigured,
+        connected: Boolean(googleAuth),
+        email: googleAuth?.email || null,
+        name: googleAuth?.name || null,
+        picture: googleAuth?.picture || null,
+        connectedAt: googleAuth?.connectedAt || null,
+        liveGmailCount: realGmail ? realGmail.length : 0,
+      },
       linkedin: db.linkedin,
       bookings: db.bookings,
       quotes: db.quotes,
@@ -125,7 +142,7 @@ export async function GET() {
       },
       counters: {
         totalContacts:
-          conversations.length + db.emails.length + db.bookings.length + db.quotes.length,
+          conversations.length + allEmails.length + db.bookings.length + db.quotes.length,
         needsReply: unreadChats + unreadEmails + unreadLinkedIn,
         unreadChats,
         unreadEmails,

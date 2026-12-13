@@ -1,0 +1,643 @@
+import PhotosUI
+import SwiftUI
+
+struct ProjectsView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+    @State private var statusFilter = "all"
+
+    private var filteredProjects: [ProjectRecord] {
+        store.workspaceProjects.filter { p in
+            statusFilter == "all" ? true : p.status == statusFilter
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    // Header with Top-Right New Project
+                    HStack {
+                        Text("Projects")
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Spacer()
+                        Button {
+                            store.editingProject = nil
+                            store.showNewProjectSheet = true
+                        } label: {
+                            Label("New Project", systemImage: "plus")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .frame(height: 36)
+                                .background(TKTheme.ink)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    // Calm KPI Strip
+                    let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
+                    let activeCount = store.workspaceProjects.filter { $0.status == "active" }.count
+                    HStack(spacing: 10) {
+                        kpiBox(label: "Active", value: "\(activeCount)")
+                        kpiBox(label: "Contract Value", value: "$\(Int(totalValue / 1000))k")
+                        kpiBox(label: "Total", value: "\(store.workspaceProjects.count)")
+                    }
+
+                    // Filter Pills
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(["all", "active", "planning", "completed"], id: \.self) { f in
+                                Button {
+                                    statusFilter = f
+                                } label: {
+                                    Text(f.capitalized)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 8)
+                                        .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
+                                        .clipShape(Capsule())
+                                        .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    // Simplified Project Cards
+                    if filteredProjects.isEmpty {
+                        ContentUnavailableView(
+                            "No Projects Yet",
+                            systemImage: "briefcase",
+                            description: Text("Tap New Project to add one for \(store.activeCompany.name).")
+                        )
+                        .padding(.vertical, 40)
+                    } else {
+                        LazyVStack(spacing: 12) {
+                            ForEach(filteredProjects) { project in
+                                NavigationLink {
+                                    ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
+                                } label: {
+                                    projectCard(project)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 108)
+            }
+            .background(TKTheme.canvas)
+            .refreshable {
+                await store.loadOverview(silent: true)
+            }
+            .navigationBarHidden(true)
+            .onAppear { hideBottomDock = false }
+        }
+    }
+
+    private func kpiBox(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(TKTheme.secondaryInk)
+            Text(value)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(TKTheme.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tkCard(cornerRadius: 18, padding: 12)
+    }
+
+    private func projectCard(_ p: ProjectRecord) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(p.code)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(TKTheme.mutedInk)
+                Spacer()
+                Text(p.status.capitalized)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(TKTheme.ink)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(TKTheme.surfaceSoft)
+                    .clipShape(Capsule())
+            }
+
+            Text(p.name)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(TKTheme.ink)
+                .multilineTextAlignment(.leading)
+
+            Text("\(p.clientName) · \(p.venue.isEmpty ? p.contractType : p.venue)")
+                .font(.caption)
+                .foregroundStyle(TKTheme.secondaryInk)
+
+            Divider()
+
+            HStack {
+                Text("$\(Int(p.contractValueAud).formatted()) AUD")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(TKTheme.ink)
+                Spacer()
+                Text("Start \(p.startDate)")
+                    .font(.caption2)
+                    .foregroundStyle(TKTheme.secondaryInk)
+            }
+        }
+        .tkCard(cornerRadius: 22, padding: 16)
+    }
+}
+
+struct ProjectDetailView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let projectId: String
+    @Binding var hideBottomDock: Bool
+
+    @State private var showDeleteConfirm = false
+    @State private var showVoiceSheet = false
+    @State private var newNoteText = ""
+
+    private var project: ProjectRecord? {
+        store.overview?.projects.first(where: { $0.id == projectId })
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ScrollView {
+                if let p = project {
+                    VStack(alignment: .leading, spacing: 16) {
+                        // Header Info
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(p.code)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                                Spacer()
+                                Text(p.status.capitalized)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.accentGreen)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(TKTheme.accentGreenSoft)
+                                    .clipShape(Capsule())
+                            }
+                            Text(p.name)
+                                .font(.title3.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                            Text("\(p.clientName) · \(p.venue)")
+                                .font(.subheadline)
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            Text("Contract: \(p.contractType) · Start \(p.startDate)")
+                                .font(.caption)
+                                .foregroundStyle(TKTheme.mutedInk)
+                        }
+                        .tkCard()
+
+                        // Financial & Turf Metrics
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                            metricCard(title: "Contract Value", value: "$\(Int(p.contractValueAud).formatted())")
+                            metricCard(title: "Invoiced", value: "$\(Int(p.invoicedAud).formatted())")
+                            metricCard(title: "Clegg Impact", value: "\(Int(p.cleggCiv)) CIV")
+                            metricCard(title: "Moisture / Cut", value: "\(Int(p.moisturePct))% · \(p.cutHeightMm)mm")
+                        }
+
+                        // Milestones
+                        if !p.milestones.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Milestones")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                ForEach(p.milestones) { m in
+                                    Button {
+                                        Task {
+                                            _ = await store.performAction([
+                                                "action": "toggle_project_milestone",
+                                                "projectId": p.id,
+                                                "milestoneId": m.id,
+                                                "done": !m.done,
+                                            ])
+                                        }
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            Image(systemName: m.done ? "checkmark.circle.fill" : "circle")
+                                                .foregroundStyle(m.done ? TKTheme.accentGreen : TKTheme.mutedInk)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(m.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(TKTheme.ink)
+                                                    .strikethrough(m.done)
+                                                Text("Due \(m.dueDate)")
+                                                    .font(.caption2)
+                                                    .foregroundStyle(TKTheme.secondaryInk)
+                                            }
+                                            Spacer()
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .tkCard()
+                        }
+
+                        // Site Notes
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Field Notes")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                            ForEach(p.notes) { note in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(note.body)
+                                        .font(.subheadline)
+                                        .foregroundStyle(TKTheme.ink)
+                                    Text(note.author)
+                                        .font(.caption2)
+                                        .foregroundStyle(TKTheme.mutedInk)
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            HStack(spacing: 8) {
+                                TextField("Add site note...", text: $newNoteText)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 9)
+                                    .background(TKTheme.surfaceSoft)
+                                    .clipShape(Capsule())
+                                Button("Add") {
+                                    let body = newNoteText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    guard !body.isEmpty else { return }
+                                    Task {
+                                        if await store.performAction([
+                                            "action": "add_project_note",
+                                            "projectId": p.id,
+                                            "body": body,
+                                        ]) {
+                                            newNoteText = ""
+                                        }
+                                    }
+                                }
+                                .font(.caption.weight(.bold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(TKTheme.ink)
+                                .foregroundStyle(.white)
+                                .clipShape(Capsule())
+                            }
+                        }
+                        .tkCard()
+                    }
+                    .padding(16)
+                    .padding(.bottom, 84)
+                }
+            }
+            .background(TKTheme.canvas)
+
+            // Floating Yellow Speak Button
+            Button {
+                showVoiceSheet = true
+            } label: {
+                Image(systemName: "mic.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(TKTheme.ink)
+                    .frame(width: 56, height: 56)
+                    .background(TKTheme.accentYellow)
+                    .clipShape(Circle())
+                    .shadow(color: Color.black.opacity(0.18), radius: 12, y: 5)
+            }
+            .buttonStyle(.plain)
+            .padding(20)
+        }
+        .navigationTitle(project?.code ?? "Project")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    store.showTrentAI = true
+                } label: {
+                    AIAvatarBadge(size: 30)
+                }
+
+                Menu {
+                    Button {
+                        if let p = project {
+                            store.editingProject = p
+                            store.showNewProjectSheet = true
+                        }
+                    } label: {
+                        Label("Edit Project", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        showDeleteConfirm = true
+                    } label: {
+                        Label("Delete Project", systemImage: "trash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.title3)
+                        .foregroundStyle(TKTheme.ink)
+                }
+            }
+        }
+        .confirmationDialog("Delete this project?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button("Delete Project", role: .destructive) {
+                Task {
+                    if await store.performAction(["action": "delete_project", "projectId": projectId]) {
+                        store.showToast("Project deleted.")
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showVoiceSheet) {
+            VoiceListeningSheet(contextTitle: project?.name ?? "Project") { spokenNote in
+                Task {
+                    _ = await store.performAction([
+                        "action": "add_project_note",
+                        "projectId": projectId,
+                        "body": spokenNote,
+                    ])
+                    store.showToast("Voice note saved to project!")
+                }
+            }
+        }
+        .onAppear { hideBottomDock = true }
+    }
+
+    private func metricCard(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(TKTheme.secondaryInk)
+            Text(value)
+                .font(.headline.weight(.bold))
+                .foregroundStyle(TKTheme.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tkCard(cornerRadius: 18, padding: 14)
+    }
+}
+
+struct ProjectFormView: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+
+    let existingProject: ProjectRecord?
+    @State private var draft = ProjectDraftInput()
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var attachedThumbnails: [UIImage] = []
+    @State private var isSaving = false
+    @State private var showVoiceSheet = false
+
+    private let contractTypes = ["Season Retainer", "Fixed Build", "Consultancy", "Fleet Supply"]
+    private let statuses = ["active", "planning", "on_hold", "completed"]
+
+    var body: some View {
+        NavigationStack {
+            ZStack(alignment: .bottomTrailing) {
+                Form {
+                    Section("Client & Overview") {
+                        TextField("Project Name *", text: $draft.name)
+                        TextField("Client / Club Name *", text: $draft.clientName)
+                        TextField("Primary Contact", text: $draft.contactName)
+                        TextField("Venue / Ground", text: $draft.venue)
+                        if existingProject != nil {
+                            Picker("Status", selection: $draft.status) {
+                                ForEach(statuses, id: \.self) { st in
+                                    Text(st.replacingOccurrences(of: "_", with: " ").capitalized).tag(st)
+                                }
+                            }
+                        }
+                    }
+
+                    Section("Schedule & Contract") {
+                        DatePicker("Start Date", selection: $draft.startDate, displayedComponents: .date)
+                        DatePicker("Target End", selection: $draft.targetEndDate, displayedComponents: .date)
+                        Picker("Contract Type", selection: $draft.contractType) {
+                            ForEach(contractTypes, id: \.self) { ct in
+                                Text(ct).tag(ct)
+                            }
+                        }
+                        TextField("Contract Value (AUD)", text: $draft.contractValueAud)
+                            .keyboardType(.decimalPad)
+                        TextField("Invoiced (AUD)", text: $draft.invoicedAud)
+                            .keyboardType(.decimalPad)
+                    }
+
+                    Section("Turf & Pitch Metrics") {
+                        TextField("Wickets Count", text: $draft.wicketsCount)
+                            .keyboardType(.numberPad)
+                        TextField("Clegg Target (CIV)", text: $draft.cleggCiv)
+                            .keyboardType(.decimalPad)
+                        TextField("Moisture (%)", text: $draft.moisturePct)
+                            .keyboardType(.decimalPad)
+                        TextField("Cut Height (mm)", text: $draft.cutHeightMm)
+                            .keyboardType(.decimalPad)
+                        TextField("Planned Site Visits", text: $draft.visitsPlanned)
+                            .keyboardType(.numberPad)
+                        TextField("Scope Summary", text: $draft.scopeSummary, axis: .vertical)
+                            .lineLimit(2...4)
+                    }
+
+                    Section("Site Photos") {
+                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images) {
+                            Label("Attach Turf & Site Photos", systemImage: "photo.on.rectangle.angled")
+                        }
+                        if !attachedThumbnails.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(Array(attachedThumbnails.enumerated()), id: \.offset) { _, img in
+                                        Image(uiImage: img)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 72, height: 72)
+                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                        }
+                    }
+                }
+
+                // Floating Yellow Speak Button to Auto-Fill
+                Button {
+                    showVoiceSheet = true
+                } label: {
+                    Image(systemName: "mic.fill")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 54, height: 54)
+                        .background(TKTheme.accentYellow)
+                        .clipShape(Circle())
+                        .shadow(color: Color.black.opacity(0.18), radius: 12, y: 5)
+                }
+                .buttonStyle(.plain)
+                .padding(20)
+            }
+            .navigationTitle(existingProject == nil ? "New Project" : "Edit Project")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        store.showTrentAI = true
+                    } label: {
+                        AIAvatarBadge(size: 28)
+                    }
+                    Button(isSaving ? "Saving..." : "Save") {
+                        Task { await save() }
+                    }
+                    .fontWeight(.bold)
+                    .disabled(
+                        draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                        draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                        isSaving
+                    )
+                }
+            }
+            .onChange(of: selectedPhotos) { _, items in
+                Task {
+                    var loaded: [UIImage] = []
+                    for item in items {
+                        if let data = try? await item.loadTransferable(type: Data.self),
+                           let uiImg = UIImage(data: data) {
+                            loaded.append(uiImg)
+                        }
+                    }
+                    attachedThumbnails = loaded
+                }
+            }
+            .sheet(isPresented: $showVoiceSheet) {
+                VoiceListeningSheet(contextTitle: "Auto-Fill Project") { transcript in
+                    if draft.scopeSummary.isEmpty {
+                        draft.scopeSummary = transcript
+                    } else {
+                        draft.scopeSummary += "\n" + transcript
+                    }
+                    store.showToast("Added voice note to scope!")
+                }
+            }
+            .onAppear {
+                if let p = existingProject {
+                    draft.name = p.name
+                    draft.clientName = p.clientName
+                    draft.contactName = p.contactName
+                    draft.venue = p.venue
+                    draft.contractType = p.contractType
+                    draft.contractValueAud = String(Int(p.contractValueAud))
+                    draft.invoicedAud = String(Int(p.invoicedAud))
+                    draft.status = p.status
+                    draft.scopeSummary = p.scopeSummary
+                    draft.wicketsCount = String(p.wicketsCount)
+                    draft.cleggCiv = String(Int(p.cleggCiv))
+                    draft.moisturePct = String(Int(p.moisturePct))
+                    draft.cutHeightMm = String(p.cutHeightMm)
+                    draft.visitsPlanned = String(p.visitsPlanned)
+                    draft.equipmentAssigned = p.equipmentAssigned
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        defer { isSaving = false }
+        let ok: Bool
+        if let p = existingProject {
+            ok = await store.updateProject(p.id, from: draft)
+        } else {
+            ok = await store.createProject(from: draft)
+        }
+        if ok {
+            store.showToast(existingProject == nil ? "Project created!" : "Project updated!")
+            dismiss()
+        } else {
+            store.showToast("Could not save project.")
+        }
+    }
+}
+
+struct VoiceListeningSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let contextTitle: String
+    let onCommit: (String) -> Void
+
+    @State private var pulse = false
+    @State private var spokenText = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 22) {
+                Spacer()
+
+                ZStack {
+                    Circle()
+                        .fill(TKTheme.accentYellow.opacity(0.28))
+                        .frame(width: pulse ? 132 : 96, height: pulse ? 132 : 96)
+                        .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
+
+                    Circle()
+                        .fill(TKTheme.accentYellow)
+                        .frame(width: 78, height: 78)
+
+                    Image(systemName: "waveform")
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                }
+
+                VStack(spacing: 4) {
+                    Text("Listening for \(contextTitle)...")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                    Text("Speak or type a quick field update below.")
+                        .font(.caption)
+                        .foregroundStyle(TKTheme.secondaryInk)
+                }
+
+                TextField("e.g. Wicket block moisture 23%, Clegg 335 CIV...", text: $spokenText, axis: .vertical)
+                    .lineLimit(2...4)
+                    .padding(14)
+                    .background(TKTheme.surfaceSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.horizontal, 20)
+
+                Spacer()
+
+                Button {
+                    let trimmed = spokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !trimmed.isEmpty {
+                        onCommit(trimmed)
+                    }
+                    dismiss()
+                } label: {
+                    Text("Save Note")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
+                        .padding(.horizontal, 20)
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 12)
+            }
+            .background(TKTheme.canvas)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .onAppear { pulse = true }
+        }
+        .presentationDetents([.medium])
+    }
+}

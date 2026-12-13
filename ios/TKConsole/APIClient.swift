@@ -1,0 +1,314 @@
+import AuthenticationServices
+import AVFoundation
+import Foundation
+import Observation
+import UIKit
+
+@MainActor
+@Observable
+final class AppStore: NSObject {
+    static let baseURL = URL(string: "https://tren-eta.vercel.app")!
+
+    var overview: OverviewResponse?
+    var isLoading = false
+    var isRefreshing = false
+    var errorMessage: String?
+    var toastMessage: String?
+
+    var activeTab: AppTab = .home
+    var activeCompany: CompanyWorkspaceID = .tkTurf
+    var showOnboarding: Bool = !UserDefaults.standard.bool(forKey: "tk_ios_onboarding_done")
+    var showWorkspaceDrawer = false
+    var showTrentAI = false
+    var showNotifications = false
+    var showNewTaskSheet = false
+    var showNewProjectSheet = false
+    var editingProject: ProjectRecord?
+
+    var aiMessages: [AIMessageItem] = []
+    var isAiThinking = false
+
+    private var authSession: ASWebAuthenticationSession?
+    private let speechSynth = AVSpeechSynthesizer()
+
+    var workspaceProjects: [ProjectRecord] {
+        (overview?.projects ?? []).filter {
+            ($0.companyId ?? CompanyWorkspaceID.tkTurf.rawValue) == activeCompany.rawValue
+        }
+    }
+
+    var unreadNotificationsCount: Int {
+        guard let ov = overview else { return 0 }
+        return ov.counters.needsReply + ov.counters.newQuotes
+    }
+
+    func completeOnboardingDemoMode() {
+        UserDefaults.standard.set(true, forKey: "tk_ios_onboarding_done")
+        showOnboarding = false
+    }
+
+    func reopenOnboarding() {
+        UserDefaults.standard.set(false, forKey: "tk_ios_onboarding_done")
+        showOnboarding = true
+    }
+
+    func showToast(_ message: String) {
+        toastMessage = message
+        Task {
+            try? await Task.sleep(for: .seconds(3.2))
+            if toastMessage == message {
+                toastMessage = nil
+            }
+        }
+    }
+
+    func loadOverview(silent: Bool = false) async {
+        if !silent { isLoading = overview == nil }
+        isRefreshing = true
+        defer {
+            isLoading = false
+            isRefreshing = false
+        }
+
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/admin/overview")
+            var req = URLRequest(url: url)
+            req.cachePolicy = .reloadIgnoringLocalCacheData
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                throw URLError(.badServerResponse)
+            }
+            let decoded = try JSONDecoder().decode(OverviewResponse.self, from: data)
+            overview = decoded
+            if decoded.googleAuth?.connected == true {
+                UserDefaults.standard.set(true, forKey: "tk_ios_onboarding_done")
+                showOnboarding = false
+            }
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not sync with TK Console server."
+        }
+    }
+
+    func signInWithGoogle() {
+        var comps = URLComponents(url: Self.baseURL.appendingPathComponent("api/auth/google"), resolvingAgainstBaseURL: false)!
+        comps.queryItems = [
+            URLQueryItem(name: "platform", value: "ios"),
+            URLQueryItem(name: "scheme", value: "tkconsole"),
+        ]
+        guard let authURL = comps.url else { return }
+
+        let session = ASWebAuthenticationSession(
+            url: authURL,
+            callbackURLScheme: "tkconsole"
+        ) { [weak self] callbackURL, error in
+            Task { @MainActor in
+                guard let self else { return }
+                self.authSession = nil
+                if let error {
+                    if (error as NSError).code != ASWebAuthenticationSessionError.canceledLogin.rawValue {
+                        self.showToast("Google sign-in failed: \(error.localizedDescription)")
+                    }
+                    return
+                }
+                if let callbackURL {
+                    self.handleOAuthCallback(url: callbackURL)
+                }
+            }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        authSession = session
+        session.start()
+    }
+
+    func handleOAuthCallback(url: URL) {
+        guard url.scheme == "tkconsole" else { return }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let status = comps?.queryItems?.first(where: { $0.name == "status" })?.value
+        let email = comps?.queryItems?.first(where: { $0.name == "email" })?.value
+        let message = comps?.queryItems?.first(where: { $0.name == "message" })?.value
+
+        switch status {
+        case "connected":
+            UserDefaults.standard.set(true, forKey: "tk_ios_onboarding_done")
+            showOnboarding = false
+            showToast(email.map { "Connected Gmail: \($0)" } ?? "Google account connected!")
+            Task { await loadOverview(silent: true) }
+        case "not_configured":
+            showToast(message ?? "Set GOOGLE_CLIENT_ID & SECRET in Vercel first.")
+        case "cancelled":
+            showToast("Google sign-in cancelled.")
+        default:
+            showToast(message ?? "Google sign-in error.")
+        }
+    }
+
+    func disconnectGoogle() async {
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/auth/google/disconnect")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            _ = try await URLSession.shared.data(for: req)
+            showToast("Disconnected Google account.")
+            await loadOverview(silent: true)
+        } catch {
+            showToast("Could not disconnect Google.")
+        }
+    }
+
+    @discardableResult
+    func performAction(_ payload: [String: Any]) async -> Bool {
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/admin/actions")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (_, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return false
+            }
+            await loadOverview(silent: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func sendChatReply(sessionId: String, message: String) async -> Bool {
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/chat")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: [String: Any] = [
+                "sessionId": sessionId,
+                "message": message,
+                "sender": "trent",
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (_, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return false
+            }
+            await loadOverview(silent: true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func askTrentAI(_ prompt: String, appendToThread: Bool = true) async -> String {
+        if appendToThread {
+            aiMessages.append(AIMessageItem(role: "trent", text: prompt, actions: []))
+        }
+        isAiThinking = true
+        defer { isAiThinking = false }
+
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/admin/ai-assist")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["prompt": prompt])
+            let (data, _) = try await URLSession.shared.data(for: req)
+            let decoded = try JSONDecoder().decode(AIAssistResponse.self, from: data)
+            if appendToThread {
+                aiMessages.append(
+                    AIMessageItem(role: "ai", text: decoded.reply, actions: decoded.actionsTaken ?? [])
+                )
+            }
+            await loadOverview(silent: true)
+            return decoded.reply
+        } catch {
+            let fallback = "I could not reach TRENT AI right now. Please try again."
+            if appendToThread {
+                aiMessages.append(AIMessageItem(role: "ai", text: fallback, actions: []))
+            }
+            return fallback
+        }
+    }
+
+    func speakText(_ text: String) {
+        if speechSynth.isSpeaking {
+            speechSynth.stopSpeaking(at: .immediate)
+            return
+        }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = AVSpeechSynthesisVoice(language: "en-AU")
+        utterance.rate = 0.51
+        speechSynth.speak(utterance)
+    }
+
+    func createProject(from input: ProjectDraftInput) async -> Bool {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        let payload: [String: Any] = [
+            "action": "create_project",
+            "companyId": activeCompany.rawValue,
+            "name": input.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            "clientName": input.clientName.trimmingCharacters(in: .whitespacesAndNewlines),
+            "contactName": input.contactName,
+            "venue": input.venue,
+            "startDate": fmt.string(from: input.startDate),
+            "targetEndDate": fmt.string(from: input.targetEndDate),
+            "contractType": input.contractType,
+            "contractValueAud": Double(input.contractValueAud) ?? 0,
+            "invoicedAud": Double(input.invoicedAud) ?? 0,
+            "status": input.status,
+            "scopeSummary": input.scopeSummary,
+            "wicketsCount": Int(input.wicketsCount) ?? 4,
+            "cleggCiv": Double(input.cleggCiv) ?? 320,
+            "moisturePct": Double(input.moisturePct) ?? 24,
+            "cutHeightMm": Double(input.cutHeightMm) ?? 7.5,
+            "visitsPlanned": Int(input.visitsPlanned) ?? 8,
+            "equipmentAssigned": input.equipmentAssigned,
+            "photos": input.photos,
+        ]
+        return await performAction(payload)
+    }
+
+    func updateProject(_ projectId: String, from input: ProjectDraftInput) async -> Bool {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        let patch: [String: Any] = [
+            "name": input.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            "clientName": input.clientName.trimmingCharacters(in: .whitespacesAndNewlines),
+            "contactName": input.contactName,
+            "venue": input.venue,
+            "startDate": fmt.string(from: input.startDate),
+            "targetEndDate": fmt.string(from: input.targetEndDate),
+            "contractType": input.contractType,
+            "contractValueAud": Double(input.contractValueAud) ?? 0,
+            "invoicedAud": Double(input.invoicedAud) ?? 0,
+            "status": input.status,
+            "scopeSummary": input.scopeSummary,
+            "wicketsCount": Int(input.wicketsCount) ?? 4,
+            "cleggCiv": Double(input.cleggCiv) ?? 320,
+            "moisturePct": Double(input.moisturePct) ?? 24,
+            "cutHeightMm": Double(input.cutHeightMm) ?? 7.5,
+            "visitsPlanned": Int(input.visitsPlanned) ?? 8,
+            "equipmentAssigned": input.equipmentAssigned,
+            "photos": input.photos,
+        ]
+        let payload: [String: Any] = [
+            "action": "update_project",
+            "projectId": projectId,
+            "patch": patch,
+        ]
+        return await performAction(payload)
+    }
+}
+
+extension AppStore: ASWebAuthenticationPresentationContextProviding {
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            if let keyWindow = scenes.flatMap(\.windows).first(where: \.isKeyWindow) {
+                return keyWindow
+            }
+            return ASPresentationAnchor()
+        }
+    }
+}
