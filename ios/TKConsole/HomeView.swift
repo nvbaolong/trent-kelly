@@ -11,9 +11,23 @@ struct HomeSuggestItem: Identifiable {
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @Binding var hideBottomDock: Bool
-    @State private var selectedDayIndex: Int? = nil
+    @State private var selectedDate: Date = Calendar.current.startOfDay(for: Date())
     @State private var suggestIndex = 0
     @State private var analyticsRange: String = "week"
+
+    private var selectedDateISO: String {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.string(from: selectedDate)
+    }
+
+    private var activeDayTaskHeading: String {
+        if Calendar.current.isDateInToday(selectedDate) {
+            return "Today's Task"
+        }
+        let weekday = selectedDate.formatted(.dateTime.weekday(.wide))
+        return "\(weekday)'s Task"
+    }
 
     var body: some View {
         NavigationStack {
@@ -316,101 +330,120 @@ struct HomeView: View {
         .tkCard()
     }
 
-    // 2. Compact Calendar Card on Home (7-Day Strip — NO Timeline! Matches PWA Production)
+    // 2. Borderless Minimal Calendar Section on Home (Matches Schedule Active/Inactive Strip + Meetings Only If Active Day Has Them)
     private func compactCalendarCard(_ ov: OverviewResponse) -> some View {
         let cal = Calendar.current
-        let today = Date()
+        let today = cal.startOfDay(for: Date())
         let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: today) }
-        let callsCount = ov.bookings.filter { $0.status == "confirmed" }.count
-        let openDays = max(0, 5 - ov.blackoutDates.count)
+        let isoFmt = DateFormatter()
+        isoFmt.dateFormat = "yyyy-MM-dd"
+        let activeISO = selectedDateISO
+        let activeDayMeetings = ov.bookings.filter {
+            $0.status == "confirmed" && $0.date == activeISO
+        }
 
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 12) {
+            // Simple Section Header (No Card Background — Matches Today's Task!)
             HStack {
                 Text("Calendar")
-                    .font(.subheadline.weight(.bold))
+                    .font(.headline.weight(.bold))
                     .foregroundStyle(TKTheme.ink)
                 Spacer()
-                Text("\(callsCount) calls · \(openDays) open")
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(TKTheme.secondaryInk)
                 Button {
                     store.activeTab = .schedule
                 } label: {
-                    Text("Full Calendar")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(TKTheme.ink)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 5)
-                        .background(TKTheme.surfaceSoft)
-                        .clipShape(Capsule())
+                    HStack(spacing: 3) {
+                        Text("Full Calendar")
+                            .font(.caption.weight(.semibold))
+                        WonderIcon(name: .chevronRight, size: 12, color: TKTheme.secondaryInk)
+                    }
+                    .foregroundStyle(TKTheme.secondaryInk)
                 }
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 6) {
-                ForEach(Array(days.enumerated()), id: \.offset) { idx, date in
-                    let isSelected = selectedDayIndex == idx
-                    let isToday = idx == 0
-                    let hasCall = idx == 1 || idx == 2
+            // 7-Day Strip (Same Active White Pill / Transparent Inactive UI as Schedule!)
+            HStack(spacing: 4) {
+                ForEach(days, id: \.self) { date in
+                    let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
+                    let isToday = cal.isDateInToday(date)
+                    let dIso = isoFmt.string(from: date)
+                    let hasMeeting = ov.bookings.contains(where: { $0.status == "confirmed" && $0.date == dIso })
+                    let isBlocked = ov.blackoutDates.contains(dIso)
+
                     Button {
-                        selectedDayIndex = (selectedDayIndex == idx) ? nil : idx
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.85)) {
+                            selectedDate = date
+                        }
                     } label: {
-                        VStack(spacing: 3) {
-                            Text(date.formatted(.dateTime.weekday(.abbreviated)))
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(isSelected ? .white.opacity(0.75) : TKTheme.mutedInk)
-                            Text(date.formatted(.dateTime.day()))
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(isSelected ? .white : TKTheme.ink)
+                        VStack(spacing: 5) {
+                            VStack(spacing: 3) {
+                                Text(date.formatted(.dateTime.weekday(.abbreviated)))
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(isSelected ? TKTheme.secondaryInk : TKTheme.mutedInk)
+                                Text(date.formatted(.dateTime.day()))
+                                    .font(.subheadline.weight(isSelected ? .bold : .semibold))
+                                    .foregroundStyle(TKTheme.ink)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(isSelected ? Color.white : Color.clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(isSelected ? TKTheme.border : Color.clear, lineWidth: 1)
+                            )
+                            .shadow(color: isSelected ? Color.black.opacity(0.05) : .clear, radius: 8, y: 3)
+
                             Circle()
-                                .fill(hasCall ? (isSelected ? .white : TKTheme.ink) : Color.clear)
+                                .fill(
+                                    isBlocked
+                                        ? TKTheme.accentRed
+                                        : (hasMeeting ? TKTheme.ink : (isToday ? Color(hex: 0xE87A3E) : Color.clear))
+                                )
                                 .frame(width: 5, height: 5)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(
-                            isSelected
-                                ? TKTheme.ink
-                                : (isToday ? TKTheme.surfaceSoft : Color.clear)
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
 
-            // Booked Calls Preview
-            let confirmed = ov.bookings.filter { $0.status == "confirmed" }.prefix(2)
-            if !confirmed.isEmpty {
+            // Show Meetings ONLY when the active selected day has meetings
+            if !activeDayMeetings.isEmpty {
                 VStack(spacing: 8) {
-                    Divider().overlay(Color(hex: 0xF2F0EC))
-                    ForEach(Array(confirmed)) { b in
-                        HStack(spacing: 10) {
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(TKTheme.ink)
-                                .frame(width: 3, height: 28)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(b.name)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(TKTheme.ink)
-                                Text("\(b.organization) · \(b.date) · \(b.time)")
-                                    .font(.caption2)
-                                    .foregroundStyle(TKTheme.secondaryInk)
+                    ForEach(activeDayMeetings) { b in
+                        Button {
+                            store.activeTab = .schedule
+                        } label: {
+                            HStack(spacing: 10) {
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(TKTheme.accentBlue)
+                                    .frame(width: 3.5, height: 34)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(b.name)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                    Text("\(b.organization) · \(b.time)")
+                                        .font(.caption)
+                                        .foregroundStyle(TKTheme.secondaryInk)
+                                }
+                                Spacer()
+                                WonderIcon(name: .chevronRight, size: 13, color: TKTheme.mutedInk)
                             }
-                            Spacer()
+                            .tkCard(cornerRadius: 18, padding: 13)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
         }
-        .tkCard()
     }
 
     private func todayTasksSection(_ ov: OverviewResponse) -> some View {
         let items = Array(ov.dailyChecklist.prefix(4))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Today's Task")
+                Text(activeDayTaskHeading)
                     .font(.headline.weight(.bold))
                     .foregroundStyle(TKTheme.ink)
                 Spacer()

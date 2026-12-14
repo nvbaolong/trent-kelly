@@ -3398,115 +3398,114 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 2. Compact Calendar Card on Home (7-Day Strip — No Timeline) */}
-                  <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 sm:p-5 space-y-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-[#1C1C1C]">Calendar</span>
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-medium text-[#7A7772]">
-                          {data.counters.activeBookings} calls ·{" "}
-                          {Math.max(0, 5 - data.blackoutDates.length)} open
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab("schedule")}
-                          className="px-3 py-1 rounded-full bg-[#F4F3F0] hover:bg-[#EAE8E3] text-[#1C1C1C] text-[11px] font-semibold transition-colors cursor-pointer"
-                        >
-                          Full Calendar
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Compact 7-Day Strip */}
-                    <div className="grid grid-cols-7 gap-1.5">
-                      {calendarStrip.map((d) => {
-                        const hasCall = data.bookings.some(
-                          (b) => b.status === "confirmed" && b.date === d.iso
-                        );
-                        const isBlackout = data.blackoutDates.includes(d.iso);
-                        const isSelected = selectedCalDate === d.iso;
-                        return (
+                  {/* 2. Borderless Minimal Calendar Section on Home (Matches Schedule Active/Inactive Strip) */}
+                  {(() => {
+                    const activeHomeIso = selectedCalDate || baseTodayIso;
+                    const activeDayMeetings = data.bookings.filter(
+                      (b) => b.status === "confirmed" && b.date === activeHomeIso
+                    );
+                    return (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between px-1">
+                          <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#1C1C1C]">
+                            Calendar
+                          </h2>
                           <button
-                            key={d.iso}
                             type="button"
-                            onClick={() =>
-                              setSelectedCalDate((prev) => (prev === d.iso ? "" : d.iso))
-                            }
-                            className={`py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer ${
-                              isSelected
-                                ? "bg-[#1C1C1C] text-white shadow-xs"
-                                : d.isToday
-                                ? "bg-[#F4F3F0] text-[#1C1C1C] ring-1 ring-[#1C1C1C]/15"
-                                : "text-[#1C1C1C] hover:bg-[#F7F6F3]"
-                            }`}
+                            onClick={() => setActiveTab("schedule")}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#7A7772] hover:text-[#1C1C1C] transition-colors cursor-pointer"
                           >
-                            <span className={`text-[9px] font-medium ${isSelected ? "text-white/75" : "text-[#8E8B86]"}`}>
-                              {d.dayName}
-                            </span>
-                            <span className="text-xs font-bold">{d.dayNum}</span>
-                            <span
-                              className={`size-1.5 rounded-full ${
-                                isBlackout
-                                  ? "bg-[#D93D2E]"
-                                  : hasCall
-                                  ? isSelected
-                                    ? "bg-white"
-                                    : "bg-[#1C1C1C]"
-                                  : "bg-transparent"
-                              }`}
-                            />
+                            <span>Full Calendar</span>
+                            <AltArrowRightLinear size={14} />
                           </button>
-                        );
-                      })}
-                    </div>
+                        </div>
 
-                    {/* Booked Calls for Selected Day */}
-                    {data.bookings.filter(
-                      (b) =>
-                        b.status === "confirmed" &&
-                        (!selectedCalDate || b.date === selectedCalDate)
-                    ).length > 0 && (
-                      <div className="space-y-2 pt-1 border-t border-[#F2F0EC]">
-                        {data.bookings
-                          .filter(
-                            (b) =>
-                              b.status === "confirmed" &&
-                              (!selectedCalDate || b.date === selectedCalDate)
-                          )
-                          .slice(0, 2)
-                          .map((b) => (
-                            <div
-                              key={b.id}
-                              onClick={() => setActiveTab("schedule")}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
-                              }}
-                              className="px-3.5 py-2.5 rounded-2xl bg-[#F6F5F2] hover:bg-[#EFECE8] flex items-stretch gap-3 cursor-pointer transition-colors"
-                            >
-                              <span className="w-[3px] rounded-full bg-[#1C1C1C] shrink-0" />
-                              <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-                                <div className="min-w-0">
-                                  <p className="text-xs font-bold text-[#1C1C1C] truncate">
-                                    {b.name}
-                                  </p>
-                                  <p className="text-[11px] text-[#7A7772] truncate">
-                                    {b.organization}
-                                  </p>
+                        {/* 7-Day Strip (Same White Active Pill / Transparent Inactive Style as Schedule!) */}
+                        <div className="grid grid-cols-7 gap-1 text-center">
+                          {calendarStrip.map((d) => {
+                            const hasCall = data.bookings.some(
+                              (b) => b.status === "confirmed" && b.date === d.iso
+                            );
+                            const isBlackout = data.blackoutDates.includes(d.iso);
+                            const isSelected = activeHomeIso === d.iso;
+                            return (
+                              <button
+                                key={d.iso}
+                                type="button"
+                                onClick={() => setSelectedCalDate(d.iso)}
+                                className="flex flex-col items-center gap-1 cursor-pointer group"
+                              >
+                                <div
+                                  className={`w-full py-2.5 rounded-2xl flex flex-col items-center justify-center gap-1 transition-all ${
+                                    isSelected
+                                      ? "bg-white text-[#1C1C1C] shadow-[0_4px_14px_rgba(28,26,23,0.06)] border border-black/[0.04]"
+                                      : "text-[#1C1C1C] hover:bg-white/50"
+                                  }`}
+                                >
+                                  <span
+                                    className={`text-[10px] font-medium ${
+                                      isSelected ? "text-[#7A7772]" : "text-[#8E8B86]"
+                                    }`}
+                                  >
+                                    {d.dayName}
+                                  </span>
+                                  <span
+                                    className={`text-sm ${
+                                      isSelected ? "font-bold text-[#1C1C1C]" : "font-semibold text-[#3A3835]"
+                                    }`}
+                                  >
+                                    {d.dayNum}
+                                  </span>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <p className="text-[11px] font-mono font-semibold text-[#1C1C1C]">
-                                    {b.date}
-                                  </p>
-                                  <p className="text-[10px] font-mono text-[#7A7772]">{b.time}</p>
+                                <span
+                                  className={`size-1.5 rounded-full ${
+                                    isBlackout
+                                      ? "bg-[#D93D2E]"
+                                      : hasCall
+                                      ? "bg-[#1C1C1C]"
+                                      : d.isToday
+                                      ? "bg-[#E87A3E]"
+                                      : "bg-transparent"
+                                  }`}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Show Meetings ONLY if the active selected day has meetings */}
+                        {activeDayMeetings.length > 0 && (
+                          <div className="space-y-2">
+                            {activeDayMeetings.map((b) => (
+                              <div
+                                key={b.id}
+                                onClick={() => setActiveTab("schedule")}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") setActiveTab("schedule");
+                                }}
+                                className="bg-white hover:bg-[#FAF9F7] px-4 py-3 rounded-[20px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] flex items-stretch gap-3 cursor-pointer transition-colors"
+                              >
+                                <span className="w-[3px] rounded-full bg-[#2F6FDB] shrink-0" />
+                                <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold text-[#1C1C1C] truncate">
+                                      {b.name}
+                                    </p>
+                                    <p className="text-[11px] text-[#7A7772] truncate">
+                                      {b.organization} · {b.time}
+                                    </p>
+                                  </div>
+                                  <AltArrowRightLinear size={14} className="text-[#9A9792] shrink-0" />
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    );
+                  })()}
 
                   {/* 3. Dynamic Day Tasks Preview ("Today's tasks", "Monday's tasks", "Friday's tasks"...) */}
                   {(() => {
