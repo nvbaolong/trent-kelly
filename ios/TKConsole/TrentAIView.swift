@@ -5,6 +5,7 @@ struct TrentAIView: View {
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var inputText = ""
+    @State private var showVoiceSheet = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -154,7 +155,7 @@ struct TrentAIView: View {
                 .padding(.bottom, 24)
             }
 
-            // Bottom Input Bar
+            // Bottom Input Bar: TextField + Speak (Voice) + Send
             HStack(spacing: 8) {
                 TextField("Ask Trent AI anything...", text: $inputText)
                     .padding(.horizontal, 14)
@@ -163,14 +164,26 @@ struct TrentAIView: View {
                     .clipShape(Capsule())
 
                 Button {
+                    showVoiceSheet = true
+                } label: {
+                    Image(systemName: "waveform")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 42, height: 42)
+                        .background(TKTheme.accentYellow)
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .disabled(store.isAiThinking)
+                .accessibilityLabel("Speak to Trent AI")
+
+                Button {
                     let q = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !q.isEmpty else { return }
                     inputText = ""
                     Task { _ = await store.askTrentAI(q) }
                 } label: {
-                    Image(systemName: "paperplane.fill")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(.white)
+                    WonderIcon(name: .send, size: 17, color: .white)
                         .frame(width: 42, height: 42)
                         .background(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? TKTheme.mutedInk : TKTheme.ink)
                         .clipShape(Circle())
@@ -182,6 +195,13 @@ struct TrentAIView: View {
             .overlay(Divider(), alignment: .top)
         }
         .background(TKTheme.canvas)
+        .sheet(isPresented: $showVoiceSheet) {
+            VoiceListeningSheet(contextTitle: "Trent AI") { transcript in
+                let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                Task { _ = await store.askTrentAI(trimmed) }
+            }
+        }
     }
 
     private func navigateToItem(_ item: DailyChecklistItem) {
