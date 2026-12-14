@@ -19,6 +19,7 @@ final class AppStore: NSObject {
     var activeCompany: CompanyWorkspaceID = .tkTurf
     var showOnboarding: Bool = !UserDefaults.standard.bool(forKey: "tk_ios_onboarding_done")
     var showWorkspaceDrawer = false
+    var showSettings = false
     var showTrentAI = false
     var showNotifications = false
     var showNewTaskSheet = false
@@ -66,6 +67,18 @@ final class AppStore: NSObject {
     func reopenOnboarding() {
         UserDefaults.standard.set(false, forKey: "tk_ios_onboarding_done")
         showOnboarding = true
+    }
+
+    func logOut() async {
+        if overview?.googleAuth?.connected == true {
+            await disconnectGoogle()
+        }
+        UserDefaults.standard.set(false, forKey: "tk_ios_onboarding_done")
+        showSettings = false
+        showWorkspaceDrawer = false
+        activeTab = .home
+        showOnboarding = true
+        showToast("Logged out — choose Google or Demo Mode")
     }
 
     func showToast(_ message: String) {

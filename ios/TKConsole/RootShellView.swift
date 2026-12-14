@@ -110,7 +110,7 @@ struct RootShellView: View {
             if !hideBottomDock {
                 HStack(spacing: 10) {
                     HStack(spacing: 2) {
-                        ForEach(AppTab.allCases) { tab in
+                        ForEach(AppTab.allCases.filter { $0 != .settings }) { tab in
                             let isActive = store.activeTab == tab
                             Button {
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -201,6 +201,9 @@ struct RootShellView: View {
         }
         .fullScreenCover(isPresented: $store.showTrentAI) {
             TrentAIView()
+        }
+        .fullScreenCover(isPresented: $store.showSettings) {
+            SettingsView(hideBottomDock: $hideBottomDock)
         }
         .sheet(isPresented: $store.showNotifications) {
             NotificationsView()
@@ -349,6 +352,40 @@ struct WorkspaceDrawerOverlay: View {
                 }
 
                 Spacer()
+
+                Divider()
+
+                // Settings Entry at Bottom of Left Side Menu
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                        store.showWorkspaceDrawer = false
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        store.showSettings = true
+                    }
+                } label: {
+                    HStack(spacing: 12) {
+                        WonderIcon(name: .settings, size: 18, color: .white)
+                            .frame(width: 34, height: 34)
+                            .background(TKTheme.ink)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Settings")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                            Text("Google, AI rules & Log out")
+                                .font(.caption2)
+                                .foregroundStyle(TKTheme.secondaryInk)
+                        }
+                        Spacer()
+                        WonderIcon(name: .chevronRight, size: 14, color: TKTheme.mutedInk)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 10)
+                    .background(TKTheme.surfaceSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
             .padding(20)
             .frame(width: 300)

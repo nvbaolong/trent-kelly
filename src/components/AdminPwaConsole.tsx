@@ -2502,11 +2502,6 @@ export default function AdminPwaConsole() {
       icon: <CaseRoundMinimalisticBold size={19} />,
       badge: workspaceProjects.filter((p) => p.status === "active").length,
     },
-    {
-      id: "settings",
-      label: "Settings",
-      icon: <SettingsMinimalisticBold size={19} />,
-    },
   ];
 
   // Live Notifications feed (complete actionable alerts with direct deep-link navigation)
@@ -2947,29 +2942,27 @@ export default function AdminPwaConsole() {
           <div className="mt-6 space-y-2.5">
             <a
               href="/api/auth/google?platform=web"
-              className="w-full h-13 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-sm font-bold flex items-center justify-center gap-3 shadow-[0_8px_24px_rgba(28,26,23,0.16)] transition-colors"
+              className="w-full h-13 rounded-full bg-white hover:bg-[#F8FAFD] border border-[#747775] text-[#1F1F1F] text-[15px] font-medium flex items-center justify-center gap-3 shadow-[0_2px_8px_rgba(28,26,23,0.06)] transition-colors"
             >
-              <span className="size-6 rounded-full bg-white flex items-center justify-center">
-                <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-              </span>
-              <span>Continue with Google</span>
+              <svg viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                />
+              </svg>
+              <span>Sign in with Google</span>
             </a>
 
             <button
@@ -2980,7 +2973,7 @@ export default function AdminPwaConsole() {
                 }
                 setOnboardingDismissed(true);
               }}
-              className="w-full h-12 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
+              className="w-full h-12 rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold cursor-pointer transition-colors"
             >
               Continue in Demo Mode
             </button>
@@ -3191,7 +3184,7 @@ export default function AdminPwaConsole() {
               (activeTab === "business" && (openProjectId || projectModalOpen)) ? null : (
               <header className="pb-4 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  {activeTab === "notifications" && (
+                  {(activeTab === "notifications" || activeTab === "settings") && (
                     <button
                       type="button"
                       onClick={() => setActiveTab("home")}
@@ -7090,6 +7083,34 @@ export default function AdminPwaConsole() {
                       )}
                     </div>
                   )}
+
+                  {/* Log Out Section at Bottom of Settings */}
+                  <div className="pt-2 space-y-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (data.googleAuth?.connected) {
+                          try {
+                            await fetch("/api/auth/google/disconnect", { method: "POST" });
+                          } catch {
+                            // ignore
+                          }
+                        }
+                        if (typeof window !== "undefined") {
+                          window.localStorage.removeItem("tk_onboarding_done");
+                        }
+                        setOnboardingDismissed(false);
+                        setActiveTab("home");
+                        await fetchOverview(true);
+                      }}
+                      className="w-full min-h-[48px] rounded-full bg-white hover:bg-[#FFF1EE] border border-[#E54D3E]/25 text-[#D93D2E] text-sm font-bold flex items-center justify-center gap-2 shadow-[0_2px_10px_rgba(28,26,23,0.03)] cursor-pointer transition-colors"
+                    >
+                      <span>Log Out</span>
+                    </button>
+                    <p className="text-center text-[11px] text-[#8E8B85]">
+                      Sign out to switch between Demo Mode or another Google account.
+                    </p>
+                  </div>
                 </div>
               )}
             </>
@@ -8703,8 +8724,25 @@ export default function AdminPwaConsole() {
                 </div>
               </div>
 
-              {/* Drawer Footer */}
-              <div className="p-4 border-t border-[#ECE9E3]">
+              {/* Drawer Footer: Settings + View Live Website */}
+              <div className="p-4 border-t border-[#ECE9E3] space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCompanyMenuOpen(false);
+                    setStatusMenuOpen(false);
+                    setActiveTab("settings");
+                  }}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-[#ECE9E3] text-xs font-bold text-[#232220] flex items-center justify-between cursor-pointer transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <span className="size-7 rounded-lg bg-[#1C1C1C] text-white flex items-center justify-center">
+                      <SettingsMinimalisticBold size={15} />
+                    </span>
+                    <span>Settings</span>
+                  </span>
+                  <ArrowRightLinear size={15} />
+                </button>
                 <Link
                   href="/"
                   onClick={() => setCompanyMenuOpen(false)}

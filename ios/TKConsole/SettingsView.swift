@@ -2,8 +2,10 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     @Binding var hideBottomDock: Bool
     @State private var searchText = ""
+    @State private var showLogoutConfirm = false
 
     private struct SettingMenuItem: Identifiable {
         let id: String
@@ -143,15 +145,47 @@ struct SettingsView: View {
                 if filteredAccount.isEmpty && filteredAI.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 }
+
+                // Log Out Section at Bottom of Settings
+                if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Section {
+                        Button(role: .destructive) {
+                            showLogoutConfirm = true
+                        } label: {
+                            HStack {
+                                Spacer()
+                                Label("Log Out", systemImage: "rectangle.portrait.and.arrow.right")
+                                    .font(.subheadline.weight(.bold))
+                                Spacer()
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    } footer: {
+                        Text("Sign out to switch between Demo Mode or another Google account.")
+                            .font(.caption2)
+                            .foregroundStyle(TKTheme.mutedInk)
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(TKTheme.canvas)
-            .contentMargins(.bottom, 96, for: .scrollContent)
+            .contentMargins(.bottom, 40, for: .scrollContent)
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search settings, AI rules, Gmail...")
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 4) {
+                            WonderIcon(name: .chevronLeft, size: 15, color: TKTheme.ink)
+                            Text("Back")
+                                .foregroundStyle(TKTheme.ink)
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     PageAIAvatarButton(
                         title: "Settings AI Assistant",
@@ -165,7 +199,18 @@ struct SettingsView: View {
                     )
                 }
             }
-            .onAppear { hideBottomDock = false }
+            .confirmationDialog("Log out of TK Console?", isPresented: $showLogoutConfirm, titleVisibility: .visible) {
+                Button("Log Out", role: .destructive) {
+                    Task {
+                        await store.logOut()
+                        dismiss()
+                    }
+                }
+            } message: {
+                Text("You can sign back in with Google or continue in Demo Mode.")
+            }
+            .onAppear { hideBottomDock = true }
+            .onDisappear { hideBottomDock = false }
         }
     }
 
@@ -239,12 +284,11 @@ struct GoogleAccountSettingsView: View {
                     }
                     .padding(.vertical, 2)
 
-                    Button {
+                    OfficialGoogleSignInButton(title: "Sign in with Google") {
                         store.signInWithGoogle()
-                    } label: {
-                        Label("Connect with Google", systemImage: "g.circle.fill")
-                            .fontWeight(.semibold)
                     }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .listRowBackground(Color.clear)
 
                     Button("View Onboarding Screen") {
                         store.reopenOnboarding()
