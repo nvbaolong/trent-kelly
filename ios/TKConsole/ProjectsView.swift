@@ -131,13 +131,7 @@ struct ProjectsView: View {
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(TKTheme.mutedInk)
                 Spacer()
-                Text(p.status.capitalized)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(TKTheme.ink)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(TKTheme.surfaceSoft)
-                    .clipShape(Capsule())
+                ProjectStatusGhostBadge(status: p.status)
             }
 
             Text(p.name)
@@ -162,6 +156,45 @@ struct ProjectsView: View {
             }
         }
         .tkCard(cornerRadius: 22, padding: 16)
+    }
+}
+
+struct ProjectStatusGhostBadge: View {
+    let status: String
+
+    private var style: (label: String, fg: Color, bg: Color, border: Color) {
+        switch status.lowercased() {
+        case "active":
+            let c = Color(hex: 0x1F7A47)
+            return ("Active", c, c.opacity(0.11), c.opacity(0.28))
+        case "proposal", "planning":
+            let c = Color(hex: 0xA36A00)
+            let fill = Color(hex: 0xE59F1A)
+            return (status.lowercased() == "proposal" ? "Proposal" : "Planning", c, fill.opacity(0.14), fill.opacity(0.32))
+        case "on_hold":
+            let c = Color(hex: 0xC43E32)
+            return ("On Hold", c, c.opacity(0.11), c.opacity(0.28))
+        case "completed", "done":
+            let c = Color(hex: 0x3B6291)
+            return ("Done", c, c.opacity(0.10), c.opacity(0.26))
+        default:
+            let c = TKTheme.secondaryInk
+            return (status.replacingOccurrences(of: "_", with: " ").capitalized, c, c.opacity(0.10), c.opacity(0.22))
+        }
+    }
+
+    var body: some View {
+        let s = style
+        Text(s.label)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(s.fg)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(s.bg)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule().stroke(s.border, lineWidth: 1)
+            )
     }
 }
 
@@ -204,13 +237,7 @@ struct ProjectDetailView: View {
                                     .font(.caption.weight(.bold))
                                     .foregroundStyle(TKTheme.secondaryInk)
                                 Spacer()
-                                Text(p.status.capitalized)
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(TKTheme.accentGreen)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(TKTheme.accentGreenSoft)
-                                    .clipShape(Capsule())
+                                ProjectStatusGhostBadge(status: p.status)
                             }
                             Text(p.name)
                                 .font(.title3.weight(.bold))

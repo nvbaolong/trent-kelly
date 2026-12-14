@@ -6491,10 +6491,10 @@ export default function AdminPwaConsole() {
                           const pct = getProgressPct(p);
                           const subtleBadge =
                             p.status === "active"
-                              ? "bg-[#1C1C1C] text-white"
+                              ? "bg-[#1F7A47]/[0.11] text-[#1F7A47] border border-[#1F7A47]/25"
                               : p.status === "proposal"
-                              ? "bg-[#F3F2EF] text-[#1C1C1C]"
-                              : "bg-[#F3F2EF] text-[#7A7772]";
+                              ? "bg-[#E59F1A]/[0.14] text-[#A36A00] border border-[#E59F1A]/30"
+                              : "bg-[#3B6291]/[0.10] text-[#3B6291] border border-[#3B6291]/25";
                           const statusLabel =
                             p.status === "active"
                               ? "Active"

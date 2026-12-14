@@ -557,13 +557,7 @@ struct HomeView: View {
                                             .font(.caption2.weight(.bold))
                                             .foregroundStyle(TKTheme.secondaryInk)
                                         Spacer()
-                                        Text(project.status.capitalized)
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(TKTheme.ink)
-                                            .padding(.horizontal, 8)
-                                            .padding(.vertical, 3)
-                                            .background(TKTheme.surfaceSoft)
-                                            .clipShape(Capsule())
+                                        ProjectStatusGhostBadge(status: project.status)
                                     }
 
                                     Text(project.name)
