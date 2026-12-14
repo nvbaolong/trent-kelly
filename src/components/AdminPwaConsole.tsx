@@ -8088,6 +8088,32 @@ export default function AdminPwaConsole() {
         subtitle={pageAiContext.subtitle}
       >
         <div className="space-y-4">
+          {/* Top Mode Banner: Type or Speak (matches New Project AI!) */}
+          <div className="flex items-center gap-3 rounded-2xl bg-[#F7F6F2] border border-black/[0.04] p-3">
+            <img
+              src={imgAiAvatar}
+              alt="Trent AI"
+              className="size-10 object-contain shrink-0 select-none"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[#1C1C1C] truncate">{pageAiContext.subtitle}</p>
+              <p className="text-[11px] text-[#7A7772]">Type below or tap Speak to ask hands-free.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                startVoiceDictation((t) => {
+                  const trimmed = t.trim();
+                  if (trimmed) void handleAskPageAi(trimmed);
+                })
+              }
+              className="min-h-[34px] px-3.5 rounded-full bg-[#F2C94C] hover:bg-[#E7BC39] text-[#1C1C1C] text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+            >
+              <MicrophoneBold size={14} />
+              <span>Speak</span>
+            </button>
+          </div>
+
           {/* Quick Context Suggestions */}
           <div className="flex flex-wrap gap-2">
             {pageAiContext.suggestions.map((s) => (

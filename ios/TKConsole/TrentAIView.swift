@@ -275,15 +275,40 @@ struct PageAIAssistantSheet: View {
     @State private var input = ""
     @State private var isLoading = false
     @State private var messages: [AIMessageItem] = []
+    @State private var showVoiceModal = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(subtitle)
-                            .font(.caption)
-                            .foregroundStyle(TKTheme.secondaryInk)
+                        // Top Mode Banner: Type or Speak (matches New Project AI!)
+                        HStack(spacing: 10) {
+                            AIAvatarBadge(size: 42)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(subtitle)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(TKTheme.ink)
+                                    .lineLimit(2)
+                                Text("Type below or tap Speak to ask hands-free.")
+                                    .font(.caption2)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                            Button {
+                                showVoiceModal = true
+                            } label: {
+                                Label("Speak", systemImage: "waveform")
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(TKTheme.accentYellow)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .tkCard(cornerRadius: 18, padding: 12)
 
                         // Context-Aware Quick Suggestions
                         VStack(alignment: .leading, spacing: 8) {
@@ -292,9 +317,7 @@ struct PageAIAssistantSheet: View {
                                     Task { await send(prompt) }
                                 } label: {
                                     HStack(spacing: 8) {
-                                        Image(systemName: "sparkles")
-                                            .font(.caption)
-                                            .foregroundStyle(Color(hex: 0x8A6412))
+                                        WonderIcon(name: .star, size: 14, color: Color(hex: 0x8A6412))
                                         Text(prompt)
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(TKTheme.ink)
@@ -362,21 +385,34 @@ struct PageAIAssistantSheet: View {
                     .padding(16)
                 }
 
+                // Bottom Input Bar: Type + Speak + Send (matches New Project AI!)
                 HStack(spacing: 8) {
-                    TextField("Ask AI about this page...", text: $input)
+                    TextField("Type or tap Speak to ask AI...", text: $input)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(TKTheme.surfaceSoft)
                         .clipShape(Capsule())
+
+                    Button {
+                        showVoiceModal = true
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                            .frame(width: 40, height: 40)
+                            .background(TKTheme.accentYellow)
+                            .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Speak with AI")
+
                     Button {
                         let q = input.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !q.isEmpty else { return }
                         input = ""
                         Task { await send(q) }
                     } label: {
-                        Image(systemName: "paperplane.fill")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
+                        WonderIcon(name: .send, size: 17, color: .white)
                             .frame(width: 40, height: 40)
                             .background(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? TKTheme.mutedInk : TKTheme.ink)
                             .clipShape(Circle())
@@ -392,11 +428,18 @@ struct PageAIAssistantSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
         }
         .presentationDetents([.medium, .large])
+        .sheet(isPresented: $showVoiceModal) {
+            VoiceListeningSheet(contextTitle: title) { transcript in
+                let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                Task { await send(trimmed) }
+            }
+        }
     }
 
     private func send(_ prompt: String) async {
