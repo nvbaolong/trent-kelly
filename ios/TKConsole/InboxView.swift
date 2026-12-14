@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct InboxView: View {
     @Environment(AppStore.self) private var store
@@ -533,6 +534,7 @@ struct ChatThreadDetailView: View {
 
 struct LinkedInThreadDetailView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.openURL) private var openURL
     let thread: LinkedInThread
     @Binding var hideBottomDock: Bool
     @State private var replyText = ""
@@ -565,15 +567,16 @@ struct LinkedInThreadDetailView: View {
 
             GmailReplyComposer(
                 recipientName: liveThread.senderName,
-                placeholder: "Reply to \(liveThread.senderName) on LinkedIn...",
+                placeholder: "Write reply to copy for LinkedIn...",
                 draftText: $replyText,
                 isDrafting: isDrafting,
                 isSending: isSending,
+                isLinkedIn: true,
                 onDraft: { toneHint in
                     Task { await draftWithAI(toneHint: toneHint) }
                 },
                 onSend: {
-                    Task { await sendReply() }
+                    copyAndOpenLinkedIn()
                 }
             )
         }
@@ -649,33 +652,32 @@ struct LinkedInThreadDetailView: View {
         }
     }
 
-    private func sendReply() async {
+    private func copyAndOpenLinkedIn() {
         let msg = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !msg.isEmpty else { return }
-        isSending = true
-        defer { isSending = false }
-        if await store.performAction([
-            "action": "reply_linkedin",
-            "threadId": thread.id,
-            "body": msg,
-        ]) {
-            replyText = ""
-            store.showToast("LinkedIn reply sent!")
-        } else {
-            store.showToast("Failed to send reply.")
+        UIPasteboard.general.string = msg
+        store.showToast("Message copied! Opening LinkedIn...")
+
+        let targetString = liveThread.profileUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let urlString = (targetString?.isEmpty == false ? targetString! : "https://www.linkedin.com/messaging/")
+        if let url = URL(string: urlString) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+                openURL(url)
+            }
         }
     }
 }
 
 /// Reusable Gmail-style Reply Composer:
 /// - "Draft with AI" & tone pills fill ONLY the reply input field directly (never auto-sends, never chats).
-/// - User edits and taps Send to reply to the email / chat / LinkedIn thread directly.
+/// - User edits and taps Send (or LinkedIn Copy & Open) directly.
 struct GmailReplyComposer: View {
     let recipientName: String
     let placeholder: String
     @Binding var draftText: String
     let isDrafting: Bool
     let isSending: Bool
+    var isLinkedIn: Bool = false
     let onDraft: (String) -> Void
     let onSend: () -> Void
 
@@ -761,6 +763,10 @@ struct GmailReplyComposer: View {
                             ProgressView()
                                 .controlSize(.small)
                                 .tint(.white)
+                        } else if isLinkedIn {
+                            Text("in")
+                                .font(.system(size: 17, weight: .heavy, design: .rounded))
+                                .foregroundStyle(.white)
                         } else {
                             Image(systemName: "paperplane.fill")
                                 .font(.subheadline.weight(.bold))
@@ -771,10 +777,11 @@ struct GmailReplyComposer: View {
                     .background(
                         draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             ? TKTheme.mutedInk
-                            : TKTheme.ink
+                            : (isLinkedIn ? Color(red: 10/255, green: 102/255, blue: 194/255) : TKTheme.ink)
                     )
                     .clipShape(Circle())
                 }
+                .accessibilityLabel(isLinkedIn ? "Copy message and open LinkedIn" : "Send reply")
                 .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
             }
         }

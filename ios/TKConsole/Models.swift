@@ -86,6 +86,7 @@ struct LinkedInThread: Codable, Identifiable, Hashable {
     let senderName: String
     let senderTitle: String?
     let company: String
+    let profileUrl: String?
     let status: String
     let updatedAt: String
     let messages: [ThreadMessage]

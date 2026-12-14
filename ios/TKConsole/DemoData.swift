@@ -145,6 +145,7 @@ enum DemoData {
                     senderName: "Callum Fraser",
                     senderTitle: "Head Curator · Sydney Oval Group",
                     company: "Sydney Oval Group",
+                    profileUrl: "https://www.linkedin.com/messaging/",
                     status: "unread",
                     updatedAt: nowIso,
                     messages: [
