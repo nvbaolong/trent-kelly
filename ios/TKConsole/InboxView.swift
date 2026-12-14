@@ -290,64 +290,20 @@ struct EmailThreadDetailView: View {
                 .padding(16)
             }
 
-            // Gmail-style Reply Composer with Draft with AI
-            VStack(spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        Button {
-                            Task { await draftWithAI(tone: "concise and professional") }
-                        } label: {
-                            Label(isDrafting ? "Drafting..." : "Draft with AI", systemImage: "sparkles")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(TKTheme.accentYellow)
-                                .clipShape(Capsule())
-                        }
-                        .disabled(isDrafting)
-
-                        ForEach(["Shorter", "Friendly", "Book a Call"], id: \.self) { tone in
-                            Button {
-                                Task { await draftWithAI(tone: tone) }
-                            } label: {
-                                Text(tone)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(TKTheme.ink)
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
-                                    .background(TKTheme.surfaceSoft)
-                                    .clipShape(Capsule())
-                            }
-                            .disabled(isDrafting)
-                        }
-                    }
+            // Gmail-style Reply Composer (fills the input box only; user reviews & presses Send)
+            GmailReplyComposer(
+                recipientName: liveThread.fromName,
+                placeholder: "Reply to \(liveThread.fromName)...",
+                draftText: $draftText,
+                isDrafting: isDrafting,
+                isSending: isSending,
+                onDraft: { toneHint in
+                    Task { await draftWithAI(toneHint: toneHint) }
+                },
+                onSend: {
+                    Task { await sendReply() }
                 }
-
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Write your reply...", text: $draftText, axis: .vertical)
-                        .lineLimit(1...5)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(TKTheme.surfaceSoft)
-                        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-
-                    Button {
-                        Task { await sendReply() }
-                    } label: {
-                        Image(systemName: "paperplane.fill")
-                            .font(.subheadline.weight(.bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? TKTheme.mutedInk : TKTheme.ink)
-                            .clipShape(Circle())
-                    }
-                    .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
-                }
-            }
-            .padding(14)
-            .background(TKTheme.surface)
-            .overlay(Divider(), alignment: .top)
+            )
         }
         .background(TKTheme.canvas)
         .navigationTitle(liveThread.fromName)
@@ -380,7 +336,7 @@ struct EmailThreadDetailView: View {
                     suggestions: [
                         "Summarize this email thread in 3 bullets",
                         "Extract action items & dates mentioned",
-                        "Draft a concise, friendly reply",
+                        "What should I check before replying?",
                     ]
                 )
             }
@@ -388,15 +344,22 @@ struct EmailThreadDetailView: View {
         .onAppear { hideBottomDock = true }
     }
 
-    private func draftWithAI(tone: String) async {
+    private func draftWithAI(toneHint: String) async {
         isDrafting = true
         defer { isDrafting = false }
-        let lastBody = thread.messages.last?.body ?? ""
-        let reply = await store.askTrentAI(
-            "Draft a \(tone) email reply to \(thread.fromName) about '\(thread.subject)'. Their latest message: \(lastBody). Return ONLY the email body text.",
-            appendToThread: false
-        )
-        draftText = reply
+        let lastBody = liveThread.messages.last?.body ?? liveThread.subject
+        let context = "Subject: \(liveThread.subject)\nLatest message from \(liveThread.fromName): \(lastBody)"
+        if let draft = await store.draftReply(
+            channel: "email",
+            senderName: liveThread.fromName,
+            context: context,
+            toneHint: toneHint,
+            currentDraft: draftText
+        ) {
+            draftText = draft
+        } else {
+            store.showToast("Couldn't draft reply right now.")
+        }
     }
 
     private func sendReply() async {
@@ -423,6 +386,8 @@ struct ChatThreadDetailView: View {
     let session: ConversationSession
     @Binding var hideBottomDock: Bool
     @State private var replyText = ""
+    @State private var isDrafting = false
+    @State private var isSending = false
 
     private var liveSession: ConversationSession {
         store.overview?.conversations.first(where: { $0.id == session.id }) ?? session
@@ -449,51 +414,69 @@ struct ChatThreadDetailView: View {
                 .padding(16)
             }
 
-            HStack(spacing: 8) {
-                TextField("Reply to visitor...", text: $replyText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(TKTheme.surfaceSoft)
-                    .clipShape(Capsule())
-                Button {
-                    let msg = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !msg.isEmpty else { return }
-                    Task {
-                        if await store.sendChatReply(sessionId: session.id, message: msg) {
-                            replyText = ""
-                            store.showToast("Message sent!")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(TKTheme.ink)
-                        .clipShape(Circle())
+            GmailReplyComposer(
+                recipientName: liveSession.visitorName ?? "Website Visitor",
+                placeholder: "Reply to \(liveSession.visitorName ?? "visitor")...",
+                draftText: $replyText,
+                isDrafting: isDrafting,
+                isSending: isSending,
+                onDraft: { toneHint in
+                    Task { await draftWithAI(toneHint: toneHint) }
+                },
+                onSend: {
+                    Task { await sendReply() }
                 }
-            }
-            .padding(14)
-            .background(TKTheme.surface)
-            .overlay(Divider(), alignment: .top)
+            )
         }
         .background(TKTheme.canvas)
-        .navigationTitle(session.visitorName ?? "Live Chat")
+        .navigationTitle(liveSession.visitorName ?? "Live Chat")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 PageAIAvatarButton(
                     title: "Chat AI Assistant",
-                    subtitle: session.visitorName ?? "Website Visitor",
-                    context: "Website live chat with \(session.visitorName ?? "Website Visitor").",
+                    subtitle: liveSession.visitorName ?? "Website Visitor",
+                    context: "Website live chat with \(liveSession.visitorName ?? "Website Visitor").",
                     suggestions: [
                         "Summarize what this visitor is asking for",
-                        "Draft a helpful reply",
                         "Should I offer a consultation call?",
+                        "What turf details should I ask next?",
                     ]
                 )
             }
         }
         .onAppear { hideBottomDock = true }
+    }
+
+    private func draftWithAI(toneHint: String) async {
+        isDrafting = true
+        defer { isDrafting = false }
+        let lastMsg = liveSession.messages.last(where: { $0.role == "user" })?.content
+            ?? liveSession.messages.last?.content ?? ""
+        if let draft = await store.draftReply(
+            channel: "chat",
+            senderName: liveSession.visitorName ?? "there",
+            context: lastMsg,
+            toneHint: toneHint,
+            currentDraft: replyText
+        ) {
+            replyText = draft
+        } else {
+            store.showToast("Couldn't draft reply right now.")
+        }
+    }
+
+    private func sendReply() async {
+        let msg = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty else { return }
+        isSending = true
+        defer { isSending = false }
+        if await store.sendChatReply(sessionId: session.id, message: msg) {
+            replyText = ""
+            store.showToast("Message sent!")
+        } else {
+            store.showToast("Failed to send message.")
+        }
     }
 }
 
@@ -502,6 +485,8 @@ struct LinkedInThreadDetailView: View {
     let thread: LinkedInThread
     @Binding var hideBottomDock: Bool
     @State private var replyText = ""
+    @State private var isDrafting = false
+    @State private var isSending = false
 
     private var liveThread: LinkedInThread {
         store.overview?.linkedin.first(where: { $0.id == thread.id }) ?? thread
@@ -527,54 +512,188 @@ struct LinkedInThreadDetailView: View {
                 .padding(16)
             }
 
-            HStack(spacing: 8) {
-                TextField("Reply on LinkedIn...", text: $replyText)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(TKTheme.surfaceSoft)
-                    .clipShape(Capsule())
-                Button {
-                    let msg = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !msg.isEmpty else { return }
-                    Task {
-                        if await store.performAction([
-                            "action": "reply_linkedin",
-                            "threadId": thread.id,
-                            "body": msg,
-                        ]) {
-                            replyText = ""
-                            store.showToast("LinkedIn reply sent!")
-                        }
-                    }
-                } label: {
-                    Image(systemName: "paperplane.fill")
-                        .foregroundStyle(.white)
-                        .frame(width: 40, height: 40)
-                        .background(TKTheme.ink)
-                        .clipShape(Circle())
+            GmailReplyComposer(
+                recipientName: liveThread.senderName,
+                placeholder: "Reply to \(liveThread.senderName) on LinkedIn...",
+                draftText: $replyText,
+                isDrafting: isDrafting,
+                isSending: isSending,
+                onDraft: { toneHint in
+                    Task { await draftWithAI(toneHint: toneHint) }
+                },
+                onSend: {
+                    Task { await sendReply() }
                 }
-            }
-            .padding(14)
-            .background(TKTheme.surface)
-            .overlay(Divider(), alignment: .top)
+            )
         }
         .background(TKTheme.canvas)
-        .navigationTitle(thread.senderName)
+        .navigationTitle(liveThread.senderName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 PageAIAvatarButton(
                     title: "LinkedIn AI Assistant",
-                    subtitle: "\(thread.senderName) · \(thread.company)",
-                    context: "LinkedIn thread with \(thread.senderName) from \(thread.company).",
+                    subtitle: "\(liveThread.senderName) · \(liveThread.company)",
+                    context: "LinkedIn thread with \(liveThread.senderName) from \(liveThread.company).",
                     suggestions: [
                         "Summarize this LinkedIn conversation",
-                        "Draft a warm, professional reply",
-                        "Extract next steps",
+                        "Extract next steps & opportunities",
+                        "Suggest a follow-up question",
                     ]
                 )
             }
         }
         .onAppear { hideBottomDock = true }
+    }
+
+    private func draftWithAI(toneHint: String) async {
+        isDrafting = true
+        defer { isDrafting = false }
+        let lastBody = liveThread.messages.last?.body ?? ""
+        if let draft = await store.draftReply(
+            channel: "linkedin",
+            senderName: liveThread.senderName,
+            context: "\(liveThread.senderName) (\(liveThread.company)): \(lastBody)",
+            toneHint: toneHint,
+            currentDraft: replyText
+        ) {
+            replyText = draft
+        } else {
+            store.showToast("Couldn't draft reply right now.")
+        }
+    }
+
+    private func sendReply() async {
+        let msg = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !msg.isEmpty else { return }
+        isSending = true
+        defer { isSending = false }
+        if await store.performAction([
+            "action": "reply_linkedin",
+            "threadId": thread.id,
+            "body": msg,
+        ]) {
+            replyText = ""
+            store.showToast("LinkedIn reply sent!")
+        } else {
+            store.showToast("Failed to send reply.")
+        }
+    }
+}
+
+/// Reusable Gmail-style Reply Composer:
+/// - "Draft with AI" & tone pills fill ONLY the reply input field directly (never auto-sends, never chats).
+/// - User edits and taps Send to reply to the email / chat / LinkedIn thread directly.
+struct GmailReplyComposer: View {
+    let recipientName: String
+    let placeholder: String
+    @Binding var draftText: String
+    let isDrafting: Bool
+    let isSending: Bool
+    let onDraft: (String) -> Void
+    let onSend: () -> Void
+
+    private let tonePresets: [(label: String, hint: String)] = [
+        ("Shorter", "Make it shorter and more direct"),
+        ("Friendly", "Warm, friendly Australian tone"),
+        ("Book a Call", "Suggest a quick 15-minute phone call this week"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Horizontal Gmail-style Draft with AI + Tone Chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Button {
+                        onDraft("")
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isDrafting {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                    .tint(.white)
+                            } else {
+                                Image(systemName: "sparkles")
+                                    .font(.caption.weight(.bold))
+                            }
+                            Text(isDrafting ? "Drafting..." : "Draft with AI")
+                                .font(.caption.weight(.bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
+                    }
+                    .disabled(isDrafting || isSending)
+
+                    ForEach(tonePresets, id: \.label) { preset in
+                        Button {
+                            onDraft(preset.hint)
+                        } label: {
+                            Text(preset.label)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(TKTheme.ink)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(TKTheme.surfaceSoft)
+                                .clipShape(Capsule())
+                        }
+                        .disabled(isDrafting || isSending)
+                    }
+                }
+            }
+
+            // Direct Reply Text Field + Clear + Send
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(placeholder, text: $draftText, axis: .vertical)
+                    .lineLimit(1...6)
+                    .font(.subheadline)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(TKTheme.surfaceSoft)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if !draftText.isEmpty && !isSending {
+                            Button {
+                                draftText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(TKTheme.mutedInk)
+                                    .padding(8)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                Button {
+                    onSend()
+                } label: {
+                    Group {
+                        if isSending {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "paperplane.fill")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .frame(width: 40, height: 40)
+                    .background(
+                        draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? TKTheme.mutedInk
+                            : TKTheme.ink
+                    )
+                    .clipShape(Circle())
+                }
+                .disabled(draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSending)
+            }
+        }
+        .padding(14)
+        .background(TKTheme.surface)
+        .overlay(Divider(), alignment: .top)
     }
 }

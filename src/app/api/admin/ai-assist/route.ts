@@ -350,24 +350,33 @@ RULES:
     }
 
     if (mode === "draft_reply") {
-      const channel = String(body.channel || "chat");
+      const channel = String(body.channel || "email");
       const senderName = String(body.senderName || "there");
       const context = String(body.context || "");
-      const toneHint = String(body.toneHint || "");
+      const toneHint = String(body.toneHint || "").trim();
+      const currentDraft = String(body.currentDraft || "").trim();
 
-      const prompt = `You are drafting a reply on behalf of Trent Kelly (Director of TK Turf Services, former Australian First-Class fast bowler & Master Turf Curator in Adelaide).
+      const prompt = `You are drafting a direct ${channel} reply on behalf of Trent Kelly (Director of TK Turf Services, Master Turf Curator in Adelaide).
 Channel: ${channel}
 Recipient: ${senderName}
 Incoming message/thread:
 ${context}
-${toneHint ? `Extra instruction: ${toneHint}` : ""}
+${currentDraft ? `Current draft in the reply box:\n${currentDraft}` : ""}
+${toneHint ? `Tone / edit instruction: ${toneHint}` : "Write a helpful, ready-to-send reply."}
 
-Rules:
-- Natural, warm, concise Australian English (2–4 sentences max).
+STRICT RULES:
+- Natural, warm, concise Australian English (2-4 sentences max).
 - NEVER mention SACA or Karen Rolton Oval.
-- Output ONLY the reply text ready to send.`;
+- Output ONLY the exact reply body text ready to go into the reply input box.
+- NEVER include any preamble, explanation, subject line, quotes, markdown, or AI assistant commentary (no "Sure, here is a draft" or "I have prepared a reply").`;
 
-      const draft = await askGeminiSimple(prompt, 260);
+      const rawDraft = await askGeminiSimple(prompt, 260);
+      const draft = rawDraft
+        .replace(/^```[\w]*\n?/i, "")
+        .replace(/\n?```$/i, "")
+        .replace(/^Subject:[^\n]*\n+/i, "")
+        .replace(/^["']([\s\S]*)["']$/, "$1")
+        .trim();
       return NextResponse.json({ ok: true, draft });
     }
 

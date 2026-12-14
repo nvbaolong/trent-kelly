@@ -293,6 +293,44 @@ final class AppStore: NSObject {
         }
     }
 
+    /// Generate a clean Gmail-style reply draft (fills the reply input box directly; never sends or chats)
+    func draftReply(
+        channel: String,
+        senderName: String,
+        context: String,
+        toneHint: String = "",
+        currentDraft: String = ""
+    ) async -> String? {
+        struct DraftResponse: Decodable {
+            let ok: Bool?
+            let draft: String?
+        }
+        do {
+            let url = Self.baseURL.appendingPathComponent("api/admin/ai-assist")
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            let body: [String: Any] = [
+                "mode": "draft_reply",
+                "channel": channel,
+                "senderName": senderName,
+                "context": context,
+                "toneHint": toneHint,
+                "currentDraft": toneHint.isEmpty ? "" : currentDraft,
+            ]
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await URLSession.shared.data(for: req)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                return nil
+            }
+            let decoded = try JSONDecoder().decode(DraftResponse.self, from: data)
+            let cleaned = decoded.draft?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return cleaned.isEmpty ? nil : cleaned
+        } catch {
+            return nil
+        }
+    }
+
     /// Transcribe recorded iOS voice note via Google AI Studio Gemini (/api/admin/transcribe)
     func transcribeAudio(fileURL: URL) async -> String? {
         do {

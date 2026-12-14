@@ -1829,14 +1829,22 @@ export default function AdminPwaConsole() {
       channel: "chat" | "email" | "linkedin",
       senderName: string,
       context: string,
-      toneHint = ""
+      toneHint = "",
+      currentDraft = ""
     ) => {
       setIsDrafting(true);
       try {
         const res = await fetch("/api/admin/ai-assist", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "draft_reply", channel, senderName, context, toneHint }),
+          body: JSON.stringify({
+            mode: "draft_reply",
+            channel,
+            senderName,
+            context,
+            toneHint,
+            currentDraft: toneHint ? currentDraft : "",
+          }),
         });
         const json = await res.json();
         if (json?.draft) setDraftReply(json.draft);
@@ -4592,7 +4600,8 @@ export default function AdminPwaConsole() {
                                       threadSource,
                                       senderName,
                                       latestClientText,
-                                      opt.hint
+                                      opt.hint,
+                                      draftReply
                                     )
                                   }
                                   className="min-h-[34px] px-3 rounded-full bg-[#F4F3EF] hover:bg-[#EAE7E1] text-[11px] font-bold text-[#5A564F] shrink-0 cursor-pointer transition-colors disabled:opacity-50"
