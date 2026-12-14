@@ -408,12 +408,13 @@ struct PageAIAssistantSheet: View {
     }
 }
 
-/// Unified Floating AI Avatar Button (supports BOTH Type & Speak in one place!)
+/// Unified AI Avatar Button (supports BOTH Type & Speak in one place!)
 struct FloatingAIAssistantButton: View {
     let title: String
     let subtitle: String
     let context: String
     let suggestions: [String]
+    var compactToolbar: Bool = false
     let onApplyResult: (String) -> Void
 
     @State private var showSheet = false
@@ -423,9 +424,13 @@ struct FloatingAIAssistantButton: View {
         Button {
             showSheet = true
         } label: {
-            AIAvatarBadge(size: 40)
-                .frame(width: 58, height: 58)
-                .tkLiquidGlassCapsule(tint: .white, dark: false)
+            if compactToolbar {
+                AIAvatarBadge(size: 32)
+            } else {
+                AIAvatarBadge(size: 40)
+                    .frame(width: 58, height: 58)
+                    .tkLiquidGlassCapsule(tint: .white, dark: false)
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("AI Assistant (Type or Speak)")

@@ -671,6 +671,7 @@ export default function AdminPwaConsole() {
 
   // Inbox state
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
+  const [inboxMenuOpen, setInboxMenuOpen] = useState(false);
   const [draftReply, setDraftReply] = useState("");
   const [isDrafting, setIsDrafting] = useState(false);
   const [isListeningVoice, setIsListeningVoice] = useState(false);
@@ -4395,31 +4396,64 @@ export default function AdminPwaConsole() {
                               <span>Back</span>
                             </button>
 
-                            <div className="flex items-center gap-2">
-                              {activeLinkedIn?.profileUrl && (
-                                <a
-                                  href={activeLinkedIn.profileUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="min-h-[38px] px-3.5 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-2xs inline-flex items-center gap-1 text-[11px] font-bold text-[#232220]"
+                            <div className="flex items-center gap-2 relative">
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={() => setInboxMenuOpen((prev) => !prev)}
+                                  aria-label="Thread actions"
+                                  className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.05)] flex items-center justify-center text-[#1C1C1C] cursor-pointer transition-colors"
                                 >
-                                  <span>Profile ↗</span>
-                                </a>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleToggleChecklistItem(threadSource, threadId, !isDone)
-                                }
-                                className={`min-h-[38px] px-3.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                                  isDone
-                                    ? "bg-[#1C1C1C] text-white border border-[#1C1C1C]"
-                                    : "bg-white hover:bg-[#FAF9F7] text-[#1C1C1C] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
-                                }`}
-                              >
-                                <CheckCircleBold size={15} />
-                                <span>{isDone ? "Done" : "Mark Done"}</span>
-                              </button>
+                                  <MenuDotsBold size={18} />
+                                </button>
+
+                                {inboxMenuOpen && (
+                                  <>
+                                    <div
+                                      className="fixed inset-0 z-30"
+                                      onClick={() => setInboxMenuOpen(false)}
+                                    />
+                                    <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-white border border-black/[0.06] shadow-[0_14px_34px_rgba(28,26,23,0.14)] p-1.5 z-40 space-y-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setInboxMenuOpen(false);
+                                          void handleToggleChecklistItem(threadSource, threadId, !isDone);
+                                        }}
+                                        className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold text-[#1C1C1C] hover:bg-[#F4F3F0] flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <CheckCircleBold size={15} />
+                                        <span>{isDone ? "Mark Unread" : "Mark as Done"}</span>
+                                      </button>
+                                      {activeLinkedIn?.profileUrl && (
+                                        <a
+                                          href={activeLinkedIn.profileUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          onClick={() => setInboxMenuOpen(false)}
+                                          className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold text-[#1C1C1C] hover:bg-[#F4F3F0] flex items-center gap-2"
+                                        >
+                                          <span>Open LinkedIn Profile ↗</span>
+                                        </a>
+                                      )}
+                                      {draftReply.trim() && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setInboxMenuOpen(false);
+                                            setDraftReply("");
+                                          }}
+                                          className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold text-[#D93D2E] hover:bg-[#FFF1EE] flex items-center gap-2 cursor-pointer"
+                                        >
+                                          <TrashBinMinimalisticBold size={15} />
+                                          <span>Discard Draft</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </>
+                                )}
+                              </div>
+
                               <button
                                 type="button"
                                 onClick={() => setPageAiOpen(true)}
@@ -5884,6 +5918,19 @@ export default function AdminPwaConsole() {
                             {editingProjectId ? "Edit Project" : "New Project"}
                           </h1>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setProjectAiChatOpen(true)}
+                          disabled={projectVoiceBusy || projectAiBusy}
+                          aria-label="Open AI Assistant to fill project (Type or Speak)"
+                          className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.06)] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all disabled:opacity-60 overflow-hidden"
+                        >
+                          <img
+                            src={imgAiAvatar}
+                            alt="Trent AI Assistant"
+                            className="size-8 object-contain select-none"
+                          />
+                        </button>
                       </div>
 
                       {/* AI Auto-Fill Status Banner */}
@@ -6345,30 +6392,13 @@ export default function AdminPwaConsole() {
                           setProjectModalOpen(false);
                           setProjectAiChatOpen(false);
                         }}
-                        idleLabel={editingProjectId ? "Save Changes" : "Create Project"}
-                        loadingLabel="Saving..."
+                        idleLabel={editingProjectId ? "Save Changes" : "Create Now"}
+                        loadingLabel={editingProjectId ? "Saving..." : "Creating..."}
                         successLabel="Saved!"
                         variant="primary"
                         disabled={!projectForm.name.trim() || !projectForm.clientName.trim()}
                         className="w-full !rounded-full !min-h-[48px]"
                       />
-
-                      {/* Single Floating AI Avatar Button on New/Edit Project (Supports BOTH Type & Speak) */}
-                      <div className="fixed right-4 bottom-6 z-40">
-                        <button
-                          type="button"
-                          onClick={() => setProjectAiChatOpen(true)}
-                          disabled={projectVoiceBusy || projectAiBusy}
-                          aria-label="Open AI Assistant to fill project (Type or Speak)"
-                          className="size-14 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_12px_30px_rgba(28,26,23,0.18)] flex items-center justify-center cursor-pointer active:scale-95 transition-all disabled:opacity-60 overflow-hidden"
-                        >
-                          <img
-                            src={imgAiAvatar}
-                            alt="Trent AI Assistant"
-                            className="size-11 object-contain select-none"
-                          />
-                        </button>
-                      </div>
                     </div>
                   );
                 }
@@ -8156,6 +8186,18 @@ export default function AdminPwaConsole() {
                   New Task
                 </h1>
               </div>
+              <button
+                type="button"
+                onClick={() => setPageAiOpen(true)}
+                aria-label="Open Task AI Assistant (Type or Speak)"
+                className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.06)] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all overflow-hidden"
+              >
+                <img
+                  src={imgAiAvatar}
+                  alt="Trent AI Assistant"
+                  className="size-8 object-contain select-none"
+                />
+              </button>
             </div>
 
             {/* Scrollable Form Body */}
@@ -8300,29 +8342,13 @@ export default function AdminPwaConsole() {
                   await handleAddCustomTodo();
                   setShowAddTaskDrawer(false);
                 }}
-                idleLabel="Create Task"
-                loadingLabel="Adding..."
+                idleLabel="Create Now"
+                loadingLabel="Creating..."
                 successLabel="Added!"
                 variant="primary"
                 disabled={!newTodoTitle.trim()}
                 className="w-full !rounded-full !min-h-[48px]"
               />
-            </div>
-
-            {/* Single Floating AI Avatar Button on New Task (Supports BOTH Type & Speak) */}
-            <div className="fixed right-4 bottom-6 z-50">
-              <button
-                type="button"
-                onClick={() => setPageAiOpen(true)}
-                aria-label="Open Task AI Assistant (Type or Speak)"
-                className="size-14 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_12px_30px_rgba(28,26,23,0.18)] flex items-center justify-center cursor-pointer active:scale-95 transition-all overflow-hidden"
-              >
-                <img
-                  src={imgAiAvatar}
-                  alt="Trent AI Assistant"
-                  className="size-11 object-contain select-none"
-                />
-              </button>
             </div>
           </motion.div>
         )}

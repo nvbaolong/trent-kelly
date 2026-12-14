@@ -432,107 +432,106 @@ struct ProjectFormView: View {
     private let contractTypes = ["Season Retainer", "Fixed Build", "Consultancy", "Fleet Supply"]
     private let statuses = ["active", "planning", "on_hold", "completed"]
 
+    private var canSubmit: Bool {
+        !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !isSaving
+    }
+
     var body: some View {
         @Bindable var bindableStore = store
 
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                Form {
-                    Section("Client & Overview") {
-                        TextField("Project Name *", text: $draft.name)
-                        TextField("Client / Club Name *", text: $draft.clientName)
-                        TextField("Primary Contact", text: $draft.contactName)
-                        TextField("Venue / Ground", text: $draft.venue)
-                        if existingProject != nil {
-                            Picker("Status", selection: $draft.status) {
-                                ForEach(statuses, id: \.self) { st in
-                                    Text(st.replacingOccurrences(of: "_", with: " ").capitalized).tag(st)
-                                }
-                            }
-                        }
-                    }
-
-                    Section("Schedule & Contract") {
-                        DatePicker("Start Date", selection: $draft.startDate, displayedComponents: .date)
-                        DatePicker("Target End", selection: $draft.targetEndDate, displayedComponents: .date)
-                        Picker("Contract Type", selection: $draft.contractType) {
-                            ForEach(contractTypes, id: \.self) { ct in
-                                Text(ct).tag(ct)
-                            }
-                        }
-                        TextField("Contract Value (AUD)", text: $draft.contractValueAud)
-                            .keyboardType(.decimalPad)
-                        TextField("Invoiced (AUD)", text: $draft.invoicedAud)
-                            .keyboardType(.decimalPad)
-                    }
-
-                    Section("Turf & Pitch Metrics") {
-                        TextField("Wickets Count", text: $draft.wicketsCount)
-                            .keyboardType(.numberPad)
-                        TextField("Clegg Target (CIV)", text: $draft.cleggCiv)
-                            .keyboardType(.decimalPad)
-                        TextField("Moisture (%)", text: $draft.moisturePct)
-                            .keyboardType(.decimalPad)
-                        TextField("Cut Height (mm)", text: $draft.cutHeightMm)
-                            .keyboardType(.decimalPad)
-                        TextField("Planned Site Visits", text: $draft.visitsPlanned)
-                            .keyboardType(.numberPad)
-                        TextField("Scope Summary", text: $draft.scopeSummary, axis: .vertical)
-                            .lineLimit(2...4)
-                    }
-
-                    Section("Site Photos") {
-                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images) {
-                            Label("Attach Turf & Site Photos", systemImage: "photo.on.rectangle.angled")
-                        }
-                        if !attachedThumbnails.isEmpty {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(Array(attachedThumbnails.enumerated()), id: \.offset) { _, img in
-                                        Image(uiImage: img)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 72, height: 72)
-                                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    }
-                                }
-                                .padding(.vertical, 4)
+            Form {
+                Section("Client & Overview") {
+                    TextField("Project Name *", text: $draft.name)
+                    TextField("Client / Club Name *", text: $draft.clientName)
+                    TextField("Primary Contact", text: $draft.contactName)
+                    TextField("Venue / Ground", text: $draft.venue)
+                    if existingProject != nil {
+                        Picker("Status", selection: $draft.status) {
+                            ForEach(statuses, id: \.self) { st in
+                                Text(st.replacingOccurrences(of: "_", with: " ").capitalized).tag(st)
                             }
                         }
                     }
                 }
 
-                // Single Floating AI Avatar Button (Supports BOTH Type & Speak — auto-fills fields via Google AI Studio Gemini!)
-                FloatingAIAssistantButton(
-                    title: existingProject == nil ? "New Project AI" : "Edit Project AI",
-                    subtitle: "Type or speak client, contract & turf specs",
-                    context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
-                    suggestions: [
-                        "Scotch College, $45k Season Retainer, 6 wickets",
-                        "Set Clegg 330 CIV, moisture 23%, cut 7mm",
-                        "Assign MC22 mower and 1.5T roller",
-                    ]
-                ) { text in
-                    Task {
-                        let (_, fields) = await store.extractProjectFields(from: text)
-                        if let v = fields["name"], !v.isEmpty { draft.name = v }
-                        if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
-                        if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
-                        if let v = fields["venue"], !v.isEmpty { draft.venue = v }
-                        if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
-                        if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
-                        if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
-                        if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
-                        if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
-                        if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
-                        if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
-                        if fields.isEmpty {
-                            draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                Section("Schedule & Contract") {
+                    DatePicker("Start Date", selection: $draft.startDate, displayedComponents: .date)
+                    DatePicker("Target End", selection: $draft.targetEndDate, displayedComponents: .date)
+                    Picker("Contract Type", selection: $draft.contractType) {
+                        ForEach(contractTypes, id: \.self) { ct in
+                            Text(ct).tag(ct)
                         }
-                        store.showToast("AI filled \(max(1, fields.count)) project fields!")
+                    }
+                    TextField("Contract Value (AUD)", text: $draft.contractValueAud)
+                        .keyboardType(.decimalPad)
+                    TextField("Invoiced (AUD)", text: $draft.invoicedAud)
+                        .keyboardType(.decimalPad)
+                }
+
+                Section("Turf & Pitch Metrics") {
+                    TextField("Wickets Count", text: $draft.wicketsCount)
+                        .keyboardType(.numberPad)
+                    TextField("Clegg Target (CIV)", text: $draft.cleggCiv)
+                        .keyboardType(.decimalPad)
+                    TextField("Moisture (%)", text: $draft.moisturePct)
+                        .keyboardType(.decimalPad)
+                    TextField("Cut Height (mm)", text: $draft.cutHeightMm)
+                        .keyboardType(.decimalPad)
+                    TextField("Planned Site Visits", text: $draft.visitsPlanned)
+                        .keyboardType(.numberPad)
+                    TextField("Scope Summary", text: $draft.scopeSummary, axis: .vertical)
+                        .lineLimit(2...4)
+                }
+
+                Section("Site Photos") {
+                    PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 4, matching: .images) {
+                        Label("Attach Turf & Site Photos", systemImage: "photo.on.rectangle.angled")
+                    }
+                    if !attachedThumbnails.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Array(attachedThumbnails.enumerated()), id: \.offset) { _, img in
+                                    Image(uiImage: img)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 72, height: 72)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                     }
                 }
-                .padding(20)
+            }
+            .scrollContentBackground(.hidden)
+            .background(TKTheme.canvas)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    Task { await save() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        }
+                        Text(isSaving ? (existingProject == nil ? "Creating..." : "Saving...") : (existingProject == nil ? "Create Now" : "Save Changes"))
+                            .font(.subheadline.weight(.bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(canSubmit ? TKTheme.ink : TKTheme.mutedInk)
+                    .clipShape(Capsule())
+                }
+                .disabled(!canSubmit)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .background(TKTheme.canvas.opacity(0.95))
             }
             .navigationTitle(existingProject == nil ? "New Project" : "Edit Project")
             .navigationBarTitleDisplayMode(.inline)
@@ -548,16 +547,56 @@ struct ProjectFormView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(isSaving ? "Saving..." : "Save") {
-                        Task { await save() }
+                if !draft.name.isEmpty || !draft.clientName.isEmpty || !draft.scopeSummary.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button(role: .destructive) {
+                                draft = ProjectDraftInput()
+                                attachedThumbnails = []
+                                selectedPhotos = []
+                                store.showToast("Changes discarded")
+                            } label: {
+                                Label("Discard Changes", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                                .frame(width: 32, height: 32)
+                        }
                     }
-                    .fontWeight(.bold)
-                    .disabled(
-                        draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                        isSaving
-                    )
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    FloatingAIAssistantButton(
+                        title: existingProject == nil ? "New Project AI" : "Edit Project AI",
+                        subtitle: "Type or speak client, contract & turf specs",
+                        context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
+                        suggestions: [
+                            "Scotch College, $45k Season Retainer, 6 wickets",
+                            "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                            "Assign MC22 mower and 1.5T roller",
+                        ],
+                        compactToolbar: true
+                    ) { text in
+                        Task {
+                            let (_, fields) = await store.extractProjectFields(from: text)
+                            if let v = fields["name"], !v.isEmpty { draft.name = v }
+                            if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
+                            if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
+                            if let v = fields["venue"], !v.isEmpty { draft.venue = v }
+                            if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
+                            if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
+                            if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
+                            if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
+                            if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
+                            if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
+                            if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
+                            if fields.isEmpty {
+                                draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                            }
+                            store.showToast("AI filled \(max(1, fields.count)) project fields!")
+                        }
+                    }
                 }
             }
             .onChange(of: selectedPhotos) { _, items in

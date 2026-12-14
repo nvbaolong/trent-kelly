@@ -459,59 +459,66 @@ struct NewTaskFullPageView: View {
 
     private let categories = ["Field Operations", "Urgent Replies", "Consultations", "Equipment Quotes"]
 
+    private var canCreate: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
+    }
+
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
-                Form {
-                    Section("Task Details") {
-                        TextField("What needs to get done? *", text: $title)
-                        Picker("Category", selection: $category) {
-                            ForEach(categories, id: \.self) { cat in
-                                Text(cat).tag(cat)
-                            }
-                        }
-                        Picker("Priority", selection: $priority) {
-                            Text("Normal").tag("later")
-                            Text("Urgent").tag("urgent")
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    Section("Date & Time") {
-                        DatePicker("Date", selection: $dueDate, displayedComponents: .date)
-                        Toggle("All Day", isOn: $isAllDay)
-                        if !isAllDay {
-                            DatePicker("Time", selection: $dueTime, displayedComponents: .hourAndMinute)
+            Form {
+                Section("Task Details") {
+                    TextField("What needs to get done? *", text: $title)
+                    Picker("Category", selection: $category) {
+                        ForEach(categories, id: \.self) { cat in
+                            Text(cat).tag(cat)
                         }
                     }
+                    Picker("Priority", selection: $priority) {
+                        Text("Normal").tag("later")
+                        Text("Urgent").tag("urgent")
+                    }
+                    .pickerStyle(.segmented)
+                }
 
-                    Section("Notes") {
-                        TextField("Optional notes or field instructions...", text: $notes, axis: .vertical)
-                            .lineLimit(2...4)
+                Section("Date & Time") {
+                    DatePicker("Date", selection: $dueDate, displayedComponents: .date)
+                    Toggle("All Day", isOn: $isAllDay)
+                    if !isAllDay {
+                        DatePicker("Time", selection: $dueTime, displayedComponents: .hourAndMinute)
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .background(TKTheme.canvas)
 
-                // Single Floating AI Avatar Button (Type + Speak)
-                FloatingAIAssistantButton(
-                    title: "New Task AI",
-                    subtitle: "Type or speak to fill task details",
-                    context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
-                    suggestions: [
-                        "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
-                        "Create urgent follow-up for Geelong MC26 quote",
-                        "Plan pre-match rolling inspection for Friday",
-                    ]
-                ) { aiText in
-                    if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        title = String(aiText.prefix(80))
-                    } else {
-                        notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
-                    }
-                    store.showToast("Applied AI text to task!")
+                Section("Notes") {
+                    TextField("Optional notes or field instructions...", text: $notes, axis: .vertical)
+                        .lineLimit(2...4)
                 }
-                .padding(20)
+            }
+            .scrollContentBackground(.hidden)
+            .background(TKTheme.canvas)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    Task { await save() }
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(.white)
+                        }
+                        Text(isSaving ? "Creating..." : "Create Now")
+                            .font(.subheadline.weight(.bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(canCreate ? TKTheme.ink : TKTheme.mutedInk)
+                    .clipShape(Capsule())
+                }
+                .disabled(!canCreate)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .background(TKTheme.canvas.opacity(0.95))
             }
             .navigationTitle("New Task")
             .navigationBarTitleDisplayMode(.inline)
@@ -527,12 +534,46 @@ struct NewTaskFullPageView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "Saving..." : "Save") {
-                        Task { await save() }
+                if !title.isEmpty || !notes.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button(role: .destructive) {
+                                title = ""
+                                notes = ""
+                                priority = "later"
+                                category = "Field Operations"
+                                isAllDay = false
+                                store.showToast("Changes discarded")
+                            } label: {
+                                Label("Discard Changes", systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                                .frame(width: 32, height: 32)
+                        }
                     }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
-                    .fontWeight(.bold)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    FloatingAIAssistantButton(
+                        title: "New Task AI",
+                        subtitle: "Type or speak to fill task details",
+                        context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
+                        suggestions: [
+                            "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
+                            "Create urgent follow-up for Geelong MC26 quote",
+                            "Plan pre-match rolling inspection for Friday",
+                        ],
+                        compactToolbar: true
+                    ) { aiText in
+                        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            title = String(aiText.prefix(80))
+                        } else {
+                            notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
+                        }
+                        store.showToast("Applied AI text to task!")
+                    }
                 }
             }
         }

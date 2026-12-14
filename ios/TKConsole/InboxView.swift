@@ -309,26 +309,42 @@ struct EmailThreadDetailView: View {
         .navigationTitle(liveThread.fromName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    let nextDone = liveThread.status != "replied"
-                    Task {
-                        _ = await store.performAction([
-                            "action": "toggle_checklist_item",
-                            "source": "email",
-                            "sourceId": liveThread.id,
-                            "done": nextDone,
-                        ])
-                        store.showToast(nextDone ? "Marked as done" : "Marked unread")
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        let nextDone = liveThread.status != "replied"
+                        Task {
+                            _ = await store.performAction([
+                                "action": "toggle_checklist_item",
+                                "source": "email",
+                                "sourceId": liveThread.id,
+                                "done": nextDone,
+                            ])
+                            store.showToast(nextDone ? "Marked as done" : "Marked unread")
+                        }
+                    } label: {
+                        Label(
+                            liveThread.status == "replied" ? "Mark Unread" : "Mark as Done",
+                            systemImage: liveThread.status == "replied" ? "envelope.badge" : "checkmark.circle"
+                        )
+                    }
+                    if !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(role: .destructive) {
+                            draftText = ""
+                            store.showToast("Draft discarded")
+                        } label: {
+                            Label("Discard Draft", systemImage: "trash")
+                        }
                     }
                 } label: {
-                    WonderIcon(
-                        name: liveThread.status == "replied" ? .circleCheckFilled : .circle,
-                        size: 20,
-                        color: liveThread.status == "replied" ? TKTheme.accentGreen : TKTheme.ink
-                    )
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 32, height: 32)
                 }
+            }
 
+            ToolbarItem(placement: .topBarTrailing) {
                 PageAIAvatarButton(
                     title: "Thread AI Assistant",
                     subtitle: liveThread.subject,
@@ -433,6 +449,41 @@ struct ChatThreadDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        let nextDone = liveSession.unreadByTrent > 0
+                        Task {
+                            _ = await store.performAction([
+                                "action": "toggle_checklist_item",
+                                "source": "chat",
+                                "sourceId": liveSession.id,
+                                "done": nextDone,
+                            ])
+                            store.showToast(nextDone ? "Marked as done" : "Marked unread")
+                        }
+                    } label: {
+                        Label(
+                            liveSession.unreadByTrent == 0 ? "Mark Unread" : "Mark as Done",
+                            systemImage: liveSession.unreadByTrent == 0 ? "bubble.left.and.exclamationmark.bubble.right" : "checkmark.circle"
+                        )
+                    }
+                    if !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(role: .destructive) {
+                            replyText = ""
+                            store.showToast("Draft discarded")
+                        } label: {
+                            Label("Discard Draft", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 32, height: 32)
+                }
+            }
+
+            ToolbarItem(placement: .topBarTrailing) {
                 PageAIAvatarButton(
                     title: "Chat AI Assistant",
                     subtitle: liveSession.visitorName ?? "Website Visitor",
@@ -530,6 +581,41 @@ struct LinkedInThreadDetailView: View {
         .navigationTitle(liveThread.senderName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        let nextDone = liveThread.status != "replied"
+                        Task {
+                            _ = await store.performAction([
+                                "action": "toggle_checklist_item",
+                                "source": "linkedin",
+                                "sourceId": liveThread.id,
+                                "done": nextDone,
+                            ])
+                            store.showToast(nextDone ? "Marked as done" : "Marked unread")
+                        }
+                    } label: {
+                        Label(
+                            liveThread.status == "replied" ? "Mark Unread" : "Mark as Done",
+                            systemImage: liveThread.status == "replied" ? "arrow.uturn.backward.circle" : "checkmark.circle"
+                        )
+                    }
+                    if !replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(role: .destructive) {
+                            replyText = ""
+                            store.showToast("Draft discarded")
+                        } label: {
+                            Label("Discard Draft", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 32, height: 32)
+                }
+            }
+
             ToolbarItem(placement: .topBarTrailing) {
                 PageAIAvatarButton(
                     title: "LinkedIn AI Assistant",
