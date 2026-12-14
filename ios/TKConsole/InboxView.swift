@@ -345,17 +345,34 @@ struct EmailThreadDetailView: View {
                 }
             }
 
-            ToolbarItem(placement: .topBarTrailing) {
-                PageAIAvatarButton(
-                    title: "Thread AI Assistant",
-                    subtitle: liveThread.subject,
-                    context: "Email thread from \(liveThread.fromName) about '\(liveThread.subject)'.",
-                    suggestions: [
-                        "Summarize this email thread in 3 bullets",
-                        "Extract action items & dates mentioned",
-                        "What should I check before replying?",
-                    ]
-                )
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Thread AI Assistant",
+                        subtitle: liveThread.subject,
+                        context: "Email thread from \(liveThread.fromName) about '\(liveThread.subject)'.",
+                        suggestions: [
+                            "Summarize this email thread in 3 bullets",
+                            "Extract action items & dates mentioned",
+                            "What should I check before replying?",
+                        ]
+                    )
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Thread AI Assistant",
+                        subtitle: liveThread.subject,
+                        context: "Email thread from \(liveThread.fromName) about '\(liveThread.subject)'.",
+                        suggestions: [
+                            "Summarize this email thread in 3 bullets",
+                            "Extract action items & dates mentioned",
+                            "What should I check before replying?",
+                        ]
+                    )
+                }
             }
         }
         .onAppear { hideBottomDock = true }
@@ -484,17 +501,34 @@ struct ChatThreadDetailView: View {
                 }
             }
 
-            ToolbarItem(placement: .topBarTrailing) {
-                PageAIAvatarButton(
-                    title: "Chat AI Assistant",
-                    subtitle: liveSession.visitorName ?? "Website Visitor",
-                    context: "Website live chat with \(liveSession.visitorName ?? "Website Visitor").",
-                    suggestions: [
-                        "Summarize what this visitor is asking for",
-                        "Should I offer a consultation call?",
-                        "What turf details should I ask next?",
-                    ]
-                )
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Chat AI Assistant",
+                        subtitle: liveSession.visitorName ?? "Website Visitor",
+                        context: "Website live chat with \(liveSession.visitorName ?? "Website Visitor").",
+                        suggestions: [
+                            "Summarize what this visitor is asking for",
+                            "Should I offer a consultation call?",
+                            "What turf details should I ask next?",
+                        ]
+                    )
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Chat AI Assistant",
+                        subtitle: liveSession.visitorName ?? "Website Visitor",
+                        context: "Website live chat with \(liveSession.visitorName ?? "Website Visitor").",
+                        suggestions: [
+                            "Summarize what this visitor is asking for",
+                            "Should I offer a consultation call?",
+                            "What turf details should I ask next?",
+                        ]
+                    )
+                }
             }
         }
         .onAppear { hideBottomDock = true }
@@ -619,17 +653,34 @@ struct LinkedInThreadDetailView: View {
                 }
             }
 
-            ToolbarItem(placement: .topBarTrailing) {
-                PageAIAvatarButton(
-                    title: "LinkedIn AI Assistant",
-                    subtitle: "\(liveThread.senderName) · \(liveThread.company)",
-                    context: "LinkedIn thread with \(liveThread.senderName) from \(liveThread.company).",
-                    suggestions: [
-                        "Summarize this LinkedIn conversation",
-                        "Extract next steps & opportunities",
-                        "Suggest a follow-up question",
-                    ]
-                )
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "LinkedIn AI Assistant",
+                        subtitle: "\(liveThread.senderName) · \(liveThread.company)",
+                        context: "LinkedIn thread with \(liveThread.senderName) from \(liveThread.company).",
+                        suggestions: [
+                            "Summarize this LinkedIn conversation",
+                            "Extract next steps & opportunities",
+                            "Suggest a follow-up question",
+                        ]
+                    )
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "LinkedIn AI Assistant",
+                        subtitle: "\(liveThread.senderName) · \(liveThread.company)",
+                        context: "LinkedIn thread with \(liveThread.senderName) from \(liveThread.company).",
+                        suggestions: [
+                            "Summarize this LinkedIn conversation",
+                            "Extract next steps & opportunities",
+                            "Suggest a follow-up question",
+                        ]
+                    )
+                }
             }
         }
         .onAppear { hideBottomDock = true }

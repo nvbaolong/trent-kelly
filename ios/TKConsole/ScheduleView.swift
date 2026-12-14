@@ -555,24 +555,49 @@ struct NewTaskFullPageView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    FloatingAIAssistantButton(
-                        title: "New Task AI",
-                        subtitle: "Type or speak to fill task details",
-                        context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
-                        suggestions: [
-                            "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
-                            "Create urgent follow-up for Geelong MC26 quote",
-                            "Plan pre-match rolling inspection for Friday",
-                        ],
-                        compactToolbar: true
-                    ) { aiText in
-                        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            title = String(aiText.prefix(80))
-                        } else {
-                            notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        FloatingAIAssistantButton(
+                            title: "New Task AI",
+                            subtitle: "Type or speak to fill task details",
+                            context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
+                            suggestions: [
+                                "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
+                                "Create urgent follow-up for Geelong MC26 quote",
+                                "Plan pre-match rolling inspection for Friday",
+                            ],
+                            compactToolbar: true
+                        ) { aiText in
+                            if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                title = String(aiText.prefix(80))
+                            } else {
+                                notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
+                            }
+                            store.showToast("Applied AI text to task!")
                         }
-                        store.showToast("Applied AI text to task!")
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        FloatingAIAssistantButton(
+                            title: "New Task AI",
+                            subtitle: "Type or speak to fill task details",
+                            context: "The user is creating a new task on TK Console. Help fill title, date, time, priority, and notes.",
+                            suggestions: [
+                                "Schedule a Clegg diagnostic tomorrow at 8:30 AM",
+                                "Create urgent follow-up for Geelong MC26 quote",
+                                "Plan pre-match rolling inspection for Friday",
+                            ],
+                            compactToolbar: true
+                        ) { aiText in
+                            if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                title = String(aiText.prefix(80))
+                            } else {
+                                notes = notes.isEmpty ? aiText : "\(notes)\n\(aiText)"
+                            }
+                            store.showToast("Applied AI text to task!")
+                        }
                     }
                 }
             }

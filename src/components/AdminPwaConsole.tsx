@@ -6418,30 +6418,30 @@ export default function AdminPwaConsole() {
                 /* ---------- PROJECTS LIST VIEW (CLEAN & CALM) ---------- */
                 return (
                   <div className="space-y-4">
-                    {/* Calm Minimal KPI Strip */}
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Active</p>
-                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
+                    {/* Calm Minimal KPI Strip — Uniform Height, Flexible Width */}
+                    <div className="flex items-stretch gap-2.5">
+                      <div className="shrink-0 min-w-[84px] rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">Active</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5 whitespace-nowrap">
                           {activeCount}
                         </p>
-                        <p className="text-[10px] text-[#8A857D] mt-0.5">
+                        <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">
                           {projects.length} total
                         </p>
                       </div>
-                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Contracts</p>
-                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
+                      <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">Contracts</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5 whitespace-nowrap">
                           {formatAud(totalContractAud)}
                         </p>
-                        <p className="text-[10px] text-[#8A857D] mt-0.5">AUD signed</p>
+                        <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">AUD signed</p>
                       </div>
-                      <div className="rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5">
-                        <p className="text-[10px] font-bold uppercase text-[#8A857D]">Invoiced</p>
-                        <p className="text-xl font-extrabold text-[#232220] mt-0.5">
+                      <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                        <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">Invoiced</p>
+                        <p className="text-xl font-extrabold text-[#232220] mt-0.5 whitespace-nowrap">
                           {formatAud(totalInvoicedAud)}
                         </p>
-                        <p className="text-[10px] text-[#8A857D] mt-0.5">AUD billed</p>
+                        <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">AUD billed</p>
                       </div>
                     </div>
 

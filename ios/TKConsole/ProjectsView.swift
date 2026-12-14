@@ -37,13 +37,13 @@ struct ProjectsView: View {
                         )
                     }
 
-                    // Calm KPI Strip
+                    // Calm KPI Strip — Uniform Height, Flexible Width per Card
                     let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
                     let activeCount = store.workspaceProjects.filter { $0.status == "active" }.count
                     HStack(spacing: 10) {
-                        kpiBox(label: "Active", value: "\(activeCount)")
-                        kpiBox(label: "Contract Value", value: "$\(Int(totalValue / 1000))k")
-                        kpiBox(label: "Total", value: "\(store.workspaceProjects.count)")
+                        kpiBox(label: "Active", value: "\(activeCount)", expand: false)
+                        kpiBox(label: "Contract Value", value: "$\(Int(totalValue / 1000))k", expand: true)
+                        kpiBox(label: "Total", value: "\(store.workspaceProjects.count)", expand: false)
                     }
 
                     // Filter Pills
@@ -104,16 +104,26 @@ struct ProjectsView: View {
         }
     }
 
-    private func kpiBox(label: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func kpiBox(label: String, value: String, expand: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text(label)
-                .font(.caption2)
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(TKTheme.secondaryInk)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text(value)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(TKTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(
+            minWidth: expand ? nil : 72,
+            maxWidth: expand ? .infinity : nil,
+            minHeight: 44,
+            maxHeight: 44,
+            alignment: .leading
+        )
         .tkCard(cornerRadius: 18, padding: 12)
     }
 
@@ -436,11 +446,14 @@ struct ProjectDetailView: View {
             Text(title)
                 .font(.caption)
                 .foregroundStyle(TKTheme.secondaryInk)
+                .lineLimit(1)
             Text(value)
                 .font(.headline.weight(.bold))
                 .foregroundStyle(TKTheme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 46, maxHeight: 46, alignment: .leading)
         .tkCard(cornerRadius: 18, padding: 14)
     }
 }
@@ -593,35 +606,72 @@ struct ProjectFormView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    FloatingAIAssistantButton(
-                        title: existingProject == nil ? "New Project AI" : "Edit Project AI",
-                        subtitle: "Type or speak client, contract & turf specs",
-                        context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
-                        suggestions: [
-                            "Scotch College, $45k Season Retainer, 6 wickets",
-                            "Set Clegg 330 CIV, moisture 23%, cut 7mm",
-                            "Assign MC22 mower and 1.5T roller",
-                        ],
-                        compactToolbar: true
-                    ) { text in
-                        Task {
-                            let (_, fields) = await store.extractProjectFields(from: text)
-                            if let v = fields["name"], !v.isEmpty { draft.name = v }
-                            if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
-                            if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
-                            if let v = fields["venue"], !v.isEmpty { draft.venue = v }
-                            if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
-                            if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
-                            if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
-                            if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
-                            if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
-                            if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
-                            if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
-                            if fields.isEmpty {
-                                draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                if #available(iOS 26.0, *) {
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                    ToolbarItem(placement: .topBarTrailing) {
+                        FloatingAIAssistantButton(
+                            title: existingProject == nil ? "New Project AI" : "Edit Project AI",
+                            subtitle: "Type or speak client, contract & turf specs",
+                            context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
+                            suggestions: [
+                                "Scotch College, $45k Season Retainer, 6 wickets",
+                                "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                                "Assign MC22 mower and 1.5T roller",
+                            ],
+                            compactToolbar: true
+                        ) { text in
+                            Task {
+                                let (_, fields) = await store.extractProjectFields(from: text)
+                                if let v = fields["name"], !v.isEmpty { draft.name = v }
+                                if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
+                                if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
+                                if let v = fields["venue"], !v.isEmpty { draft.venue = v }
+                                if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
+                                if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
+                                if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
+                                if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
+                                if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
+                                if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
+                                if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
+                                if fields.isEmpty {
+                                    draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                                }
+                                store.showToast("AI filled \(max(1, fields.count)) project fields!")
                             }
-                            store.showToast("AI filled \(max(1, fields.count)) project fields!")
+                        }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        FloatingAIAssistantButton(
+                            title: existingProject == nil ? "New Project AI" : "Edit Project AI",
+                            subtitle: "Type or speak client, contract & turf specs",
+                            context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
+                            suggestions: [
+                                "Scotch College, $45k Season Retainer, 6 wickets",
+                                "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                                "Assign MC22 mower and 1.5T roller",
+                            ],
+                            compactToolbar: true
+                        ) { text in
+                            Task {
+                                let (_, fields) = await store.extractProjectFields(from: text)
+                                if let v = fields["name"], !v.isEmpty { draft.name = v }
+                                if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
+                                if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
+                                if let v = fields["venue"], !v.isEmpty { draft.venue = v }
+                                if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
+                                if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
+                                if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
+                                if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
+                                if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
+                                if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
+                                if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
+                                if fields.isEmpty {
+                                    draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+                                }
+                                store.showToast("AI filled \(max(1, fields.count)) project fields!")
+                            }
                         }
                     }
                 }

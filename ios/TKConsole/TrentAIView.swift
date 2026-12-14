@@ -246,9 +246,12 @@ struct PageAIAvatarButton: View {
         Button {
             showSheet = true
         } label: {
-            AIAvatarBadge(size: 32)
-                .frame(width: 40, height: 40)
-                .tkLiquidGlassCapsule(tint: .white, dark: false)
+            AIAvatarBadge(size: 30)
+                .frame(width: 38, height: 38)
+                .background(Color.white)
+                .clipShape(Circle())
+                .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Ask AI Assistant")
@@ -468,11 +471,19 @@ struct FloatingAIAssistantButton: View {
             showSheet = true
         } label: {
             if compactToolbar {
-                AIAvatarBadge(size: 32)
+                AIAvatarBadge(size: 30)
+                    .frame(width: 38, height: 38)
+                    .background(Color.white)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.08), radius: 6, y: 2)
             } else {
                 AIAvatarBadge(size: 40)
                     .frame(width: 58, height: 58)
-                    .tkLiquidGlassCapsule(tint: .white, dark: false)
+                    .background(Color.white)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(TKTheme.border, lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.14), radius: 10, y: 4)
             }
         }
         .buttonStyle(.plain)
