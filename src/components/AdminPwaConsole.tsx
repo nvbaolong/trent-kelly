@@ -9140,7 +9140,7 @@ export default function AdminPwaConsole() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 10, scale: 0.95 }}
                 transition={{ type: "spring", stiffness: 460, damping: 32 }}
-                className="lg:hidden fixed bottom-[84px] right-4 z-50 w-56 bg-white rounded-[22px] p-2 border border-black/[0.06] shadow-[0_18px_40px_rgba(28,26,23,0.16)] space-y-1"
+                className="lg:hidden fixed bottom-[68px] right-4 z-50 w-56 bg-white rounded-[22px] p-2 border border-black/[0.06] shadow-[0_18px_40px_rgba(28,26,23,0.16)] space-y-1"
               >
                 <button
                   type="button"
@@ -9177,7 +9177,7 @@ export default function AdminPwaConsole() {
           )}
         </AnimatePresence>
 
-      <div className="lg:hidden absolute bottom-3.5 inset-x-0 z-40 px-4 flex items-center justify-center gap-2.5 pointer-events-none">
+      <div className="lg:hidden absolute bottom-[5px] inset-x-0 z-40 px-4 flex items-center justify-center gap-2.5 pointer-events-none">
         <nav
           aria-label="Mobile Navigation"
           className="pointer-events-auto flex-1 max-w-[304px] bg-white/95 backdrop-blur-xl text-[#1C1C1C] rounded-full px-1.5 py-1.5 border border-black/[0.04] shadow-[0_12px_32px_rgba(28,26,23,0.09)] flex items-center justify-between gap-0.5"

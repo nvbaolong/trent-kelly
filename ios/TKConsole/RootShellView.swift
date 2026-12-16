@@ -100,7 +100,7 @@ struct RootShellView: View {
                         .tkLiquidGlass(cornerRadius: 24, tint: .white, opacity: 0.72)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, 86)
+                    .padding(.bottom, 68)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -165,7 +165,7 @@ struct RootShellView: View {
                     .accessibilityLabel("Quick Add")
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+                .padding(.bottom, 5)
                 .ignoresSafeArea(.container, edges: .bottom)
             }
 
@@ -181,7 +181,7 @@ struct RootShellView: View {
                         .background(TKTheme.ink)
                         .clipShape(Capsule())
                         .shadow(color: Color.black.opacity(0.18), radius: 12, y: 4)
-                        .padding(.bottom, hideBottomDock ? 24 : 84)
+                        .padding(.bottom, hideBottomDock ? 16 : 66)
                 }
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }

@@ -981,10 +981,10 @@ function createSeedDatabase(): CrmDatabase {
         id: "proj_rent_1",
         companyId: "tk_rentals",
         code: "KR-01",
-        name: "14 Osmond Tce, Norwood",
+        name: "14 Osmond Tce, Norwood SA",
         clientName: "Emma & Liam Dawson",
         contactName: "0412 384 920",
-        venue: "3 Bed House · Norwood SA",
+        venue: "14 Osmond Tce, Norwood SA",
         startDate: "2026-07-01",
         targetEndDate: "2027-06-30",
         contractType: "Fixed Lease",
@@ -1027,10 +1027,10 @@ function createSeedDatabase(): CrmDatabase {
         id: "proj_rent_2",
         companyId: "tk_rentals",
         code: "KR-02",
-        name: "8/42 Jetty Rd, Glenelg",
+        name: "8/42 Jetty Rd, Glenelg SA",
         clientName: "Sophia Nguyen",
         contactName: "0411 742 308",
-        venue: "2 Bed Unit · Glenelg SA",
+        venue: "8/42 Jetty Rd, Glenelg SA",
         startDate: "2026-04-15",
         targetEndDate: "2027-04-15",
         contractType: "Fixed Lease",
@@ -1072,16 +1072,16 @@ function createSeedDatabase(): CrmDatabase {
         id: "proj_rent_3",
         companyId: "tk_rentals",
         code: "KR-03",
-        name: "27 King William Rd, Unley",
+        name: "27 King William Rd, Unley SA",
         clientName: "Noah Williams",
         contactName: "0423 519 840",
-        venue: "2 Bed Townhouse · Unley SA",
+        venue: "27 King William Rd, Unley SA",
         startDate: "2026-09-01",
         targetEndDate: "2027-08-31",
         contractType: "Fixed Lease",
         contractValueAud: 620,
         invoicedAud: 2480,
-        status: "proposal",
+        status: "active",
         scopeSummary: "$620 / wk · 2 days overdue",
         wicketsCount: 2,
         cleggCiv: 0,
@@ -1095,6 +1095,10 @@ function createSeedDatabase(): CrmDatabase {
         nextDueDate: formatDateISO(new Date(now - 2 * 86400_000)),
         rentStatus: "overdue",
         bondAud: 2480,
+        rentHistory: [
+          { id: "rh_6", date: formatDateISO(new Date(now - 9 * 86400_000)), amountAud: 620, method: "PayID", status: "paid" },
+          { id: "rh_7", date: formatDateISO(new Date(now - 16 * 86400_000)), amountAud: 620, method: "PayID", status: "paid" },
+        ],
         milestones: [
           { id: "rm7", label: "Bond lodged ($2,480 · CBS SA)", done: true },
           { id: "rm8", label: "Follow up overdue $620 weekly rent", done: false },
@@ -1112,7 +1116,7 @@ function createSeedDatabase(): CrmDatabase {
     rentalRepairs: [
       {
         id: "rep_1",
-        property: "8/42 Jetty Rd, Glenelg",
+        property: "8/42 Jetty Rd, Glenelg SA",
         tenantName: "Sophia Nguyen",
         title: "Kitchen mixer tap slow drip",
         tradie: "Adelaide Plumbing Co",
@@ -1122,7 +1126,7 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "rep_2",
-        property: "14 Osmond Tce, Norwood",
+        property: "14 Osmond Tce, Norwood SA",
         tenantName: "Emma & Liam Dawson",
         title: "Side gate latch alignment",
         tradie: "Eastside Handyman SA",
@@ -1132,7 +1136,7 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "rep_3",
-        property: "27 Parade Ave, Norwood",
+        property: "27 King William Rd, Unley SA",
         tenantName: "Noah Williams",
         title: "Annual smoke alarm compliance check",
         tradie: "Eastside Electrical SA",
@@ -1144,7 +1148,7 @@ function createSeedDatabase(): CrmDatabase {
     rentalExpenses: [
       {
         id: "exp_1",
-        property: "14 Osmond Tce, Norwood",
+        property: "14 Osmond Tce, Norwood SA",
         category: "SA Water",
         title: "Q4 SA Water supply & usage",
         amountAud: 264,
@@ -1152,7 +1156,7 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "exp_2",
-        property: "8/42 Jetty Rd, Glenelg",
+        property: "8/42 Jetty Rd, Glenelg SA",
         category: "Council Rates",
         title: "City of Holdfast Bay Q2 Rates",
         amountAud: 412,
@@ -1168,7 +1172,7 @@ function createSeedDatabase(): CrmDatabase {
       },
       {
         id: "exp_4",
-        property: "27 Parade Ave, Norwood",
+        property: "27 King William Rd, Unley SA",
         category: "Repairs",
         title: "Smoke alarm compliance certificate",
         amountAud: 110,
@@ -1228,7 +1232,7 @@ function createSeedDatabase(): CrmDatabase {
         roleLabel: "Tenant Portal · 14 Osmond Tce",
         phone: "0412 384 920",
         email: "emma.dawson@outlook.com.au",
-        property: "14 Osmond Tce, Norwood",
+        property: "14 Osmond Tce, Norwood SA",
         accessActive: true,
       },
       {
@@ -1238,17 +1242,17 @@ function createSeedDatabase(): CrmDatabase {
         roleLabel: "Tenant Portal · 8/42 Jetty Rd",
         phone: "0411 742 308",
         email: "sophia.nguyen@gmail.com",
-        property: "8/42 Jetty Rd, Glenelg",
+        property: "8/42 Jetty Rd, Glenelg SA",
         accessActive: true,
       },
       {
         id: "ru_8",
         name: "Noah Williams",
         role: "tenant",
-        roleLabel: "Tenant Portal · 27 Parade Ave",
-        phone: "0438 912 405",
+        roleLabel: "Tenant Portal · 27 King William Rd",
+        phone: "0423 519 840",
         email: "noah.williams@icloud.com",
-        property: "27 Parade Ave, Norwood",
+        property: "27 King William Rd, Unley SA",
         accessActive: false,
       },
     ],
@@ -1332,9 +1336,18 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
       : seed.siteEditRequests,
     customTodos: mergeRentalSeeds(parsed.customTodos, seed.customTodos),
     projects: mergeRentalSeeds(hydratedProjects, seed.projects).map((p) => {
-      if (p.companyId === "tk_rentals" && (!Array.isArray(p.rentHistory) || p.rentHistory.length === 0)) {
+      if (p.companyId === "tk_rentals") {
         const seedMatch = seed.projects.find((sp) => sp.id === p.id);
-        return { ...p, rentHistory: seedMatch?.rentHistory || [] };
+        return {
+          ...p,
+          status: "active" as const,
+          name: seedMatch ? seedMatch.name : p.name,
+          venue: seedMatch ? seedMatch.venue : p.venue,
+          rentHistory:
+            Array.isArray(p.rentHistory) && p.rentHistory.length > 0
+              ? p.rentHistory
+              : seedMatch?.rentHistory || [],
+        };
       }
       return p;
     }),
