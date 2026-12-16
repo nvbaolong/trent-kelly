@@ -3561,7 +3561,7 @@ export default function AdminPwaConsole() {
                       ? "Schedule"
                       : activeTab === "business"
                       ? isRentalWorkspace
-                        ? "Tenants"
+                        ? "Rentals"
                         : "Projects"
                       : activeTab === "settings"
                       ? "Settings"
@@ -6778,14 +6778,14 @@ export default function AdminPwaConsole() {
 
                   return (
                     <div className="space-y-4">
-                      {/* PA 1: 4 Clean Sub-Tabs Inside Tenants */}
+                      {/* PA 1: 4 Clean Sub-Tabs Inside Rentals (Leases · Tenants · Repairs · Finance) */}
                       <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-white border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]">
                         {(
                           [
                             { id: "leases", label: "Leases", badge: 0 },
+                            { id: "users", label: "Tenants", badge: 0 },
                             { id: "repairs", label: "Repairs", badge: openRepairsCount },
                             { id: "finance", label: "Finance", badge: 0 },
-                            { id: "users", label: "Users", badge: 0 },
                           ] as const
                         ).map((st) => {
                           const active = rentalSubTab === st.id;
@@ -7209,149 +7209,99 @@ export default function AdminPwaConsole() {
                         </div>
                       )}
 
-                      {/* SUB-TAB 4: USERS & ROLE ACCESS (OWNERS · ACCOUNTANT · TRADIES · TENANTS) */}
+                      {/* SUB-TAB 2: TENANTS DIRECTORY (INFO · STATUS · 1-TAP CALL & MESSAGE) */}
                       {rentalSubTab === "users" && (
                         <div className="space-y-3.5">
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-xs font-bold text-[#7A7772]">
-                              {rentalUsers.filter((u) => u.accessActive).length} active · {rentalUsers.length} users
+                              {projects.length} active {projects.length === 1 ? "tenant" : "tenants"}
                             </p>
                             <button
                               type="button"
-                              onClick={() => setShowAddUser((v) => !v)}
+                              onClick={handleOpenQuickNewProject}
                               className="px-3.5 py-1.5 rounded-full bg-[#1C1C1C] text-white text-xs font-bold cursor-pointer"
                             >
-                              {showAddUser ? "Close" : "+ Add User"}
+                              + New Tenant
                             </button>
                           </div>
 
-                          {showAddUser && (
-                            <div className="bg-white rounded-[22px] border border-black/[0.04] p-4 space-y-2.5">
-                              <input
-                                type="text"
-                                value={userForm.name}
-                                onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
-                                placeholder="Full name or business *"
-                                className="w-full min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-sm outline-none"
-                              />
-                              <div className="grid grid-cols-4 gap-1.5">
-                                {(["owner", "accountant", "tradie", "tenant"] as const).map((r) => (
-                                  <button
-                                    key={r}
-                                    type="button"
-                                    onClick={() => setUserForm({ ...userForm, role: r })}
-                                    className={`min-h-[36px] rounded-xl text-[11px] font-bold capitalize cursor-pointer ${
-                                      userForm.role === r
-                                        ? "bg-[#1C1C1C] text-white"
-                                        : "bg-[#F4F3EF] text-[#6E6A63]"
-                                    }`}
-                                  >
-                                    {r}
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="grid grid-cols-2 gap-2">
-                                <input
-                                  type="tel"
-                                  value={userForm.phone}
-                                  onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })}
-                                  placeholder="Phone"
-                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
-                                />
-                                <input
-                                  type="email"
-                                  value={userForm.email}
-                                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
-                                  placeholder="Email"
-                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
-                                />
-                              </div>
-                              <LoadingButton
-                                onClick={async () => {
-                                  if (!userForm.name.trim()) return;
-                                  await fetch("/api/admin/actions", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                      action: "create_rental_user",
-                                      name: userForm.name.trim(),
-                                      role: userForm.role,
-                                      phone: userForm.phone.trim(),
-                                      email: userForm.email.trim(),
-                                    }),
-                                  });
-                                  setUserForm({ name: "", role: "tradie", roleLabel: "", phone: "", email: "" });
-                                  setShowAddUser(false);
-                                  await fetchOverview(true);
-                                }}
-                                idleLabel="Add User"
-                                successLabel="Added"
-                                variant="primary"
-                                disabled={!userForm.name.trim()}
-                                className="w-full !rounded-full !min-h-[42px]"
-                              />
-                            </div>
-                          )}
-
-                          {(["owner", "accountant", "tradie", "tenant"] as const).map((roleKey) => {
-                            const group = rentalUsers.filter((u) => u.role === roleKey);
-                            if (group.length === 0) return null;
-                            const groupTitle =
-                              roleKey === "owner"
-                                ? "Owners"
-                                : roleKey === "accountant"
-                                ? "Accountant"
-                                : roleKey === "tradie"
-                                ? "Trusted Tradies"
-                                : "Tenants Access";
-                            return (
-                              <div key={roleKey} className="space-y-1.5">
-                                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8A857D] px-1">
-                                  {groupTitle}
-                                </p>
-                                <div className="bg-white rounded-[22px] border border-black/[0.04] divide-y divide-[#F2F0EC] overflow-hidden">
-                                  {group.map((u) => (
-                                    <div key={u.id} className="px-4 py-3 flex items-center justify-between gap-3">
-                                      <div className="min-w-0">
-                                        <p className="text-sm font-bold text-[#1C1C1C] truncate">{u.name}</p>
-                                        <p className="text-[11px] text-[#7A7772] truncate">{u.roleLabel}</p>
-                                        {u.phone && (
-                                          <a
-                                            href={`tel:${u.phone.replace(/\s+/g, "")}`}
-                                            className="text-[11px] font-mono text-[#2F6FDB] hover:underline"
-                                          >
-                                            {u.phone}
-                                          </a>
-                                        )}
+                          <div className="space-y-3">
+                            {projects.map((p) => {
+                              const rb = getRentBadge(p.rentStatus);
+                              const phoneClean = (p.contactName || "").replace(/\s+/g, "");
+                              const matchedSms = workspaceTenantSms.find(
+                                (s) =>
+                                  s.tenantName.toLowerCase() === p.clientName.toLowerCase() ||
+                                  s.phone.replace(/\s+/g, "") === phoneClean
+                              );
+                              const initial = p.clientName.trim().charAt(0).toUpperCase() || "T";
+                              return (
+                                <div
+                                  key={`dir_${p.id}`}
+                                  onClick={() => setOpenProjectId(p.id)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") setOpenProjectId(p.id);
+                                  }}
+                                  className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3 cursor-pointer hover:shadow-[0_6px_20px_rgba(28,26,23,0.06)] transition-shadow"
+                                >
+                                  <div className="flex items-start justify-between gap-2.5">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <div className="size-10 rounded-full bg-[#F4F3F0] text-[#1C1C1C] font-extrabold text-sm flex items-center justify-center shrink-0">
+                                        {initial}
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
-                                          await fetch("/api/admin/actions", {
-                                            method: "POST",
-                                            headers: { "Content-Type": "application/json" },
-                                            body: JSON.stringify({
-                                              action: "toggle_rental_user_access",
-                                              userId: u.id,
-                                              accessActive: !u.accessActive,
-                                            }),
-                                          });
-                                          await fetchOverview(true);
-                                        }}
-                                        className={`px-3 py-1 rounded-full text-[10px] font-bold shrink-0 cursor-pointer border ${
-                                          u.accessActive
-                                            ? "bg-[#1F7A47]/[0.11] text-[#1F7A47] border-[#1F7A47]/25"
-                                            : "bg-[#F4F3EF] text-[#8A857D] border-black/[0.06]"
-                                        }`}
-                                      >
-                                        {u.accessActive ? "Active" : "Off"}
-                                      </button>
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-bold text-[#1C1C1C] truncate">
+                                          {p.clientName}
+                                        </p>
+                                        <p className="text-xs text-[#7A7772] truncate">
+                                          {p.venue || p.name}
+                                        </p>
+                                      </div>
                                     </div>
-                                  ))}
+                                    <span
+                                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${rb.cls}`}
+                                    >
+                                      {rb.label}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex items-center justify-between text-[11px] text-[#7A7772] font-mono">
+                                    <span>{p.contactName || "No phone"}</span>
+                                    <span>
+                                      Lease ends {p.targetEndDate || "Periodic"}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#F2F0EC]">
+                                    <a
+                                      href={phoneClean ? `tel:${phoneClean}` : undefined}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="min-h-[38px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                                    >
+                                      <span>Call</span>
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (matchedSms) {
+                                          openInboxThread("sms", matchedSms.id);
+                                        } else {
+                                          setActiveTab("inbox");
+                                          setInboxChannel("sms");
+                                        }
+                                      }}
+                                      className="min-h-[38px] rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                    >
+                                      <span>Message</span>
+                                    </button>
+                                  </div>
                                 </div>
-                              </div>
-                            );
-                          })}
+                              );
+                            })}
+                          </div>
                         </div>
                       )}
                     </div>

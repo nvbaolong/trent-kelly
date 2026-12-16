@@ -4,14 +4,15 @@ import SwiftUI
 
 enum RentalHubSubTab: String, CaseIterable, Identifiable {
     case leases = "Leases"
+    case tenants = "Tenants"
     case repairs = "Repairs"
     case finance = "Finance"
-    case users = "Users"
     var id: String { rawValue }
 }
 
 struct ProjectsView: View {
     @Environment(AppStore.self) private var store
+    @Environment(\.openURL) private var openURL
     @Binding var hideBottomDock: Bool
     @State private var statusFilter = "all"
     @State private var rentalSubTab: RentalHubSubTab = .leases
@@ -43,7 +44,7 @@ struct ProjectsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     // Header with Top-Right Context-Aware AI Avatar
                     HStack {
-                        Text(store.isRentalWorkspace ? "Tenants" : "Projects")
+                        Text(store.isRentalWorkspace ? "Rentals" : "Projects")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
                         Spacer()
@@ -171,14 +172,14 @@ struct ProjectsView: View {
                                 }
                             }
 
+                        case .tenants:
+                            tenantsDirectorySection
+
                         case .repairs:
                             repairsTabSection(repairs)
 
                         case .finance:
                             financeTabSection
-
-                        case .users:
-                            usersTabSection
                         }
                     } else {
                         let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
@@ -403,26 +404,19 @@ struct ProjectsView: View {
         }
     }
 
-    private var usersTabSection: some View {
-        let users = store.overview?.rentalUsers ?? []
-        let activeCount = users.filter(\.accessActive).count
-        let groups: [(role: String, title: String)] = [
-            ("owner", "OWNERS"),
-            ("accountant", "ACCOUNTANT"),
-            ("tradie", "TRUSTED TRADIES"),
-            ("tenant", "TENANTS ACCESS"),
-        ]
-
-        return VStack(alignment: .leading, spacing: 14) {
+    private var tenantsDirectorySection: some View {
+        let tenants = store.workspaceProjects
+        return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("\(activeCount) active · \(users.count) users")
+                Text("\(tenants.count) active \(tenants.count == 1 ? "tenant" : "tenants")")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(TKTheme.secondaryInk)
                 Spacer()
                 Button {
-                    showAddUser = true
+                    store.editingProject = nil
+                    store.showNewProjectSheet = true
                 } label: {
-                    Text("+ Add User")
+                    Text("+ New Tenant")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
@@ -433,65 +427,105 @@ struct ProjectsView: View {
                 .buttonStyle(.plain)
             }
 
-            ForEach(groups, id: \.role) { grp in
-                let matched = users.filter { $0.role == grp.role }
-                if !matched.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(grp.title)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(TKTheme.mutedInk)
-                            .padding(.leading, 4)
+            if tenants.isEmpty {
+                ContentUnavailableView("No Tenants Yet", systemImage: "person.2", description: Text("Tap + New Tenant to add one."))
+                    .padding(.vertical, 32)
+            } else {
+                LazyVStack(spacing: 12) {
+                    ForEach(tenants) { tenant in
+                        let initial = String(tenant.clientName.prefix(1)).uppercased()
+                        let phoneClean = tenant.contactName.replacingOccurrences(of: " ", with: "")
+                        let matchedSms = store.workspaceTenantSms.first(where: {
+                            $0.tenantName.lowercased() == tenant.clientName.lowercased() ||
+                            $0.phone.replacingOccurrences(of: " ", with: "") == phoneClean
+                        })
 
-                        VStack(spacing: 0) {
-                            ForEach(Array(matched.enumerated()), id: \.element.id) { idx, user in
-                                HStack(spacing: 10) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(user.name)
+                        VStack(alignment: .leading, spacing: 12) {
+                            NavigationLink {
+                                ProjectDetailView(projectId: tenant.id, hideBottomDock: $hideBottomDock)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    HStack(spacing: 12) {
+                                        Text(initial)
                                             .font(.subheadline.weight(.bold))
                                             .foregroundStyle(TKTheme.ink)
-                                        Text(user.roleLabel)
-                                            .font(.caption2)
+                                            .frame(width: 40, height: 40)
+                                            .background(TKTheme.surfaceSoft)
+                                            .clipShape(Circle())
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(tenant.clientName)
+                                                .font(.subheadline.weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                                .lineLimit(1)
+                                            Text(tenant.venue.isEmpty ? tenant.name : tenant.venue)
+                                                .font(.caption)
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                                .lineLimit(1)
+                                        }
+
+                                        Spacer(minLength: 6)
+
+                                        RentStatusGhostBadge(rentStatus: tenant.rentStatus)
+                                    }
+
+                                    HStack {
+                                        Text(tenant.contactName.isEmpty ? "No phone" : tenant.contactName)
+                                            .font(.caption.monospaced())
                                             .foregroundStyle(TKTheme.secondaryInk)
-                                        if !user.phone.isEmpty {
-                                            Text(user.phone)
-                                                .font(.caption2.monospaced())
-                                                .foregroundStyle(TKTheme.accentBlue)
-                                        }
+                                        Spacer()
+                                        Text("Lease ends \(tenant.targetEndDate.isEmpty ? "Periodic" : tenant.targetEndDate)")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(TKTheme.mutedInk)
                                     }
-                                    Spacer()
-                                    Button {
-                                        Task {
-                                            _ = await store.performAction([
-                                                "action": "toggle_rental_user_access",
-                                                "userId": user.id,
-                                                "accessActive": !user.accessActive,
-                                            ])
-                                            store.showToast("\(user.name): \(user.accessActive ? "Access off" : "Access active")")
-                                        }
-                                    } label: {
-                                        Text(user.accessActive ? "Active" : "Off")
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(user.accessActive ? Color(hex: 0x1F7A47) : TKTheme.mutedInk)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 5)
-                                            .background(user.accessActive ? Color(hex: 0x1F7A47).opacity(0.11) : TKTheme.surfaceSoft)
-                                            .clipShape(Capsule())
-                                            .overlay(
-                                                Capsule().stroke(
-                                                    user.accessActive ? Color(hex: 0x1F7A47).opacity(0.28) : TKTheme.border,
-                                                    lineWidth: 1
-                                                )
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.vertical, 10)
-                                if idx < matched.count - 1 {
-                                    Divider()
                                 }
                             }
+                            .buttonStyle(.plain)
+
+                            Divider()
+
+                            HStack(spacing: 10) {
+                                Button {
+                                    if !phoneClean.isEmpty, let url = URL(string: "tel://\(phoneClean)") {
+                                        openURL(url)
+                                    } else {
+                                        store.showToast("No phone number saved")
+                                    }
+                                } label: {
+                                    Label("Call", systemImage: "phone.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 38)
+                                        .background(TKTheme.surfaceSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    if let sms = matchedSms {
+                                        store.selectedInboxChannel = .sms
+                                        store.activeTab = .inbox
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                            store.deepLinkTenantSms = sms
+                                        }
+                                    } else {
+                                        store.selectedInboxChannel = .sms
+                                        store.activeTab = .inbox
+                                    }
+                                } label: {
+                                    Label("Message", systemImage: "message.fill")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 38)
+                                        .background(TKTheme.ink)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
-                        .tkCard(cornerRadius: 20, padding: 14)
+                        .tkCard(cornerRadius: 22, padding: 15)
                     }
                 }
             }
