@@ -813,6 +813,7 @@ export default function AdminPwaConsole() {
     "all" | "active" | "proposal" | "completed" | "paid" | "due_soon" | "overdue"
   >("all");
   const [rentalSubTab, setRentalSubTab] = useState<"leases" | "repairs" | "finance" | "users">("leases");
+  const [rentalTaxRate, setRentalTaxRate] = useState<number>(0.37);
   const [showAddRepair, setShowAddRepair] = useState(false);
   const [repairForm, setRepairForm] = useState({ property: "", title: "", tradie: "", costAud: "" });
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -6321,6 +6322,57 @@ export default function AdminPwaConsole() {
                             variant="primary"
                             className="w-full !rounded-full !min-h-[46px]"
                           />
+
+                          {/* Quick SA Actions: Overdue Reminder & 60-Day Renewal Notice */}
+                          <div className="flex items-center gap-2">
+                            {activeProject.rentStatus === "overdue" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstName = activeProject.clientName.split(" ")[0] || activeProject.clientName;
+                                  const amt = activeProject.rentAmountAud || 0;
+                                  const msg = `Hi ${firstName}, quick reminder that rent of $${amt} for ${activeProject.venue || activeProject.name} was due on ${activeProject.nextDueDate || "this week"}. Please send via PayID when you can. Thanks! — Trent`;
+                                  const phoneClean = (activeProject.contactName || "").replace(/\s+/g, "");
+                                  const sms = workspaceTenantSms.find(
+                                    (s) =>
+                                      s.tenantName.toLowerCase() === activeProject.clientName.toLowerCase() ||
+                                      s.phone.replace(/\s+/g, "") === phoneClean
+                                  );
+                                  setDraftReply(msg);
+                                  if (sms) openInboxThread("sms", sms.id);
+                                  else {
+                                    setActiveTab("inbox");
+                                    setInboxChannel("sms");
+                                  }
+                                }}
+                                className="flex-1 min-h-[38px] rounded-full bg-[#D93D2E]/[0.10] hover:bg-[#D93D2E]/[0.16] text-[#D93D2E] text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Send Reminder
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstName = activeProject.clientName.split(" ")[0] || activeProject.clientName;
+                                const msg = `Hi ${firstName}, your lease at ${activeProject.venue || activeProject.name} ends on ${activeProject.targetEndDate || "the upcoming term"}. Reaching out with 60+ days notice under SA rules — would you like to renew for another 12 months? — Trent`;
+                                const phoneClean = (activeProject.contactName || "").replace(/\s+/g, "");
+                                const sms = workspaceTenantSms.find(
+                                  (s) =>
+                                    s.tenantName.toLowerCase() === activeProject.clientName.toLowerCase() ||
+                                    s.phone.replace(/\s+/g, "") === phoneClean
+                                );
+                                setDraftReply(msg);
+                                if (sms) openInboxThread("sms", sms.id);
+                                else {
+                                  setActiveTab("inbox");
+                                  setInboxChannel("sms");
+                                }
+                              }}
+                              className="flex-1 min-h-[38px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              60d Renewal Notice
+                            </button>
+                          </div>
                         </div>
 
                         {/* Rent Payment History (SA Ledger) */}
@@ -6931,6 +6983,33 @@ export default function AdminPwaConsole() {
                                     Due {p.nextDueDate || "—"}
                                   </span>
                                 </div>
+
+                                {p.rentStatus === "overdue" && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      const firstName = p.clientName.split(" ")[0] || p.clientName;
+                                      const amt = p.rentAmountAud || 0;
+                                      const msg = `Hi ${firstName}, quick reminder that rent of $${amt} for ${p.venue || p.name} was due on ${p.nextDueDate || "this week"}. Please send via PayID when you can. Thanks! — Trent`;
+                                      const phoneClean = (p.contactName || "").replace(/\s+/g, "");
+                                      const sms = workspaceTenantSms.find(
+                                        (s) =>
+                                          s.tenantName.toLowerCase() === p.clientName.toLowerCase() ||
+                                          s.phone.replace(/\s+/g, "") === phoneClean
+                                      );
+                                      setDraftReply(msg);
+                                      if (sms) openInboxThread("sms", sms.id);
+                                      else {
+                                        setActiveTab("inbox");
+                                        setInboxChannel("sms");
+                                      }
+                                    }}
+                                    className="w-full min-h-[34px] rounded-full bg-[#D93D2E]/[0.09] hover:bg-[#D93D2E]/[0.15] text-[#D93D2E] text-xs font-bold cursor-pointer transition-colors"
+                                  >
+                                    Send Rent Reminder
+                                  </button>
+                                )}
                               </div>
                             );
                           })}
@@ -7092,6 +7171,54 @@ export default function AdminPwaConsole() {
                               </p>
                             </div>
                           </div>
+
+                          {/* Compact ATO Tax Estimate Card (AU Stage 3 Rate + 2% Medicare, GST-free) */}
+                          {(() => {
+                            const annualGross = weeklyEquivalent * 52;
+                            const annualTaxable = Math.max(0, annualGross - totalExpensesAud);
+                            const estAnnualTax = Math.round(annualTaxable * (rentalTaxRate + 0.02));
+                            const estMonthlyTax = Math.round(estAnnualTax / 12);
+                            return (
+                              <div className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-2.5">
+                                <div className="flex items-start justify-between gap-2">
+                                  <div>
+                                    <p className="text-sm font-bold text-[#1C1C1C]">ATO Tax Estimate</p>
+                                    <p className="text-[11px] text-[#7A7772]">
+                                      Taxable ${annualTaxable.toLocaleString()}/yr · incl. 2% Medicare
+                                    </p>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <p className="text-sm font-mono font-extrabold text-[#1C1C1C]">
+                                      ${estMonthlyTax.toLocaleString()}/mo
+                                    </p>
+                                    <p className="text-[10px] font-mono text-[#7A7772]">
+                                      ~${estAnnualTax.toLocaleString()}/yr
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-[10px] font-bold text-[#8A857D] mr-1">Rate</span>
+                                  {([0.3, 0.37, 0.45] as const).map((r) => (
+                                    <button
+                                      key={r}
+                                      type="button"
+                                      onClick={() => setRentalTaxRate(r)}
+                                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                                        rentalTaxRate === r
+                                          ? "bg-[#1C1C1C] text-white"
+                                          : "bg-[#F4F3F0] text-[#5A564F]"
+                                      }`}
+                                    >
+                                      {Math.round(r * 100)}%
+                                    </button>
+                                  ))}
+                                </div>
+                                <p className="text-[10px] text-[#8A857D]">
+                                  Residential rent is GST-free in AU. Estimate excludes loan interest &amp; depreciation.
+                                </p>
+                              </div>
+                            );
+                          })()}
 
                           <div className="flex items-center justify-between gap-2">
                             <button

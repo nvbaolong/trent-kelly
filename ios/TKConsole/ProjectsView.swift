@@ -16,6 +16,7 @@ struct ProjectsView: View {
     @Binding var hideBottomDock: Bool
     @State private var statusFilter = "all"
     @State private var rentalSubTab: RentalHubSubTab = .leases
+    @State private var marginalTaxRate: Double = 0.37
     @State private var showAddRepair = false
     @State private var showAddExpense = false
     @State private var showAddUser = false
@@ -342,6 +343,59 @@ struct ProjectsView: View {
                 kpiBox(label: "Net", value: "$\(net.formatted())", expand: true)
             }
 
+            // Compact ATO Tax Estimate Card (AU Stage 3 Marginal Rate + 2% Medicare, GST-free)
+            let annualGross = Int(round(weeklyTotal * 52.0))
+            let annualTaxable = max(0, annualGross - expTotal)
+            let estAnnualTax = Int(round(Double(annualTaxable) * (marginalTaxRate + 0.02)))
+            let estMonthlySetAside = Int(round(Double(estAnnualTax) / 12.0))
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("ATO Tax Estimate")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Text("Taxable $\(annualTaxable.formatted())/yr · incl. 2% Medicare")
+                            .font(.caption2)
+                            .foregroundStyle(TKTheme.secondaryInk)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("$\(estMonthlySetAside.formatted())/mo")
+                            .font(.subheadline.monospaced().weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Text("~$\(estAnnualTax.formatted())/yr")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(TKTheme.secondaryInk)
+                    }
+                }
+
+                HStack(spacing: 6) {
+                    Text("Rate")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(TKTheme.secondaryInk)
+                    ForEach([(0.30, "30%"), (0.37, "37%"), (0.45, "45%")], id: \.0) { rate, label in
+                        Button {
+                            marginalTaxRate = rate
+                        } label: {
+                            Text(label)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(marginalTaxRate == rate ? .white : TKTheme.ink)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(marginalTaxRate == rate ? TKTheme.ink : TKTheme.surfaceSoft)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                }
+
+                Text("Residential rent is GST-free in AU. Estimate excludes loan interest & depreciation.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(TKTheme.mutedInk)
+            }
+            .tkCard(cornerRadius: 20, padding: 14)
+
             HStack {
                 Button {
                     let csv = (["Date,Category,Property,Item,Amount AUD"] + expenses.map {
@@ -583,8 +637,54 @@ struct ProjectsView: View {
                     .font(.caption.monospaced())
                     .foregroundStyle(TKTheme.secondaryInk)
             }
+
+            if p.rentStatus == "overdue" {
+                Button {
+                    openRentReminder(for: p)
+                } label: {
+                    Label("Send Rent Reminder", systemImage: "paperplane.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color(hex: 0xD93D2E))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 34)
+                        .background(Color(hex: 0xD93D2E).opacity(0.09))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .tkCard(cornerRadius: 22, padding: 16)
+    }
+
+    private func openRentReminder(for p: ProjectRecord) {
+        let amt = Int(p.rentAmountAud ?? 0)
+        let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
+        let due = p.nextDueDate ?? "this week"
+        var daysLate = 2
+        if let nd = p.nextDueDate {
+            let fmt = DateFormatter()
+            fmt.dateFormat = "yyyy-MM-dd"
+            if let dueDate = fmt.date(from: nd) {
+                daysLate = max(1, Calendar.current.dateComponents([.day], from: dueDate, to: Date()).day ?? 2)
+            }
+        }
+        let msg = daysLate >= 14
+            ? "Hi \(firstName), rent of $\(amt) for \(p.venue) is now \(daysLate) days overdue (due \(due)). Under SA tenancy law I'll need to issue a Form 2 notice unless payment is cleared today. Please let me know. — Trent"
+            : "Hi \(firstName), just a quick reminder that rent of $\(amt) for \(p.venue) was due on \(due). Could you please send it through via PayID when you get a chance? Thanks! — Trent"
+
+        let phoneClean = p.contactName.replacingOccurrences(of: " ", with: "")
+        let matched = store.workspaceTenantSms.first(where: {
+            $0.tenantName.lowercased() == p.clientName.lowercased() ||
+            $0.phone.replacingOccurrences(of: " ", with: "") == phoneClean
+        })
+        store.pendingSmsDraft = msg
+        store.selectedInboxChannel = .sms
+        store.activeTab = .inbox
+        if let sms = matched {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                store.deepLinkTenantSms = sms
+            }
+        }
     }
 
     private func projectCard(_ p: ProjectRecord) -> some View {
@@ -794,6 +894,42 @@ struct ProjectDetailView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(rentLoading)
+
+                                // Quick SA Actions: Send Overdue Reminder & 60-Day Renewal Notice
+                                HStack(spacing: 8) {
+                                    if p.rentStatus == "overdue" {
+                                        Button {
+                                            let amt = Int(p.rentAmountAud ?? 0)
+                                            let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
+                                            let msg = "Hi \(firstName), quick reminder that rent of $\(amt) for \(p.venue) was due on \(p.nextDueDate ?? "this week"). Please transfer via PayID when you can. Thanks! — Trent"
+                                            openTenantSms(for: p, prefill: msg)
+                                        } label: {
+                                            Label("Send Reminder", systemImage: "bell.badge.fill")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(Color(hex: 0xD93D2E))
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 38)
+                                                .background(Color(hex: 0xD93D2E).opacity(0.10))
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+
+                                    Button {
+                                        let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
+                                        let msg = "Hi \(firstName), your lease at \(p.venue) ends on \(p.targetEndDate.isEmpty ? "the upcoming term" : p.targetEndDate). Reaching out with 60+ days notice under SA tenancy rules — would you like to renew for another 12 months? — Trent"
+                                        openTenantSms(for: p, prefill: msg)
+                                    } label: {
+                                        Label("60d Renewal", systemImage: "doc.text.fill")
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(TKTheme.ink)
+                                            .frame(maxWidth: .infinity)
+                                            .frame(height: 38)
+                                            .background(TKTheme.surfaceSoft)
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                             .tkCard()
 
@@ -1096,6 +1232,23 @@ struct ProjectDetailView: View {
             }
         }
         .onAppear { hideBottomDock = true }
+    }
+
+    private func openTenantSms(for p: ProjectRecord, prefill: String) {
+        let phoneClean = p.contactName.replacingOccurrences(of: " ", with: "")
+        let matched = store.workspaceTenantSms.first(where: {
+            $0.tenantName.lowercased() == p.clientName.lowercased() ||
+            $0.phone.replacingOccurrences(of: " ", with: "") == phoneClean
+        })
+        store.pendingSmsDraft = prefill
+        store.selectedInboxChannel = .sms
+        store.activeTab = .inbox
+        dismiss()
+        if let sms = matched {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                store.deepLinkTenantSms = sms
+            }
+        }
     }
 
     private func docTile(title: String, status: String) -> some View {

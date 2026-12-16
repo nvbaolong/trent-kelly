@@ -110,6 +110,7 @@ final class AppStore: NSObject {
     var selectedInboxChannel: InboxChannelTab = .email
     var deepLinkEmail: EmailThread?
     var deepLinkTenantSms: TenantMessageThread?
+    var pendingSmsDraft: String?
     var deepLinkChat: ConversationSession?
     var deepLinkLinkedIn: LinkedInThread?
     var deepLinkProjectId: String?

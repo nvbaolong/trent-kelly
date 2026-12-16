@@ -444,7 +444,13 @@ struct TenantSmsDetailView: View {
                 }
             }
         }
-        .onAppear { hideBottomDock = true }
+        .onAppear {
+            hideBottomDock = true
+            if let prefill = store.pendingSmsDraft, !prefill.isEmpty {
+                draftText = prefill
+                store.pendingSmsDraft = nil
+            }
+        }
     }
 
     private func draftWithAI(toneHint: String) async {
