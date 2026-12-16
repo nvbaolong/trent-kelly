@@ -25,8 +25,9 @@ struct TrentAIView: View {
             .padding(.top, 10)
             .padding(.bottom, 4)
 
-            ScrollView {
-                VStack(spacing: 16) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 16) {
                     VStack(spacing: 10) {
                         Text("TRENT AI")
                             .font(.title2.weight(.black))
@@ -34,21 +35,21 @@ struct TrentAIView: View {
 
                         AIAvatarBadge(size: 112, lookingDown: true)
 
-                        if let summary = store.overview?.checklistSummary {
-                            Text("Hi Trent, you have \(summary.remaining) items today")
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                            Text("\(summary.urgentRemaining) urgent · \(max(0, summary.remaining - summary.urgentRemaining)) can wait")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(TKTheme.accentRed)
-                        }
+                        let summary = store.workspaceChecklistSummary
+                        Text("Hi Trent, you have \(summary.remaining) items today")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Text("\(summary.urgentRemaining) urgent · \(max(0, summary.remaining - summary.urgentRemaining)) can wait")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TKTheme.accentRed)
                     }
                     .padding(.top, 4)
 
                     // Compact Vertical Suggested Cards with Direct Navigate Button
-                    if let items = store.overview?.dailyChecklist.filter({ !$0.done }).prefix(5), !items.isEmpty {
+                    let pendingItems = Array(store.workspaceChecklist.filter { !$0.done }.prefix(5))
+                    if !pendingItems.isEmpty {
                         VStack(spacing: 8) {
-                            ForEach(Array(items)) { item in
+                            ForEach(pendingItems) { item in
                                 HStack(spacing: 10) {
                                     RoundedRectangle(cornerRadius: 2)
                                         .fill(item.priority == "urgent" ? TKTheme.accentRed : TKTheme.accentGreen)
@@ -149,10 +150,25 @@ struct TrentAIView: View {
                                 Spacer()
                             }
                         }
+
+                        Color.clear
+                            .frame(height: 1)
+                            .id("chat-bottom")
                     }
                     .padding(.horizontal, 16)
                 }
                 .padding(.bottom, 24)
+            }
+            .onChange(of: store.aiMessages.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.35)) {
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                }
+            }
+            .onChange(of: store.isAiThinking) { _, _ in
+                withAnimation(.easeOut(duration: 0.35)) {
+                    proxy.scrollTo("chat-bottom", anchor: .bottom)
+                }
+            }
             }
 
             // Bottom Input Bar: TextField + Speak (Voice) + Send
@@ -195,6 +211,9 @@ struct TrentAIView: View {
             .overlay(Divider(), alignment: .top)
         }
         .background(TKTheme.canvas)
+        #if DEBUG
+        .overlay(TourTouchOverlay())
+        #endif
         .sheet(isPresented: $showVoiceSheet) {
             VoiceListeningSheet(contextTitle: "Trent AI") { transcript in
                 let trimmed = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -202,16 +221,33 @@ struct TrentAIView: View {
                 Task { _ = await store.askTrentAI(trimmed) }
             }
         }
+        #if DEBUG
+        .onChange(of: store.tourTriggerTrentVoice) { _, open in
+            showVoiceSheet = open
+        }
+        #endif
     }
 
     private func navigateToItem(_ item: DailyChecklistItem) {
         let src = item.source.lowercased()
         let titleLower = item.title.lowercased()
 
-        if src == "email" || titleLower.contains("reply to") || titleLower.contains("email") {
-            let targetEmail = store.overview?.emails.first(where: { $0.id == item.sourceId })
-                ?? store.overview?.emails.first(where: { $0.status == "unread" })
-                ?? store.overview?.emails.first
+        if src == "sms" || titleLower.contains("sms") {
+            let targetSms = store.workspaceTenantSms.first(where: { $0.id == item.sourceId })
+                ?? store.workspaceTenantSms.first(where: { $0.status == "unread" })
+                ?? store.workspaceTenantSms.first
+            store.selectedInboxChannel = .sms
+            store.activeTab = .inbox
+            dismiss()
+            if let s = targetSms {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    store.deepLinkTenantSms = s
+                }
+            }
+        } else if src == "email" || titleLower.contains("reply to") || titleLower.contains("email") {
+            let targetEmail = store.workspaceEmails.first(where: { $0.id == item.sourceId })
+                ?? store.workspaceEmails.first(where: { $0.status == "unread" })
+                ?? store.workspaceEmails.first
             store.selectedInboxChannel = .email
             store.activeTab = .inbox
             dismiss()

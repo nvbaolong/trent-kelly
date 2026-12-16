@@ -77,6 +77,7 @@ enum DemoData {
             emails: [
                 EmailThread(
                     id: "demo_email_1",
+                    companyId: nil,
                     fromName: "Lachlan Reid",
                     fromEmail: "l.reid@stpeters.sa.edu.au",
                     organization: "St Peter's College Adelaide",
@@ -95,6 +96,7 @@ enum DemoData {
                 ),
                 EmailThread(
                     id: "demo_email_2",
+                    companyId: nil,
                     fromName: "Claire Donovan",
                     fromEmail: "claire@geelongturfclub.org.au",
                     organization: "Geelong District Cricket",
@@ -113,6 +115,7 @@ enum DemoData {
                 ),
                 EmailThread(
                     id: "demo_email_3",
+                    companyId: nil,
                     fromName: "David Whitaker",
                     fromEmail: "d.whitaker@perthovals.wa.gov.au",
                     organization: "Perth Turf Precinct",
@@ -125,6 +128,97 @@ enum DemoData {
                             id: "em3",
                             sender: "client",
                             body: "Thanks for the updated rolling program — Clegg readings jumped to 335 CIV this morning.",
+                            timestamp: nowIso
+                        ),
+                    ]
+                ),
+                EmailThread(
+                    id: "demo_remail_1",
+                    companyId: "tk_rentals",
+                    fromName: "Emma Dawson",
+                    fromEmail: "emma.dawson@outlook.com.au",
+                    organization: "14 Jetty Rd, Glenelg SA",
+                    subject: "Lease renewal — happy to sign for another 12 months",
+                    status: "unread",
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                    messages: [
+                        ThreadMessage(
+                            id: "rem1",
+                            sender: "client",
+                            body: "Hi Trent,\n\nLiam and I would love to renew our lease at 14 Jetty Rd for another 12 months from February. Let us know when you send the SA Form 2 extension through.\n\nThanks,\nEmma",
+                            timestamp: nowIso
+                        ),
+                    ]
+                ),
+                EmailThread(
+                    id: "demo_remail_2",
+                    companyId: "tk_rentals",
+                    fromName: "CBS Bonds Online SA",
+                    fromEmail: "bonds@sa.gov.au",
+                    organization: "Consumer & Business Services SA",
+                    subject: "Residential Tenancy Bond Lodgement Receipt — RBO-88412",
+                    status: "replied",
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                    messages: [
+                        ThreadMessage(
+                            id: "rem2",
+                            sender: "client",
+                            body: "Confirmation: Bond of $2,160.00 AUD for Unit 4 / 88 King William Rd, Unley SA is active and held with CBS South Australia.",
+                            timestamp: nowIso
+                        ),
+                    ]
+                ),
+            ],
+            tenantMessages: [
+                TenantMessageThread(
+                    id: "sms_1",
+                    companyId: "tk_rentals",
+                    tenantName: "Noah Williams",
+                    phone: "0438 912 405",
+                    property: "27 Parade Ave, Norwood SA",
+                    status: "unread",
+                    updatedAt: nowIso,
+                    messages: [
+                        ThreadMessage(
+                            id: "sm1",
+                            sender: "client",
+                            body: "Hi Trent, sorry rent was 2 days late — transferring the $620 via PayID tonight after work.",
+                            timestamp: nowIso
+                        ),
+                    ]
+                ),
+                TenantMessageThread(
+                    id: "sms_2",
+                    companyId: "tk_rentals",
+                    tenantName: "Sophia Nguyen",
+                    phone: "0421 774 190",
+                    property: "4/88 King William Rd, Unley SA",
+                    status: "unread",
+                    updatedAt: nowIso,
+                    messages: [
+                        ThreadMessage(
+                            id: "sm2",
+                            sender: "client",
+                            body: "Morning Trent, the kitchen mixer tap has a slow drip. Happy for a plumber to pop by Thursday morning.",
+                            timestamp: nowIso
+                        ),
+                    ]
+                ),
+                TenantMessageThread(
+                    id: "sms_3",
+                    companyId: "tk_rentals",
+                    tenantName: "Emma & Liam Dawson",
+                    phone: "0412 884 310",
+                    property: "14 Jetty Rd, Glenelg SA",
+                    status: "replied",
+                    updatedAt: nowIso,
+                    messages: [
+                        ThreadMessage(
+                            id: "sm3",
+                            sender: "client",
+                            body: "Weekly rent $680 sent through this morning. Thanks Trent!",
                             timestamp: nowIso
                         ),
                     ]
@@ -161,6 +255,7 @@ enum DemoData {
             bookings: [
                 BookingRecord(
                     id: "demo_bk_1",
+                    companyId: nil,
                     name: "Lachlan Reid",
                     email: "l.reid@stpeters.sa.edu.au",
                     organization: "St Peter's College Adelaide",
@@ -171,12 +266,35 @@ enum DemoData {
                 ),
                 BookingRecord(
                     id: "demo_bk_2",
+                    companyId: nil,
                     name: "Claire Donovan",
                     email: "claire@geelongturfclub.org.au",
                     organization: "Geelong District Cricket",
                     date: "2026-12-15",
                     time: "02:00 PM",
                     topic: "MC26 Fleet specification review",
+                    status: "confirmed"
+                ),
+                BookingRecord(
+                    id: "demo_rbk_1",
+                    companyId: "tk_rentals",
+                    name: "Plumber — Kitchen Tap",
+                    email: nil,
+                    organization: "4/88 King William Rd, Unley SA",
+                    date: "2026-12-17",
+                    time: "09:30 AM",
+                    topic: "Replace mixer cartridge (Sophia Nguyen)",
+                    status: "confirmed"
+                ),
+                BookingRecord(
+                    id: "demo_rbk_2",
+                    companyId: "tk_rentals",
+                    name: "Quarterly Routine Inspection",
+                    email: nil,
+                    organization: "14 Jetty Rd, Glenelg SA",
+                    date: "2026-12-19",
+                    time: "11:00 AM",
+                    topic: "SA Form 3 notice sent",
                     status: "confirmed"
                 ),
             ],
@@ -251,7 +369,12 @@ enum DemoData {
                     ],
                     notes: [
                         ProjectNote(id: "n1", author: "Trent Kelly", body: "Center strip holding 23.5% moisture at 40mm depth. Ready for heavy rolling pass.", createdAt: nowIso),
-                    ]
+                    ],
+                    rentAmountAud: nil,
+                    rentPeriod: nil,
+                    nextDueDate: nil,
+                    rentStatus: nil,
+                    bondAud: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_2",
@@ -279,7 +402,12 @@ enum DemoData {
                     milestones: [
                         ProjectMilestone(id: "ms3", label: "Top-dressing & laser level check", title: nil, dueDate: "2026-12-20", done: false),
                     ],
-                    notes: []
+                    notes: [],
+                    rentAmountAud: nil,
+                    rentPeriod: nil,
+                    nextDueDate: nil,
+                    rentStatus: nil,
+                    bondAud: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_3",
@@ -307,7 +435,12 @@ enum DemoData {
                     milestones: [
                         ProjectMilestone(id: "ms4", label: "Pre-delivery blade calibration", title: nil, dueDate: "2026-12-19", done: false),
                     ],
-                    notes: []
+                    notes: [],
+                    rentAmountAud: nil,
+                    rentPeriod: nil,
+                    nextDueDate: nil,
+                    rentStatus: nil,
+                    bondAud: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_4",
@@ -335,20 +468,132 @@ enum DemoData {
                     milestones: [
                         ProjectMilestone(id: "ms5", label: "Tournament Tray #3 installation audit", title: nil, dueDate: "2026-12-22", done: false),
                     ],
-                    notes: []
+                    notes: [],
+                    rentAmountAud: nil,
+                    rentPeriod: nil,
+                    nextDueDate: nil,
+                    rentStatus: nil,
+                    bondAud: nil
+                ),
+                ProjectRecord(
+                    id: "demo_rent_1",
+                    companyId: "tk_rentals",
+                    code: "KR-01",
+                    name: "14 Jetty Rd, Glenelg SA",
+                    clientName: "Emma & Liam Dawson",
+                    contactName: "0412 884 310",
+                    venue: "14 Jetty Rd, Glenelg SA",
+                    startDate: "2026-02-01",
+                    targetEndDate: "2027-02-01",
+                    contractType: "Fixed Lease",
+                    contractValueAud: 35360,
+                    invoicedAud: 0,
+                    status: "active",
+                    scopeSummary: "3-bed coastal house",
+                    wicketsCount: 0,
+                    cleggCiv: 0,
+                    moisturePct: 0,
+                    cutHeightMm: 0,
+                    visitsCompleted: 3,
+                    visitsPlanned: 4,
+                    equipmentAssigned: "",
+                    photos: [],
+                    milestones: [
+                        ProjectMilestone(id: "rms1", label: "CBS SA Bond lodged ($2,720)", title: nil, dueDate: nil, done: true),
+                        ProjectMilestone(id: "rms2", label: "Send 12-month Form 2 renewal", title: nil, dueDate: "2026-12-22", done: false),
+                    ],
+                    notes: [],
+                    rentAmountAud: 680,
+                    rentPeriod: "wk",
+                    nextDueDate: "2026-12-23",
+                    rentStatus: "paid",
+                    bondAud: 2720
+                ),
+                ProjectRecord(
+                    id: "demo_rent_2",
+                    companyId: "tk_rentals",
+                    code: "KR-02",
+                    name: "4/88 King William Rd, Unley SA",
+                    clientName: "Sophia Nguyen",
+                    contactName: "0421 774 190",
+                    venue: "4/88 King William Rd, Unley SA",
+                    startDate: "2026-05-15",
+                    targetEndDate: "2027-05-15",
+                    contractType: "Fixed Lease",
+                    contractValueAud: 28080,
+                    invoicedAud: 0,
+                    status: "active",
+                    scopeSummary: "2-bed townhouse",
+                    wicketsCount: 0,
+                    cleggCiv: 0,
+                    moisturePct: 0,
+                    cutHeightMm: 0,
+                    visitsCompleted: 2,
+                    visitsPlanned: 4,
+                    equipmentAssigned: "",
+                    photos: [],
+                    milestones: [
+                        ProjectMilestone(id: "rms3", label: "CBS SA Bond lodged ($2,160)", title: nil, dueDate: nil, done: true),
+                        ProjectMilestone(id: "rms4", label: "Fix kitchen mixer tap drip", title: nil, dueDate: "2026-12-17", done: false),
+                    ],
+                    notes: [],
+                    rentAmountAud: 540,
+                    rentPeriod: "wk",
+                    nextDueDate: "2026-12-18",
+                    rentStatus: "due_soon",
+                    bondAud: 2160
+                ),
+                ProjectRecord(
+                    id: "demo_rent_3",
+                    companyId: "tk_rentals",
+                    code: "KR-03",
+                    name: "27 Parade Ave, Norwood SA",
+                    clientName: "Noah Williams",
+                    contactName: "0438 912 405",
+                    venue: "27 Parade Ave, Norwood SA",
+                    startDate: "2026-03-10",
+                    targetEndDate: "2027-03-10",
+                    contractType: "Fixed Lease",
+                    contractValueAud: 32240,
+                    invoicedAud: 0,
+                    status: "active",
+                    scopeSummary: "2-bed villa",
+                    wicketsCount: 0,
+                    cleggCiv: 0,
+                    moisturePct: 0,
+                    cutHeightMm: 0,
+                    visitsCompleted: 2,
+                    visitsPlanned: 4,
+                    equipmentAssigned: "",
+                    photos: [],
+                    milestones: [
+                        ProjectMilestone(id: "rms5", label: "Check overdue $620 PayID transfer", title: nil, dueDate: "2026-12-16", done: false),
+                    ],
+                    notes: [],
+                    rentAmountAud: 620,
+                    rentPeriod: "wk",
+                    nextDueDate: "2026-12-14",
+                    rentStatus: "overdue",
+                    bondAud: 2480
                 ),
             ],
             customTodos: [
-                CustomTodoRecord(id: "todo_1", title: "Review Clegg 335 CIV log for St Peter's", category: "Field Operations", priority: "urgent", done: false),
-                CustomTodoRecord(id: "todo_2", title: "Confirm MC26 freight quote to Geelong", category: "Equipment Quotes", priority: "later", done: false),
+                CustomTodoRecord(id: "todo_1", companyId: nil, title: "Review Clegg 335 CIV log for St Peter's", category: "Field Operations", priority: "urgent", done: false),
+                CustomTodoRecord(id: "todo_2", companyId: nil, title: "Confirm MC26 freight quote to Geelong", category: "Equipment Quotes", priority: "later", done: false),
+                CustomTodoRecord(id: "rtodo_1", companyId: "tk_rentals", title: "Confirm Noah Williams $620 rent transfer", category: "Rent & Bills", priority: "urgent", done: false),
+                CustomTodoRecord(id: "rtodo_2", companyId: "tk_rentals", title: "Pay SA Water quarterly bill — Unley", category: "Rent & Bills", priority: "later", done: false),
             ],
             dailyChecklist: [
-                DailyChecklistItem(id: "email:demo_email_1", source: "email", sourceId: "demo_email_1", title: "Reply to Lachlan Reid", subtitle: "St Peter's College · Pre-season audit", priority: "urgent", done: false),
-                DailyChecklistItem(id: "chat:demo_chat_1", source: "chat", sourceId: "demo_chat_1", title: "Website Chat: Lachlan Reid", subtitle: "Pre-season turf wicket rolling schedule", priority: "urgent", done: false),
-                DailyChecklistItem(id: "email:demo_email_2", source: "email", sourceId: "demo_email_2", title: "Reply to Claire Donovan", subtitle: "Geelong District · MC26 Fleet Quote", priority: "urgent", done: false),
-                DailyChecklistItem(id: "booking:demo_bk_1", source: "booking", sourceId: "demo_bk_1", title: "Call with Lachlan Reid", subtitle: "2026-12-14 · 10:30 AM", priority: "urgent", done: false),
-                DailyChecklistItem(id: "custom:todo_1", source: "custom", sourceId: "todo_1", title: "Review Clegg 335 CIV log for St Peter's", subtitle: "Field Operations", priority: "urgent", done: false),
-                DailyChecklistItem(id: "custom:todo_2", source: "custom", sourceId: "todo_2", title: "Confirm MC26 freight quote to Geelong", subtitle: "Equipment Quotes", priority: "later", done: true),
+                DailyChecklistItem(id: "email:demo_email_1", companyId: nil, source: "email", sourceId: "demo_email_1", title: "Reply to Lachlan Reid", subtitle: "St Peter's College · Pre-season audit", priority: "urgent", done: false),
+                DailyChecklistItem(id: "chat:demo_chat_1", companyId: nil, source: "chat", sourceId: "demo_chat_1", title: "Website Chat: Lachlan Reid", subtitle: "Pre-season turf wicket rolling schedule", priority: "urgent", done: false),
+                DailyChecklistItem(id: "email:demo_email_2", companyId: nil, source: "email", sourceId: "demo_email_2", title: "Reply to Claire Donovan", subtitle: "Geelong District · MC26 Fleet Quote", priority: "urgent", done: false),
+                DailyChecklistItem(id: "booking:demo_bk_1", companyId: nil, source: "booking", sourceId: "demo_bk_1", title: "Call with Lachlan Reid", subtitle: "2026-12-14 · 10:30 AM", priority: "urgent", done: false),
+                DailyChecklistItem(id: "custom:todo_1", companyId: nil, source: "custom", sourceId: "todo_1", title: "Review Clegg 335 CIV log for St Peter's", subtitle: "Field Operations", priority: "urgent", done: false),
+                DailyChecklistItem(id: "custom:todo_2", companyId: nil, source: "custom", sourceId: "todo_2", title: "Confirm MC26 freight quote to Geelong", subtitle: "Equipment Quotes", priority: "later", done: true),
+                DailyChecklistItem(id: "sms:sms_1", companyId: "tk_rentals", source: "sms", sourceId: "sms_1", title: "SMS from Noah Williams", subtitle: "27 Parade Ave, Norwood · Rent $620 tonight", priority: "urgent", done: false),
+                DailyChecklistItem(id: "sms:sms_2", companyId: "tk_rentals", source: "sms", sourceId: "sms_2", title: "SMS from Sophia Nguyen", subtitle: "4/88 King William Rd · Kitchen tap drip", priority: "urgent", done: false),
+                DailyChecklistItem(id: "email:demo_remail_1", companyId: "tk_rentals", source: "email", sourceId: "demo_remail_1", title: "Email from Emma Dawson", subtitle: "14 Jetty Rd · 12-month lease renewal", priority: "later", done: false),
+                DailyChecklistItem(id: "custom:rtodo_1", companyId: "tk_rentals", source: "custom", sourceId: "rtodo_1", title: "Confirm Noah Williams $620 rent transfer", subtitle: "Rent & Bills", priority: "urgent", done: false),
             ],
             checklistSummary: ChecklistSummary(total: 6, done: 1, remaining: 5, urgentRemaining: 4, pct: 17),
             counters: CountersPayload(
@@ -357,6 +602,7 @@ enum DemoData {
                 unreadChats: 2,
                 unreadEmails: 2,
                 unreadLinkedIn: 1,
+                unreadTenantSms: 2,
                 activeBookings: 2,
                 newQuotes: 1
             )

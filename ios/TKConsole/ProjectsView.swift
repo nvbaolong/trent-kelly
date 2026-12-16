@@ -8,8 +8,18 @@ struct ProjectsView: View {
     @State private var statusFilter = "all"
 
     private var filteredProjects: [ProjectRecord] {
-        store.workspaceProjects.filter { p in
-            statusFilter == "all" ? true : p.status == statusFilter
+        if store.isRentalWorkspace {
+            return store.workspaceProjects.filter { p in
+                if statusFilter == "paid" || statusFilter == "due_soon" || statusFilter == "overdue" {
+                    return (p.rentStatus ?? "paid") == statusFilter
+                }
+                return true
+            }
+        }
+        return store.workspaceProjects.filter { p in
+            (statusFilter == "all" || statusFilter == "paid" || statusFilter == "due_soon" || statusFilter == "overdue")
+                ? true
+                : p.status == statusFilter
         }
     }
 
@@ -19,60 +29,110 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Header with Top-Right Context-Aware AI Avatar (New Project is in the bottom '+' button)
+                    // Header with Top-Right Context-Aware AI Avatar
                     HStack {
-                        Text("Projects")
+                        Text(store.isRentalWorkspace ? "Tenants" : "Projects")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
                         Spacer()
                         PageAIAvatarButton(
-                            title: "Projects AI Assistant",
-                            subtitle: "\(store.activeCompany.name) · Contracts, KPIs & health",
-                            context: "The user is on the Projects page for \(store.activeCompany.name).",
-                            suggestions: [
-                                "Summarize active project health & blockers",
-                                "Review total contract value vs invoiced",
-                                "Which project needs my attention next?",
-                            ]
+                            title: store.isRentalWorkspace ? "Tenants AI Assistant" : "Projects AI Assistant",
+                            subtitle: store.isRentalWorkspace
+                                ? "Rent due dates, overdue check & bonds"
+                                : "\(store.activeCompany.name) · Contracts, KPIs & health",
+                            context: store.isRentalWorkspace
+                                ? "The user is on the Kelly Rentals Tenants page managing residential leases, weekly rent, due dates, and CBS SA bonds."
+                                : "The user is on the Projects page for \(store.activeCompany.name).",
+                            suggestions: store.isRentalWorkspace
+                                ? [
+                                    "Who has overdue or upcoming rent this week?",
+                                    "Summarize weekly rental income across all properties",
+                                    "Any leases expiring soon?",
+                                ]
+                                : [
+                                    "Summarize active project health & blockers",
+                                    "Review total contract value vs invoiced",
+                                    "Which project needs my attention next?",
+                                ]
                         )
                     }
 
                     // Calm KPI Strip — Uniform Height, Flexible Width per Card
-                    let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
-                    let activeCount = store.workspaceProjects.filter { $0.status == "active" }.count
-                    HStack(spacing: 10) {
-                        kpiBox(label: "Active", value: "\(activeCount)", expand: false)
-                        kpiBox(label: "Contract Value", value: "$\(Int(totalValue / 1000))k", expand: true)
-                        kpiBox(label: "Total", value: "\(store.workspaceProjects.count)", expand: false)
-                    }
+                    if store.isRentalWorkspace {
+                        let weeklyTotal = store.workspaceProjects.reduce(0.0) { acc, p in
+                            let amt = p.rentAmountAud ?? 0
+                            if p.rentPeriod == "fn" { return acc + amt / 2.0 }
+                            if p.rentPeriod == "mo" { return acc + (amt * 12.0 / 52.0) }
+                            return acc + amt
+                        }
+                        let overdueCount = store.workspaceProjects.filter { $0.rentStatus == "overdue" }.count
+                        HStack(spacing: 10) {
+                            kpiBox(label: "Tenants", value: "\(store.workspaceProjects.count)", expand: false)
+                            kpiBox(label: "Weekly Rent", value: "$\(Int(round(weeklyTotal)).formatted())", expand: true)
+                            kpiBox(
+                                label: "Overdue",
+                                value: "\(overdueCount)",
+                                valueColor: overdueCount > 0 ? TKTheme.accentRed : TKTheme.accentGreen,
+                                expand: false
+                            )
+                        }
 
-                    // Filter Pills
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(["all", "active", "planning", "completed"], id: \.self) { f in
-                                Button {
-                                    statusFilter = f
-                                } label: {
-                                    Text(f.capitalized)
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
-                                        .clipShape(Capsule())
-                                        .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach([("all", "All"), ("paid", "Paid"), ("due_soon", "Due Soon"), ("overdue", "Overdue")], id: \.0) { f, lbl in
+                                    Button {
+                                        statusFilter = f
+                                    } label: {
+                                        Text(lbl)
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
+                                            .clipShape(Capsule())
+                                            .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                                    }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
+                            }
+                        }
+                    } else {
+                        let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
+                        let activeCount = store.workspaceProjects.filter { $0.status == "active" }.count
+                        HStack(spacing: 10) {
+                            kpiBox(label: "Active", value: "\(activeCount)", expand: false)
+                            kpiBox(label: "Contract Value", value: "$\(Int(totalValue / 1000))k", expand: true)
+                            kpiBox(label: "Total", value: "\(store.workspaceProjects.count)", expand: false)
+                        }
+
+                        // Filter Pills
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(["all", "active", "planning", "completed"], id: \.self) { f in
+                                    Button {
+                                        statusFilter = f
+                                    } label: {
+                                        Text(f.capitalized)
+                                            .font(.caption.weight(.bold))
+                                            .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
+                                            .padding(.horizontal, 14)
+                                            .padding(.vertical, 8)
+                                            .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
+                                            .clipShape(Capsule())
+                                            .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
                         }
                     }
 
-                    // Simplified Project Cards
+                    // Simplified Cards
                     if filteredProjects.isEmpty {
                         ContentUnavailableView(
-                            "No Projects Yet",
-                            systemImage: "briefcase",
-                            description: Text("Tap New Project to add one for \(store.activeCompany.name).")
+                            store.isRentalWorkspace ? "No Tenants Here" : "No Projects Yet",
+                            systemImage: store.isRentalWorkspace ? "house" : "briefcase",
+                            description: Text(store.isRentalWorkspace ? "Tap + below to add a tenant." : "Tap + below to add one for \(store.activeCompany.name).")
                         )
                         .padding(.vertical, 40)
                     } else {
@@ -81,7 +141,11 @@ struct ProjectsView: View {
                                 NavigationLink {
                                     ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
                                 } label: {
-                                    projectCard(project)
+                                    if store.isRentalWorkspace {
+                                        tenantCard(project)
+                                    } else {
+                                        projectCard(project)
+                                    }
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -104,7 +168,7 @@ struct ProjectsView: View {
         }
     }
 
-    private func kpiBox(label: String, value: String, expand: Bool = true) -> some View {
+    private func kpiBox(label: String, value: String, valueColor: Color = TKTheme.ink, expand: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(.caption2.weight(.semibold))
@@ -113,7 +177,7 @@ struct ProjectsView: View {
                 .fixedSize(horizontal: true, vertical: false)
             Text(value)
                 .font(.headline.weight(.bold))
-                .foregroundStyle(TKTheme.ink)
+                .foregroundStyle(valueColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -125,6 +189,38 @@ struct ProjectsView: View {
             alignment: .leading
         )
         .tkCard(cornerRadius: 18, padding: 12)
+    }
+
+    private func tenantCard(_ p: ProjectRecord) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.clientName)
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .lineLimit(1)
+                    Text(p.venue.isEmpty ? p.name : p.venue)
+                        .font(.caption)
+                        .foregroundStyle(TKTheme.secondaryInk)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                RentStatusGhostBadge(rentStatus: p.rentStatus)
+            }
+
+            Divider()
+
+            HStack {
+                Text("$\(Int(p.rentAmountAud ?? 0).formatted())/\(p.rentPeriod ?? "wk")")
+                    .font(.subheadline.monospaced().weight(.bold))
+                    .foregroundStyle(TKTheme.ink)
+                Spacer()
+                Text("Due \(p.nextDueDate ?? "—")")
+                    .font(.caption.monospaced())
+                    .foregroundStyle(TKTheme.secondaryInk)
+            }
+        }
+        .tkCard(cornerRadius: 22, padding: 16)
     }
 
     private func projectCard(_ p: ProjectRecord) -> some View {
@@ -166,6 +262,37 @@ struct ProjectsView: View {
             }
         }
         .tkCard(cornerRadius: 22, padding: 16)
+    }
+}
+
+struct RentStatusGhostBadge: View {
+    let rentStatus: String?
+
+    private var style: (label: String, fg: Color, bg: Color, border: Color) {
+        switch (rentStatus ?? "paid").lowercased() {
+        case "overdue":
+            let c = Color(hex: 0xD93D2E)
+            return ("Overdue", c, c.opacity(0.11), c.opacity(0.28))
+        case "due_soon":
+            let c = Color(hex: 0xA36A00)
+            let fill = Color(hex: 0xE59F1A)
+            return ("Due Soon", c, fill.opacity(0.14), fill.opacity(0.32))
+        default:
+            let c = Color(hex: 0x1F7A47)
+            return ("Paid", c, c.opacity(0.11), c.opacity(0.28))
+        }
+    }
+
+    var body: some View {
+        let s = style
+        Text(s.label)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(s.fg)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(s.bg)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(s.border, lineWidth: 1))
     }
 }
 
@@ -226,47 +353,105 @@ struct ProjectDetailView: View {
         ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 if let p = project {
+                    let isRental = (p.companyId == "tk_rentals") || store.isRentalWorkspace
                     VStack(alignment: .leading, spacing: 16) {
-                        // Header Info + Bundled PWA Site Photos
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let photos = p.photos, !photos.isEmpty {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(photos, id: \.self) { imgName in
-                                            BundleImageView(filename: imgName, contentMode: .fill)
-                                                .frame(width: 220, height: 132)
-                                                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        if isRental {
+                            // Ultra-Simple Tenant Overview Card
+                            VStack(alignment: .leading, spacing: 12) {
+                                HStack(alignment: .top) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(p.clientName)
+                                            .font(.title3.weight(.bold))
+                                            .foregroundStyle(TKTheme.ink)
+                                        Text(p.venue.isEmpty ? p.name : p.venue)
+                                            .font(.subheadline)
+                                            .foregroundStyle(TKTheme.secondaryInk)
+                                        if !p.contactName.isEmpty {
+                                            Text(p.contactName)
+                                                .font(.caption.monospaced())
+                                                .foregroundStyle(TKTheme.mutedInk)
                                         }
                                     }
+                                    Spacer()
+                                    RentStatusGhostBadge(rentStatus: p.rentStatus)
                                 }
-                                .padding(.bottom, 4)
-                            }
 
-                            HStack {
-                                Text(p.code)
-                                    .font(.caption.weight(.bold))
+                                let rentLoading = store.togglingIds.contains("rent:\(p.id)")
+                                Button {
+                                    Task { _ = await store.markRentPaid(projectId: p.id) }
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if rentLoading {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                                .tint(.white)
+                                        } else {
+                                            WonderIcon(name: .circleCheckFilled, size: 17, color: .white)
+                                        }
+                                        Text(rentLoading ? "Updating..." : "Mark Rent Paid")
+                                            .font(.subheadline.weight(.bold))
+                                    }
+                                    .foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                                    .background(TKTheme.ink)
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(rentLoading)
+                            }
+                            .tkCard()
+
+                            // 2x2 Money & Dates Grid
+                            let perLabel = p.rentPeriod == "fn" ? "fn" : (p.rentPeriod == "mo" ? "mo" : "wk")
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                metricCard(title: "Rent", value: "$\(Int(p.rentAmountAud ?? 0).formatted())/\(perLabel)")
+                                metricCard(title: "Next Due", value: p.nextDueDate ?? "—")
+                                metricCard(title: "Bond (CBS)", value: "$\(Int(p.bondAud ?? 0).formatted())")
+                                metricCard(title: "Lease Ends", value: p.targetEndDate.isEmpty ? "Periodic" : p.targetEndDate)
+                            }
+                        } else {
+                            // Header Info + Bundled PWA Site Photos
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let photos = p.photos, !photos.isEmpty {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        HStack(spacing: 8) {
+                                            ForEach(photos, id: \.self) { imgName in
+                                                BundleImageView(filename: imgName, contentMode: .fill)
+                                                    .frame(width: 220, height: 132)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                            }
+                                        }
+                                    }
+                                    .padding(.bottom, 4)
+                                }
+
+                                HStack {
+                                    Text(p.code)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(TKTheme.secondaryInk)
+                                    Spacer()
+                                    ProjectStatusGhostBadge(status: p.status)
+                                }
+                                Text(p.name)
+                                    .font(.title3.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text("\(p.clientName) · \(p.venue)")
+                                    .font(.subheadline)
                                     .foregroundStyle(TKTheme.secondaryInk)
-                                Spacer()
-                                ProjectStatusGhostBadge(status: p.status)
+                                Text("Contract: \(p.contractType) · Start \(p.startDate)")
+                                    .font(.caption)
+                                    .foregroundStyle(TKTheme.mutedInk)
                             }
-                            Text(p.name)
-                                .font(.title3.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                            Text("\(p.clientName) · \(p.venue)")
-                                .font(.subheadline)
-                                .foregroundStyle(TKTheme.secondaryInk)
-                            Text("Contract: \(p.contractType) · Start \(p.startDate)")
-                                .font(.caption)
-                                .foregroundStyle(TKTheme.mutedInk)
-                        }
-                        .tkCard()
+                            .tkCard()
 
-                        // Financial & Turf Metrics
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                            metricCard(title: "Contract Value", value: "$\(Int(p.contractValueAud).formatted())")
-                            metricCard(title: "Invoiced", value: "$\(Int(p.invoicedAud).formatted())")
-                            metricCard(title: "Clegg Impact", value: "\(Int(p.cleggCiv)) CIV")
-                            metricCard(title: "Moisture / Cut", value: "\(Int(p.moisturePct))% · \(p.cutHeightMm)mm")
+                            // Financial & Turf Metrics
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                metricCard(title: "Contract Value", value: "$\(Int(p.contractValueAud).formatted())")
+                                metricCard(title: "Invoiced", value: "$\(Int(p.invoicedAud).formatted())")
+                                metricCard(title: "Clegg Impact", value: "\(Int(p.cleggCiv)) CIV")
+                                metricCard(title: "Moisture / Cut", value: "\(Int(p.moisturePct))% · \(p.cutHeightMm)mm")
+                            }
                         }
 
                         // Milestones
@@ -369,16 +554,24 @@ struct ProjectDetailView: View {
             }
             .background(TKTheme.canvas)
 
-            // Single Floating AI Avatar Button (Type + Speak — replaces standalone Mic button!)
+            // Single Floating AI Avatar Button (Type + Speak)
             FloatingAIAssistantButton(
-                title: "Project AI",
-                subtitle: project?.name ?? "Project Assistant",
-                context: "The user is viewing project '\(project?.name ?? "")' for \(project?.clientName ?? ""). Help add field notes or analyze turf metrics.",
-                suggestions: [
-                    "Summarize current turf & contract metrics",
-                    "Draft a client progress update",
-                    "Add a Clegg & moisture field note",
-                ]
+                title: store.isRentalWorkspace ? "Tenant AI" : "Project AI",
+                subtitle: store.isRentalWorkspace ? (project?.clientName ?? "Tenant Assistant") : (project?.name ?? "Project Assistant"),
+                context: store.isRentalWorkspace
+                    ? "The user is viewing tenant '\(project?.clientName ?? "")' at '\(project?.venue ?? "")' ($\(Int(project?.rentAmountAud ?? 0))/\(project?.rentPeriod ?? "wk"), due \(project?.nextDueDate ?? ""))."
+                    : "The user is viewing project '\(project?.name ?? "")' for \(project?.clientName ?? ""). Help add field notes or analyze turf metrics.",
+                suggestions: store.isRentalWorkspace
+                    ? [
+                        "Draft a friendly rent reminder SMS",
+                        "Draft a 7-day SA routine inspection notice",
+                        "Add a maintenance note",
+                    ]
+                    : [
+                        "Summarize current turf & contract metrics",
+                        "Draft a client progress update",
+                        "Add a Clegg & moisture field note",
+                    ]
             ) { spokenNote in
                 Task {
                     _ = await store.performAction([
@@ -391,23 +584,30 @@ struct ProjectDetailView: View {
             }
             .padding(20)
         }
-        .navigationTitle(project?.code ?? "Project")
+        .navigationTitle(store.isRentalWorkspace ? (project?.clientName ?? "Tenant") : (project?.code ?? "Project"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if store.isRentalWorkspace {
+                        Button {
+                            Task { _ = await store.markRentPaid(projectId: projectId) }
+                        } label: {
+                            Label("Mark Rent Paid", systemImage: "checkmark.circle")
+                        }
+                    }
                     Button {
                         if let p = project {
                             store.editingProject = p
                             store.showNewProjectSheet = true
                         }
                     } label: {
-                        Label("Edit Project", systemImage: "pencil")
+                        Label(store.isRentalWorkspace ? "Edit Tenant" : "Edit Project", systemImage: "pencil")
                     }
                     Button(role: .destructive) {
                         showDeleteConfirm = true
                     } label: {
-                        Label("Delete Project", systemImage: "trash")
+                        Label(store.isRentalWorkspace ? "Remove Tenant" : "Delete Project", systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -416,11 +616,11 @@ struct ProjectDetailView: View {
                 }
             }
         }
-        .confirmationDialog("Delete this project?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
-            Button("Delete Project", role: .destructive) {
+        .confirmationDialog(store.isRentalWorkspace ? "Remove this tenant?" : "Delete this project?", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
+            Button(store.isRentalWorkspace ? "Remove Tenant" : "Delete Project", role: .destructive) {
                 Task {
                     if await store.performAction(["action": "delete_project", "projectId": projectId]) {
-                        store.showToast("Project deleted.")
+                        store.showToast(store.isRentalWorkspace ? "Tenant removed." : "Project deleted.")
                         dismiss()
                     }
                 }
@@ -473,9 +673,14 @@ struct ProjectFormView: View {
     private let statuses = ["active", "planning", "on_hold", "completed"]
 
     private var canSubmit: Bool {
-        !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !isSaving
+        if store.isRentalWorkspace {
+            let addr = draft.venue.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                !addr.isEmpty && !isSaving
+        }
+        return !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !draft.clientName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !isSaving
     }
 
     var body: some View {
@@ -483,6 +688,48 @@ struct ProjectFormView: View {
 
         NavigationStack {
             Form {
+                if store.isRentalWorkspace {
+                    Section("Tenant & Property") {
+                        TextField("Tenant Name *", text: $draft.clientName)
+                        TextField("Property Address *", text: $draft.venue)
+                        TextField("Mobile Phone", text: $draft.contactName)
+                            .keyboardType(.phonePad)
+                    }
+
+                    Section("Rent & Dates") {
+                        HStack {
+                            Text("Rent ($ AUD)")
+                            Spacer()
+                            TextField("680", text: $draft.rentAmountAud)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        Picker("Cycle", selection: $draft.rentPeriod) {
+                            Text("Weekly").tag("wk")
+                            Text("Fortnightly").tag("fn")
+                            Text("Monthly").tag("mo")
+                        }
+                        .pickerStyle(.segmented)
+
+                        DatePicker("Next Due Date", selection: $draft.nextDueDate, displayedComponents: .date)
+
+                        Picker("Status", selection: $draft.rentStatus) {
+                            Text("Paid").tag("paid")
+                            Text("Due Soon").tag("due_soon")
+                            Text("Overdue").tag("overdue")
+                        }
+                        .pickerStyle(.segmented)
+
+                        HStack {
+                            Text("Bond ($ AUD)")
+                            Spacer()
+                            TextField("2720", text: $draft.bondAud)
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        DatePicker("Lease Ends", selection: $draft.targetEndDate, displayedComponents: .date)
+                    }
+                } else {
                 Section("Client & Overview") {
                     TextField("Project Name *", text: $draft.name)
                     TextField("Client / Club Name *", text: $draft.clientName)
@@ -545,6 +792,7 @@ struct ProjectFormView: View {
                         }
                     }
                 }
+                }
             }
             .scrollContentBackground(.hidden)
             .background(TKTheme.canvas)
@@ -573,7 +821,11 @@ struct ProjectFormView: View {
                 .padding(.bottom, 12)
                 .background(TKTheme.canvas.opacity(0.95))
             }
-            .navigationTitle(existingProject == nil ? "New Project" : "Edit Project")
+            .navigationTitle(
+                store.isRentalWorkspace
+                    ? (existingProject == nil ? "New Tenant" : "Edit Tenant")
+                    : (existingProject == nil ? "New Project" : "Edit Project")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -610,68 +862,54 @@ struct ProjectFormView: View {
                     ToolbarSpacer(.fixed, placement: .topBarTrailing)
                     ToolbarItem(placement: .topBarTrailing) {
                         FloatingAIAssistantButton(
-                            title: existingProject == nil ? "New Project AI" : "Edit Project AI",
-                            subtitle: "Type or speak client, contract & turf specs",
-                            context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
-                            suggestions: [
-                                "Scotch College, $45k Season Retainer, 6 wickets",
-                                "Set Clegg 330 CIV, moisture 23%, cut 7mm",
-                                "Assign MC22 mower and 1.5T roller",
-                            ],
+                            title: store.isRentalWorkspace
+                                ? (existingProject == nil ? "New Tenant AI" : "Edit Tenant AI")
+                                : (existingProject == nil ? "New Project AI" : "Edit Project AI"),
+                            subtitle: store.isRentalWorkspace
+                                ? "Type or speak tenant, address, rent & due date"
+                                : "Type or speak client, contract & turf specs",
+                            context: "The user is creating/editing a \(store.isRentalWorkspace ? "tenant lease" : "project") for \(store.activeCompany.name).",
+                            suggestions: store.isRentalWorkspace
+                                ? [
+                                    "Olivia Chen, 8 King St Norwood, $590/wk due 24 Dec",
+                                    "Bond $2360, fortnightly rent $1180",
+                                    "Phone 0421 550 198, status Paid",
+                                ]
+                                : [
+                                    "Scotch College, $45k Season Retainer, 6 wickets",
+                                    "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                                    "Assign MC22 mower and 1.5T roller",
+                                ],
                             compactToolbar: true
                         ) { text in
-                            Task {
-                                let (_, fields) = await store.extractProjectFields(from: text)
-                                if let v = fields["name"], !v.isEmpty { draft.name = v }
-                                if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
-                                if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
-                                if let v = fields["venue"], !v.isEmpty { draft.venue = v }
-                                if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
-                                if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
-                                if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
-                                if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
-                                if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
-                                if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
-                                if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
-                                if fields.isEmpty {
-                                    draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
-                                }
-                                store.showToast("AI filled \(max(1, fields.count)) project fields!")
-                            }
+                            applyExtractedFields(from: text)
                         }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
                         FloatingAIAssistantButton(
-                            title: existingProject == nil ? "New Project AI" : "Edit Project AI",
-                            subtitle: "Type or speak client, contract & turf specs",
-                            context: "The user is creating/editing a project for \(store.activeCompany.name). Help draft scope summary or extract project fields.",
-                            suggestions: [
-                                "Scotch College, $45k Season Retainer, 6 wickets",
-                                "Set Clegg 330 CIV, moisture 23%, cut 7mm",
-                                "Assign MC22 mower and 1.5T roller",
-                            ],
+                            title: store.isRentalWorkspace
+                                ? (existingProject == nil ? "New Tenant AI" : "Edit Tenant AI")
+                                : (existingProject == nil ? "New Project AI" : "Edit Project AI"),
+                            subtitle: store.isRentalWorkspace
+                                ? "Type or speak tenant, address, rent & due date"
+                                : "Type or speak client, contract & turf specs",
+                            context: "The user is creating/editing a \(store.isRentalWorkspace ? "tenant lease" : "project") for \(store.activeCompany.name).",
+                            suggestions: store.isRentalWorkspace
+                                ? [
+                                    "Olivia Chen, 8 King St Norwood, $590/wk due 24 Dec",
+                                    "Bond $2360, fortnightly rent $1180",
+                                    "Phone 0421 550 198, status Paid",
+                                ]
+                                : [
+                                    "Scotch College, $45k Season Retainer, 6 wickets",
+                                    "Set Clegg 330 CIV, moisture 23%, cut 7mm",
+                                    "Assign MC22 mower and 1.5T roller",
+                                ],
                             compactToolbar: true
                         ) { text in
-                            Task {
-                                let (_, fields) = await store.extractProjectFields(from: text)
-                                if let v = fields["name"], !v.isEmpty { draft.name = v }
-                                if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
-                                if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
-                                if let v = fields["venue"], !v.isEmpty { draft.venue = v }
-                                if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
-                                if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
-                                if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
-                                if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
-                                if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
-                                if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
-                                if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
-                                if fields.isEmpty {
-                                    draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
-                                }
-                                store.showToast("AI filled \(max(1, fields.count)) project fields!")
-                            }
+                            applyExtractedFields(from: text)
                         }
                     }
                 }
@@ -715,8 +953,50 @@ struct ProjectFormView: View {
                     draft.cutHeightMm = String(p.cutHeightMm)
                     draft.visitsPlanned = String(p.visitsPlanned)
                     draft.equipmentAssigned = p.equipmentAssigned
+                    if let r = p.rentAmountAud { draft.rentAmountAud = String(Int(r)) }
+                    if let per = p.rentPeriod { draft.rentPeriod = per }
+                    if let rs = p.rentStatus { draft.rentStatus = rs }
+                    if let b = p.bondAud { draft.bondAud = String(Int(b)) }
+                    if let nd = p.nextDueDate {
+                        let fmt = DateFormatter()
+                        fmt.dateFormat = "yyyy-MM-dd"
+                        if let d = fmt.date(from: nd) { draft.nextDueDate = d }
+                    }
                 }
             }
+        }
+    }
+
+    private func applyExtractedFields(from text: String) {
+        Task {
+            let (_, fields) = await store.extractProjectFields(from: text)
+            if let v = fields["name"], !v.isEmpty {
+                draft.name = v
+                if store.isRentalWorkspace && draft.venue.isEmpty { draft.venue = v }
+            }
+            if let v = fields["clientName"], !v.isEmpty { draft.clientName = v }
+            if let v = fields["contactName"], !v.isEmpty { draft.contactName = v }
+            if let v = fields["venue"], !v.isEmpty { draft.venue = v }
+            if let v = fields["contractValueAud"], !v.isEmpty { draft.contractValueAud = v }
+            if let v = fields["invoicedAud"], !v.isEmpty { draft.invoicedAud = v }
+            if let v = fields["wicketsCount"], !v.isEmpty { draft.wicketsCount = v }
+            if let v = fields["cleggCiv"], !v.isEmpty { draft.cleggCiv = v }
+            if let v = fields["moisturePct"], !v.isEmpty { draft.moisturePct = v }
+            if let v = fields["cutHeightMm"], !v.isEmpty { draft.cutHeightMm = v }
+            if let v = fields["equipmentAssigned"], !v.isEmpty { draft.equipmentAssigned = v }
+            if let v = fields["rentAmountAud"], !v.isEmpty { draft.rentAmountAud = v }
+            if let v = fields["rentPeriod"], ["wk", "fn", "mo"].contains(v) { draft.rentPeriod = v }
+            if let v = fields["rentStatus"], ["paid", "due_soon", "overdue"].contains(v) { draft.rentStatus = v }
+            if let v = fields["bondAud"], !v.isEmpty { draft.bondAud = v }
+            if let v = fields["nextDueDate"], !v.isEmpty {
+                let fmt = DateFormatter()
+                fmt.dateFormat = "yyyy-MM-dd"
+                if let d = fmt.date(from: v) { draft.nextDueDate = d }
+            }
+            if fields.isEmpty {
+                draft.scopeSummary = draft.scopeSummary.isEmpty ? text : "\(draft.scopeSummary)\n\(text)"
+            }
+            store.showToast(store.isRentalWorkspace ? "AI filled tenant details!" : "AI filled \(max(1, fields.count)) project fields!")
         }
     }
 
@@ -730,10 +1010,14 @@ struct ProjectFormView: View {
             ok = await store.createProject(from: draft)
         }
         if ok {
-            store.showToast(existingProject == nil ? "Project created!" : "Project updated!")
+            store.showToast(
+                store.isRentalWorkspace
+                    ? (existingProject == nil ? "Tenant added!" : "Tenant updated!")
+                    : (existingProject == nil ? "Project created!" : "Project updated!")
+            )
             dismiss()
         } else {
-            store.showToast("Could not save project.")
+            store.showToast(store.isRentalWorkspace ? "Could not save tenant." : "Could not save project.")
         }
     }
 }

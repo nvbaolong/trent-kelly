@@ -40,7 +40,9 @@ struct HomeView: View {
                         compactCalendarCard(ov)
                         todayTasksSection(ov)
                         activeProjectsSection
-                        analyticsSection(ov)
+                        if !store.isRentalWorkspace {
+                            analyticsSection(ov)
+                        }
                     } else if store.isLoading {
                         ProgressView("Syncing TK Console...")
                             .padding(.vertical, 80)
@@ -90,7 +92,7 @@ struct HomeView: View {
                         let nextIdx = value.translation.width < 0
                             ? (idx + 1) % all.count
                             : (idx - 1 + all.count) % all.count
-                        store.activeCompany = all[nextIdx]
+                        store.switchWorkspace(to: all[nextIdx])
                         store.showToast("Switched to \(all[nextIdx].name)")
                     }
             )
@@ -125,7 +127,76 @@ struct HomeView: View {
     private func buildSuggestions(_ ov: OverviewResponse) -> [HomeSuggestItem] {
         var list: [HomeSuggestItem] = []
 
-        if let em = ov.emails.first(where: { $0.status == "unread" }) {
+        if store.isRentalWorkspace {
+            if let overdue = store.workspaceProjects.first(where: { $0.rentStatus == "overdue" }) {
+                let amt = Int(overdue.rentAmountAud ?? 0)
+                let per = overdue.rentPeriod ?? "wk"
+                list.append(
+                    HomeSuggestItem(
+                        id: "sug_rent_\(overdue.id)",
+                        tag: "Rent Overdue",
+                        title: "\(overdue.clientName) · $\(amt)/\(per) (\(overdue.venue))",
+                        isUrgent: true,
+                        action: {
+                            store.activeTab = .projects
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                store.deepLinkProjectId = overdue.id
+                            }
+                        }
+                    )
+                )
+            }
+            if let sms = store.workspaceTenantSms.first(where: { $0.status == "unread" }) {
+                list.append(
+                    HomeSuggestItem(
+                        id: "sug_sms_\(sms.id)",
+                        tag: "Tenant SMS",
+                        title: "Message \(sms.tenantName) (\(sms.property))",
+                        isUrgent: true,
+                        action: {
+                            store.selectedInboxChannel = .sms
+                            store.activeTab = .inbox
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                store.deepLinkTenantSms = sms
+                            }
+                        }
+                    )
+                )
+            }
+            if let em = store.workspaceEmails.first(where: { $0.status == "unread" }) {
+                list.append(
+                    HomeSuggestItem(
+                        id: "sug_rem_\(em.id)",
+                        tag: "Email",
+                        title: "Reply to \(em.fromName) · \(em.subject)",
+                        isUrgent: false,
+                        action: {
+                            store.selectedInboxChannel = .email
+                            store.activeTab = .inbox
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                store.deepLinkEmail = em
+                            }
+                        }
+                    )
+                )
+            }
+            if let bk = store.workspaceBookings.first(where: { $0.status == "confirmed" }) {
+                list.append(
+                    HomeSuggestItem(
+                        id: "sug_rbk_\(bk.id)",
+                        tag: "Calendar",
+                        title: "\(bk.name) · \(bk.time)",
+                        isUrgent: false,
+                        action: {
+                            store.activeTab = .schedule
+                        }
+                    )
+                )
+            }
+            return list
+        }
+
+        if let em = store.workspaceEmails.first(where: { $0.status == "unread" }) {
             list.append(
                 HomeSuggestItem(
                     id: "sug_email_\(em.id)",
@@ -161,7 +232,7 @@ struct HomeView: View {
             )
         }
 
-        if let bk = ov.bookings.first(where: { $0.status == "confirmed" }) {
+        if let bk = store.workspaceBookings.first(where: { $0.status == "confirmed" }) {
             list.append(
                 HomeSuggestItem(
                     id: "sug_bk_\(bk.id)",
@@ -175,7 +246,7 @@ struct HomeView: View {
             )
         }
 
-        if let proj = ov.projects.first(where: { $0.status == "active" && $0.milestones.contains(where: { !$0.done }) }),
+        if let proj = ov.projects.first(where: { $0.companyId != "tk_rentals" && $0.status == "active" && $0.milestones.contains(where: { !$0.done }) }),
            let ms = proj.milestones.first(where: { !$0.done }) {
             list.append(
                 HomeSuggestItem(
@@ -202,6 +273,7 @@ struct HomeView: View {
     // 1. Warm Alabaster Monochrome Today Summary Card (Matches PWA Production 100%)
     private func todaySummaryCard(_ ov: OverviewResponse) -> some View {
         let suggestions = buildSuggestions(ov)
+        let summary = store.workspaceChecklistSummary
 
         return VStack(alignment: .leading, spacing: 14) {
             Button {
@@ -218,15 +290,19 @@ struct HomeView: View {
                         )
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(ov.checklistSummary.remaining > 0
-                             ? "\(ov.checklistSummary.remaining) tasks left today"
+                        Text(summary.remaining > 0
+                             ? "\(summary.remaining) tasks left today"
                              : "All tasks complete")
                             .font(.subheadline.weight(.bold))
                             .foregroundStyle(TKTheme.ink)
                             .lineLimit(1)
-                        Text(ov.checklistSummary.urgentRemaining > 0
-                             ? "\(ov.checklistSummary.urgentRemaining) urgent across all businesses"
-                             : "All businesses on track")
+                        Text(summary.urgentRemaining > 0
+                             ? (store.isRentalWorkspace
+                                ? "\(summary.urgentRemaining) urgent · rent & messages"
+                                : "\(summary.urgentRemaining) urgent across all businesses")
+                             : (store.isRentalWorkspace
+                                ? "All rents & properties on track"
+                                : "All businesses on track"))
                             .font(.caption)
                             .foregroundStyle(TKTheme.secondaryInk)
                             .lineLimit(1)
@@ -296,17 +372,17 @@ struct HomeView: View {
                                 Capsule().fill(TKTheme.canvas)
                                 Capsule()
                                     .fill(TKTheme.ink)
-                                    .frame(width: max(12, geo.size.width * CGFloat(ov.checklistSummary.pct) / 100.0))
+                                    .frame(width: max(12, geo.size.width * CGFloat(summary.pct) / 100.0))
                             }
                         }
                         .frame(height: 6)
 
                         HStack {
-                            Text("\(ov.checklistSummary.done) of \(ov.checklistSummary.total) done")
+                            Text("\(summary.done) of \(summary.total) done")
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(TKTheme.secondaryInk)
                             Spacer()
-                            Text("\(ov.checklistSummary.pct)%")
+                            Text("\(summary.pct)%")
                                 .font(.caption2.monospaced().weight(.semibold))
                                 .foregroundStyle(TKTheme.ink)
                         }
@@ -338,7 +414,7 @@ struct HomeView: View {
         let isoFmt = DateFormatter()
         isoFmt.dateFormat = "yyyy-MM-dd"
         let activeISO = selectedDateISO
-        let activeDayMeetings = ov.bookings.filter {
+        let activeDayMeetings = store.workspaceBookings.filter {
             $0.status == "confirmed" && $0.date == activeISO
         }
 
@@ -368,7 +444,7 @@ struct HomeView: View {
                     let isSelected = cal.isDate(date, inSameDayAs: selectedDate)
                     let isToday = cal.isDateInToday(date)
                     let dIso = isoFmt.string(from: date)
-                    let hasMeeting = ov.bookings.contains(where: { $0.status == "confirmed" && $0.date == dIso })
+                    let hasMeeting = store.workspaceBookings.contains(where: { $0.status == "confirmed" && $0.date == dIso })
                     let isBlocked = ov.blackoutDates.contains(dIso)
 
                     Button {
@@ -440,7 +516,7 @@ struct HomeView: View {
     }
 
     private func todayTasksSection(_ ov: OverviewResponse) -> some View {
-        let items = Array(ov.dailyChecklist.prefix(4))
+        let items = Array(store.workspaceChecklist.prefix(4))
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(activeDayTaskHeading)
@@ -514,7 +590,7 @@ struct HomeView: View {
         let activeProjects = store.workspaceProjects.filter { $0.status == "active" || $0.status == "planning" }
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Active Projects")
+                Text(store.isRentalWorkspace ? "Tenants" : "Active Projects")
                     .font(.headline.weight(.bold))
                     .foregroundStyle(TKTheme.ink)
                 Spacer()
@@ -532,7 +608,7 @@ struct HomeView: View {
             }
 
             if activeProjects.isEmpty {
-                Text("No active projects in \(store.activeCompany.name).")
+                Text(store.isRentalWorkspace ? "No tenants yet." : "No active projects in \(store.activeCompany.name).")
                     .font(.caption)
                     .foregroundStyle(TKTheme.secondaryInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -544,47 +620,80 @@ struct HomeView: View {
                             NavigationLink {
                                 ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
                             } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    if let photo = project.photos?.first, !photo.isEmpty {
-                                        BundleImageView(filename: photo, contentMode: .fill)
-                                            .frame(height: 92)
-                                            .frame(maxWidth: .infinity)
-                                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                if store.isRentalWorkspace {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        HStack(alignment: .top) {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(project.clientName)
+                                                    .font(.subheadline.weight(.bold))
+                                                    .foregroundStyle(TKTheme.ink)
+                                                    .lineLimit(1)
+                                                Text(project.venue.isEmpty ? project.name : project.venue)
+                                                    .font(.caption)
+                                                    .foregroundStyle(TKTheme.secondaryInk)
+                                                    .lineLimit(1)
+                                            }
+                                            Spacer(minLength: 6)
+                                            RentStatusGhostBadge(rentStatus: project.rentStatus)
+                                        }
+
+                                        Divider()
+
+                                        HStack {
+                                            Text("$\(Int(project.rentAmountAud ?? 0).formatted())/\(project.rentPeriod ?? "wk")")
+                                                .font(.caption.monospaced().weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                            Spacer()
+                                            Text("Due \(project.nextDueDate ?? "—")")
+                                                .font(.caption2.monospaced())
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                        }
                                     }
+                                    .frame(width: 224)
+                                    .tkCard(cornerRadius: 22, padding: 15)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 10) {
+                                        if let photo = project.photos?.first, !photo.isEmpty {
+                                            BundleImageView(filename: photo, contentMode: .fill)
+                                                .frame(height: 92)
+                                                .frame(maxWidth: .infinity)
+                                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                        }
 
-                                    HStack {
-                                        Text(project.code)
-                                            .font(.caption2.weight(.bold))
-                                            .foregroundStyle(TKTheme.secondaryInk)
-                                        Spacer()
-                                        ProjectStatusGhostBadge(status: project.status)
-                                    }
+                                        HStack {
+                                            Text(project.code)
+                                                .font(.caption2.weight(.bold))
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                            Spacer()
+                                            ProjectStatusGhostBadge(status: project.status)
+                                        }
 
-                                    Text(project.name)
-                                        .font(.subheadline.weight(.bold))
-                                        .foregroundStyle(TKTheme.ink)
-                                        .lineLimit(2)
-                                        .multilineTextAlignment(.leading)
-
-                                    Text(project.clientName)
-                                        .font(.caption)
-                                        .foregroundStyle(TKTheme.secondaryInk)
-                                        .lineLimit(1)
-
-                                    Divider()
-
-                                    HStack {
-                                        Text("$\(Int(project.contractValueAud).formatted())")
-                                            .font(.caption.weight(.bold))
+                                        Text(project.name)
+                                            .font(.subheadline.weight(.bold))
                                             .foregroundStyle(TKTheme.ink)
-                                        Spacer()
-                                        Text("\(project.visitsCompleted)/\(project.visitsPlanned) visits")
-                                            .font(.caption2)
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+
+                                        Text(project.clientName)
+                                            .font(.caption)
                                             .foregroundStyle(TKTheme.secondaryInk)
+                                            .lineLimit(1)
+
+                                        Divider()
+
+                                        HStack {
+                                            Text("$\(Int(project.contractValueAud).formatted())")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                            Spacer()
+                                            Text("\(project.visitsCompleted)/\(project.visitsPlanned) visits")
+                                                .font(.caption2)
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                        }
                                     }
+                                    .frame(width: 224)
+                                    .tkCard(cornerRadius: 22, padding: 15)
                                 }
-                                .frame(width: 224)
-                                .tkCard(cornerRadius: 22, padding: 15)
                             }
                             .buttonStyle(.plain)
                         }

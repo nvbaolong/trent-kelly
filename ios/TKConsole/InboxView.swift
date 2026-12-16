@@ -27,21 +27,34 @@ struct InboxView: View {
                     }
                     PageAIAvatarButton(
                         title: "Inbox AI Assistant",
-                        subtitle: "Summarize important emails & prioritize replies",
-                        context: "The user is on the Inbox page (Primary important emails, Live Chats, and LinkedIn).",
-                        suggestions: [
-                            "Summarize which emails need my attention first",
-                            "List all urgent unread messages today",
-                            "Group my inbox by client priority",
-                        ]
+                        subtitle: store.isRentalWorkspace
+                            ? "Tenant messages & rental emails"
+                            : "Summarize important emails & prioritize replies",
+                        context: store.isRentalWorkspace
+                            ? "The user is on the Kelly Rentals Inbox page (Tenant SMS messages & rental emails only — no website)."
+                            : "The user is on the Inbox page (Primary important emails, Live Chats, and LinkedIn).",
+                        suggestions: store.isRentalWorkspace
+                            ? [
+                                "Which tenant messages need a reply today?",
+                                "Summarize overdue rent or repair requests",
+                                "Any lease renewals waiting in Email?",
+                            ]
+                            : [
+                                "Summarize which emails need my attention first",
+                                "List all urgent unread messages today",
+                                "Group my inbox by client priority",
+                            ]
                     )
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
 
-                // Channel Pill Tabs with Unread Counters (Matches PWA!)
+                // Channel Pill Tabs: Rentals = Messages (SMS) + Email ONLY; Turf = Chat + Email + LinkedIn
+                let visibleTabs: [InboxChannelTab] = store.isRentalWorkspace
+                    ? [.sms, .email]
+                    : [.chat, .email, .linkedin]
                 HStack(spacing: 8) {
-                    ForEach(InboxChannelTab.allCases) { tab in
+                    ForEach(visibleTabs) { tab in
                         let isSelected = store.selectedInboxChannel == tab
                         let unread = unreadCount(for: tab)
                         Button {
@@ -79,8 +92,17 @@ struct InboxView: View {
                     LazyVStack(spacing: 10) {
                         if let ov = store.overview {
                             switch store.selectedInboxChannel {
+                            case .sms:
+                                ForEach(store.workspaceTenantSms) { thread in
+                                    NavigationLink {
+                                        TenantSmsDetailView(thread: thread, hideBottomDock: $hideBottomDock)
+                                    } label: {
+                                        smsRow(thread)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             case .email:
-                                ForEach(ov.emails) { thread in
+                                ForEach(store.workspaceEmails) { thread in
                                     NavigationLink {
                                         EmailThreadDetailView(thread: thread, hideBottomDock: $hideBottomDock)
                                     } label: {
@@ -121,6 +143,9 @@ struct InboxView: View {
             .navigationDestination(item: $bindableStore.deepLinkEmail) { thread in
                 EmailThreadDetailView(thread: thread, hideBottomDock: $hideBottomDock)
             }
+            .navigationDestination(item: $bindableStore.deepLinkTenantSms) { thread in
+                TenantSmsDetailView(thread: thread, hideBottomDock: $hideBottomDock)
+            }
             .navigationDestination(item: $bindableStore.deepLinkChat) { session in
                 ChatThreadDetailView(session: session, hideBottomDock: $hideBottomDock)
             }
@@ -134,10 +159,52 @@ struct InboxView: View {
     private func unreadCount(for tab: InboxChannelTab) -> Int {
         guard let ov = store.overview else { return 0 }
         switch tab {
+        case .sms: return store.workspaceTenantSms.filter { $0.status == "unread" }.count
         case .chat: return ov.conversations.filter { $0.unreadByTrent > 0 }.count
-        case .email: return ov.emails.filter { $0.status == "unread" }.count
+        case .email: return store.workspaceEmails.filter { $0.status == "unread" }.count
         case .linkedin: return ov.linkedin.filter { $0.status == "unread" }.count
         }
+    }
+
+    private func smsRow(_ thread: TenantMessageThread) -> some View {
+        let initial = String(thread.tenantName.prefix(1)).uppercased()
+        let isUnread = thread.status == "unread"
+        return HStack(alignment: .top, spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                Text(initial)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(isUnread ? .white : TKTheme.ink)
+                    .frame(width: 40, height: 40)
+                    .background(isUnread ? TKTheme.ink : TKTheme.surfaceSoft)
+                    .clipShape(Circle())
+                if isUnread {
+                    Circle()
+                        .fill(TKTheme.accentRed)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 1.5))
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(thread.tenantName)
+                        .font(.subheadline.weight(isUnread ? .bold : .semibold))
+                        .foregroundStyle(TKTheme.ink)
+                        .lineLimit(1)
+                    Spacer()
+                    WonderIcon(name: .chevronRight, size: 13, color: TKTheme.mutedInk)
+                }
+                Text(thread.property)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(TKTheme.ink)
+                    .lineLimit(1)
+                Text(thread.messages.last?.body ?? thread.phone)
+                    .font(.caption)
+                    .foregroundStyle(TKTheme.secondaryInk)
+                    .lineLimit(2)
+            }
+        }
+        .tkCard(cornerRadius: 20, padding: 14)
     }
 
     private func emailRow(_ thread: EmailThread) -> some View {
@@ -242,6 +309,177 @@ struct InboxView: View {
             }
         }
         .tkCard(cornerRadius: 20, padding: 14)
+    }
+}
+
+struct TenantSmsDetailView: View {
+    @Environment(AppStore.self) private var store
+    let thread: TenantMessageThread
+    @Binding var hideBottomDock: Bool
+
+    @State private var draftText = ""
+    @State private var isDrafting = false
+    @State private var isSending = false
+
+    private var liveThread: TenantMessageThread {
+        store.workspaceTenantSms.first(where: { $0.id == thread.id }) ?? thread
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(liveThread.property)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Text("\(liveThread.tenantName) · \(liveThread.phone)")
+                            .font(.caption)
+                            .foregroundStyle(TKTheme.secondaryInk)
+                    }
+                    .padding(.bottom, 4)
+
+                    ForEach(liveThread.messages) { msg in
+                        let isTrent = msg.sender == "trent"
+                        HStack {
+                            if isTrent { Spacer(minLength: 36) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(isTrent ? "You" : liveThread.tenantName)
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(isTrent ? Color.white.opacity(0.75) : TKTheme.secondaryInk)
+                                Text(msg.body)
+                                    .font(.subheadline)
+                                    .foregroundStyle(isTrent ? .white : TKTheme.ink)
+                            }
+                            .padding(13)
+                            .background(isTrent ? TKTheme.ink : TKTheme.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            if !isTrent { Spacer(minLength: 36) }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+
+            GmailReplyComposer(
+                recipientName: liveThread.tenantName,
+                placeholder: "Text \(liveThread.tenantName)...",
+                draftText: $draftText,
+                isDrafting: isDrafting,
+                isSending: isSending,
+                onDraft: { toneHint in
+                    Task { await draftWithAI(toneHint: toneHint) }
+                },
+                onSend: {
+                    Task { await sendReply() }
+                }
+            )
+        }
+        .background(TKTheme.canvas)
+        .navigationTitle(liveThread.tenantName)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        let nextDone = liveThread.status != "replied"
+                        Task {
+                            _ = await store.performAction([
+                                "action": "toggle_checklist_item",
+                                "source": "sms",
+                                "sourceId": liveThread.id,
+                                "done": nextDone,
+                            ])
+                            store.showToast(nextDone ? "Marked as done" : "Marked unread")
+                        }
+                    } label: {
+                        Label(
+                            liveThread.status == "replied" ? "Mark Unread" : "Mark as Done",
+                            systemImage: liveThread.status == "replied" ? "message.badge" : "checkmark.circle"
+                        )
+                    }
+                    if !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button(role: .destructive) {
+                            draftText = ""
+                            store.showToast("Draft discarded")
+                        } label: {
+                            Label("Discard Draft", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .frame(width: 32, height: 32)
+                }
+            }
+
+            if #available(iOS 26.0, *) {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Tenant SMS AI",
+                        subtitle: "\(liveThread.tenantName) · \(liveThread.property)",
+                        context: "SMS thread with tenant \(liveThread.tenantName) at \(liveThread.property).",
+                        suggestions: [
+                            "Summarize what this tenant needs",
+                            "Check if we should book a tradesperson",
+                            "Check rent status for this tenant",
+                        ]
+                    )
+                }
+                .sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PageAIAvatarButton(
+                        title: "Tenant SMS AI",
+                        subtitle: "\(liveThread.tenantName) · \(liveThread.property)",
+                        context: "SMS thread with tenant \(liveThread.tenantName) at \(liveThread.property).",
+                        suggestions: [
+                            "Summarize what this tenant needs",
+                            "Check if we should book a tradesperson",
+                            "Check rent status for this tenant",
+                        ]
+                    )
+                }
+            }
+        }
+        .onAppear { hideBottomDock = true }
+    }
+
+    private func draftWithAI(toneHint: String) async {
+        isDrafting = true
+        defer { isDrafting = false }
+        let lastBody = liveThread.messages.last?.body ?? ""
+        if let draft = await store.draftReply(
+            channel: "sms",
+            senderName: liveThread.tenantName,
+            context: "Property: \(liveThread.property)\nLatest SMS from tenant \(liveThread.tenantName): \(lastBody)",
+            toneHint: toneHint,
+            currentDraft: draftText
+        ) {
+            draftText = draft
+        } else {
+            store.showToast("Couldn't draft SMS right now.")
+        }
+    }
+
+    private func sendReply() async {
+        let trimmed = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        isSending = true
+        defer { isSending = false }
+        let ok = await store.performAction([
+            "action": "reply_tenant_sms",
+            "threadId": thread.id,
+            "body": trimmed,
+        ])
+        if ok {
+            draftText = ""
+            store.showToast("SMS sent!")
+        } else {
+            store.showToast("Failed to send SMS.")
+        }
     }
 }
 
@@ -376,6 +614,18 @@ struct EmailThreadDetailView: View {
             }
         }
         .onAppear { hideBottomDock = true }
+        #if DEBUG
+        .onChange(of: store.tourTriggerEmailDraft) { _, hint in
+            guard let hint else { return }
+            store.tourTriggerEmailDraft = nil
+            Task { await draftWithAI(toneHint: hint) }
+        }
+        .onChange(of: store.tourTriggerEmailSend) { _, shouldSend in
+            guard shouldSend else { return }
+            store.tourTriggerEmailSend = false
+            Task { await sendReply() }
+        }
+        #endif
     }
 
     private func draftWithAI(toneHint: String) async {
@@ -532,6 +782,18 @@ struct ChatThreadDetailView: View {
             }
         }
         .onAppear { hideBottomDock = true }
+        #if DEBUG
+        .onChange(of: store.tourTriggerEmailDraft) { _, hint in
+            guard let hint else { return }
+            store.tourTriggerEmailDraft = nil
+            Task { await draftWithAI(toneHint: hint) }
+        }
+        .onChange(of: store.tourTriggerEmailSend) { _, shouldSend in
+            guard shouldSend else { return }
+            store.tourTriggerEmailSend = false
+            Task { await sendReply() }
+        }
+        #endif
     }
 
     private func draftWithAI(toneHint: String) async {

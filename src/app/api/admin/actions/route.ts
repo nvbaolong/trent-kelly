@@ -9,9 +9,11 @@ import {
   createSiteEditRequest,
   deleteCustomTodo,
   deleteProject,
+  markTenantRentPaid,
   publishFieldJob,
   replyEmailThread,
   replyLinkedInThread,
+  replyTenantMessage,
   setTrentStatus,
   toggleBlackoutDate,
   toggleChecklistItem,
@@ -51,6 +53,19 @@ export async function POST(req: NextRequest) {
       if (!updated)
         return NextResponse.json({ error: "LinkedIn thread not found" }, { status: 404 });
       return NextResponse.json({ ok: true, thread: updated });
+    }
+
+    if (action === "reply_tenant_sms") {
+      const updated = await replyTenantMessage(String(body.threadId), String(body.body || ""));
+      if (!updated)
+        return NextResponse.json({ error: "Tenant message thread not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, thread: updated });
+    }
+
+    if (action === "mark_rent_paid") {
+      const updated = await markTenantRentPaid(String(body.projectId || ""));
+      if (!updated) return NextResponse.json({ error: "Tenant not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, project: updated });
     }
 
     if (action === "update_booking") {
@@ -101,6 +116,7 @@ export async function POST(req: NextRequest) {
         | "chat"
         | "email"
         | "linkedin"
+        | "sms"
         | "booking"
         | "quote"
         | "custom";
@@ -121,6 +137,13 @@ export async function POST(req: NextRequest) {
         title: String(body.title),
         category: body.category ? String(body.category) : undefined,
         priority: body.priority === "urgent" ? "urgent" : "later",
+        companyId:
+          body.companyId === "tk_rentals" ||
+          body.companyId === "tk_machinery" ||
+          body.companyId === "tk_academy" ||
+          body.companyId === "tk_turf"
+            ? body.companyId
+            : undefined,
       });
       return NextResponse.json({ ok: true, todo }, { status: 201 });
     }
@@ -139,7 +162,9 @@ export async function POST(req: NextRequest) {
       }
       const project = await createProject({
         companyId:
-          body.companyId === "tk_machinery" || body.companyId === "tk_academy"
+          body.companyId === "tk_machinery" ||
+          body.companyId === "tk_academy" ||
+          body.companyId === "tk_rentals"
             ? body.companyId
             : "tk_turf",
         code: body.code ? String(body.code) : undefined,
@@ -149,7 +174,7 @@ export async function POST(req: NextRequest) {
         venue: String(body.venue || ""),
         startDate: String(body.startDate || new Date().toISOString().slice(0, 10)),
         targetEndDate: String(body.targetEndDate || ""),
-        contractType: body.contractType || "Season Retainer",
+        contractType: body.contractType || (body.companyId === "tk_rentals" ? "Fixed Lease" : "Season Retainer"),
         contractValueAud: Number(body.contractValueAud) || 0,
         invoicedAud: Number(body.invoicedAud) || 0,
         status: body.status || "active",
@@ -161,6 +186,17 @@ export async function POST(req: NextRequest) {
         visitsCompleted: Number(body.visitsCompleted) || 0,
         visitsPlanned: Number(body.visitsPlanned) || 8,
         equipmentAssigned: String(body.equipmentAssigned || ""),
+        rentAmountAud: body.rentAmountAud !== undefined ? Number(body.rentAmountAud) : undefined,
+        rentPeriod:
+          body.rentPeriod === "fn" || body.rentPeriod === "mo" || body.rentPeriod === "wk"
+            ? body.rentPeriod
+            : undefined,
+        nextDueDate: body.nextDueDate ? String(body.nextDueDate) : undefined,
+        rentStatus:
+          body.rentStatus === "paid" || body.rentStatus === "due_soon" || body.rentStatus === "overdue"
+            ? body.rentStatus
+            : undefined,
+        bondAud: body.bondAud !== undefined ? Number(body.bondAud) : undefined,
         photos: Array.isArray(body.photos) ? body.photos.map(String) : [],
       });
       return NextResponse.json({ ok: true, project }, { status: 201 });

@@ -3,7 +3,6 @@ import SwiftUI
 struct RootShellView: View {
     @Environment(AppStore.self) private var store
     @State private var hideBottomDock = false
-    @State private var showQuickAddMenu = false
 
     var body: some View {
         @Bindable var store = store
@@ -29,12 +28,12 @@ struct RootShellView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // Quick "+" Add Popover Dimmer + 2-Option Card
-            if showQuickAddMenu {
+            if store.showQuickAddMenu {
                 Color.black.opacity(0.22)
                     .ignoresSafeArea()
                     .onTapGesture {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
-                            showQuickAddMenu = false
+                            store.showQuickAddMenu = false
                         }
                     }
 
@@ -44,7 +43,7 @@ struct RootShellView: View {
                         Spacer()
                         VStack(spacing: 6) {
                             Button {
-                                showQuickAddMenu = false
+                                store.showQuickAddMenu = false
                                 store.editingProject = nil
                                 store.showNewProjectSheet = true
                             } label: {
@@ -54,10 +53,10 @@ struct RootShellView: View {
                                         .background(TKTheme.ink)
                                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     VStack(alignment: .leading, spacing: 1) {
-                                        Text("New Project")
+                                        Text(store.isRentalWorkspace ? "New Tenant" : "New Project")
                                             .font(.subheadline.weight(.bold))
                                             .foregroundStyle(TKTheme.ink)
-                                        Text("Client, contract & turf KPIs")
+                                        Text(store.isRentalWorkspace ? "Rent, due date & bond" : "Client, contract & turf KPIs")
                                             .font(.caption2)
                                             .foregroundStyle(TKTheme.secondaryInk)
                                     }
@@ -71,7 +70,7 @@ struct RootShellView: View {
                             .buttonStyle(.plain)
 
                             Button {
-                                showQuickAddMenu = false
+                                store.showQuickAddMenu = false
                                 store.showNewTaskSheet = true
                             } label: {
                                 HStack(spacing: 12) {
@@ -114,7 +113,7 @@ struct RootShellView: View {
                             let isActive = store.activeTab == tab
                             Button {
                                 withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
-                                    showQuickAddMenu = false
+                                    store.showQuickAddMenu = false
                                     store.activeTab = tab
                                 }
                             } label: {
@@ -136,7 +135,7 @@ struct RootShellView: View {
                                         }
                                     )
 
-                                    if tab == .inbox && !isActive && (store.overview?.counters.needsReply ?? 0) > 0 {
+                                    if tab == .inbox && !isActive && store.workspaceInboxUnreadCount > 0 {
                                         Circle()
                                             .fill(TKTheme.accentRed)
                                             .frame(width: 8, height: 8)
@@ -154,11 +153,11 @@ struct RootShellView: View {
 
                     Button {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
-                            showQuickAddMenu.toggle()
+                            store.showQuickAddMenu.toggle()
                         }
                     } label: {
                         WonderIcon(name: .plus, size: 20, color: .white)
-                            .rotationEffect(.degrees(showQuickAddMenu ? 45 : 0))
+                            .rotationEffect(.degrees(store.showQuickAddMenu ? 45 : 0))
                             .frame(width: 50, height: 50)
                             .tkLiquidGlassCapsule(dark: true)
                     }
@@ -319,7 +318,7 @@ struct WorkspaceDrawerOverlay: View {
                     ForEach(CompanyWorkspaceID.allCases) { company in
                         let isSelected = store.activeCompany == company
                         Button {
-                            store.activeCompany = company
+                            store.switchWorkspace(to: company)
                             store.showToast("Switched to \(company.name)")
                             withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
                                 store.showWorkspaceDrawer = false

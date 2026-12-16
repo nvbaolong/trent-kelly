@@ -24,10 +24,12 @@ export async function GET() {
     const unreadChats = conversations.filter((c) => c.unreadByTrent > 0).length;
     const unreadEmails = allEmails.filter((e) => e.status === "unread").length;
     const unreadLinkedIn = db.linkedin.filter((l) => l.status === "unread").length;
+    const tenantMessages = db.tenantMessages || [];
+    const unreadTenantSms = tenantMessages.filter((s) => s.status === "unread").length;
     const activeBookings = db.bookings.filter((b) => b.status === "confirmed").length;
     const newQuotes = db.quotes.filter((q) => q.status === "new").length;
 
-    // Unified real-time daily checklist synced across Inbox, Calendar & Fleet Quotes
+    // Unified real-time daily checklist synced across Inbox, Calendar, Rentals & Fleet Quotes
     const dailyChecklist: DailyChecklistItem[] = [
       ...conversations.slice(0, 6).map((c) => {
         const lastUserMsg =
@@ -44,9 +46,10 @@ export async function GET() {
         };
       }),
       ...allEmails
-        .slice(0, 6)
+        .slice(0, 8)
         .map((e) => ({
           id: `email:${e.id}`,
+          companyId: e.companyId,
           source: "email" as const,
           sourceId: e.id,
           title: `Reply to ${e.fromName}`,
@@ -54,6 +57,16 @@ export async function GET() {
           priority: "urgent" as const,
           done: e.status === "replied",
         })),
+      ...tenantMessages.slice(0, 6).map((s) => ({
+        id: `sms:${s.id}`,
+        companyId: "tk_rentals" as const,
+        source: "sms" as const,
+        sourceId: s.id,
+        title: `SMS: ${s.tenantName}`,
+        subtitle: `${s.property} · ${s.messages[s.messages.length - 1]?.body || ""}`,
+        priority: "urgent" as const,
+        done: s.status === "replied",
+      })),
       ...db.linkedin.slice(0, 4).map((l) => ({
         id: `linkedin:${l.id}`,
         source: "linkedin" as const,
@@ -65,12 +78,13 @@ export async function GET() {
       })),
       ...db.bookings
         .filter((b) => b.status !== "cancelled")
-        .slice(0, 6)
+        .slice(0, 8)
         .map((b) => ({
           id: `booking:${b.id}`,
+          companyId: b.companyId,
           source: "booking" as const,
           sourceId: b.id,
-          title: `Call with ${b.name}`,
+          title: b.companyId === "tk_rentals" ? b.name : `Call with ${b.name}`,
           subtitle: `${b.organization} · ${b.date} ${b.time}`,
           priority: "urgent" as const,
           done: b.status === "completed",
@@ -89,6 +103,7 @@ export async function GET() {
         })),
       ...(db.customTodos || []).map((t) => ({
         id: `custom:${t.id}`,
+        companyId: t.companyId,
         source: "custom" as const,
         sourceId: t.id,
         title: t.title,
@@ -98,10 +113,11 @@ export async function GET() {
       })),
     ];
 
-    const total = dailyChecklist.length;
-    const done = dailyChecklist.filter((i) => i.done).length;
+    const turfChecklist = dailyChecklist.filter((i) => i.companyId !== "tk_rentals");
+    const total = turfChecklist.length;
+    const done = turfChecklist.filter((i) => i.done).length;
     const remaining = total - done;
-    const urgentRemaining = dailyChecklist.filter((i) => !i.done && i.priority === "urgent").length;
+    const urgentRemaining = turfChecklist.filter((i) => !i.done && i.priority === "urgent").length;
     const pct = total > 0 ? Math.round((done / total) * 100) : 100;
 
     const { configured: googleConfigured } = getGoogleOAuthConfig();
@@ -120,6 +136,7 @@ export async function GET() {
         liveGmailCount: realGmail ? realGmail.length : 0,
       },
       linkedin: db.linkedin,
+      tenantMessages,
       bookings: db.bookings,
       quotes: db.quotes,
       machinery: db.machinery,
@@ -142,11 +159,12 @@ export async function GET() {
       },
       counters: {
         totalContacts:
-          conversations.length + allEmails.length + db.bookings.length + db.quotes.length,
-        needsReply: unreadChats + unreadEmails + unreadLinkedIn,
+          conversations.length + allEmails.length + db.bookings.length + db.quotes.length + tenantMessages.length,
+        needsReply: unreadChats + allEmails.filter((e) => e.companyId !== "tk_rentals" && e.status === "unread").length + unreadLinkedIn,
         unreadChats,
         unreadEmails,
         unreadLinkedIn,
+        unreadTenantSms,
         activeBookings,
         newQuotes,
       },

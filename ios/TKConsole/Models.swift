@@ -4,6 +4,7 @@ struct OverviewResponse: Codable {
     let analytics: AnalyticsPayload
     let conversations: [ConversationSession]
     let emails: [EmailThread]
+    let tenantMessages: [TenantMessageThread]?
     let googleAuth: GoogleAuthStatus?
     let linkedin: [LinkedInThread]
     let bookings: [BookingRecord]
@@ -67,6 +68,7 @@ struct ChatMessage: Codable, Identifiable, Hashable {
 
 struct EmailThread: Codable, Identifiable, Hashable {
     let id: String
+    let companyId: String?
     let fromName: String
     let fromEmail: String
     let organization: String
@@ -79,6 +81,17 @@ struct EmailThread: Codable, Identifiable, Hashable {
     var isLiveGmail: Bool {
         id.hasPrefix("gmail_")
     }
+}
+
+struct TenantMessageThread: Codable, Identifiable, Hashable {
+    let id: String
+    let companyId: String?
+    let tenantName: String
+    let phone: String
+    let property: String
+    let status: String
+    let updatedAt: String
+    let messages: [ThreadMessage]
 }
 
 struct LinkedInThread: Codable, Identifiable, Hashable {
@@ -101,6 +114,7 @@ struct ThreadMessage: Codable, Identifiable, Hashable {
 
 struct BookingRecord: Codable, Identifiable {
     let id: String
+    let companyId: String?
     let name: String
     let email: String?
     let organization: String
@@ -173,6 +187,11 @@ struct ProjectRecord: Codable, Identifiable, Hashable {
     let photos: [String]?
     let milestones: [ProjectMilestone]
     let notes: [ProjectNote]
+    let rentAmountAud: Double?
+    let rentPeriod: String?
+    let nextDueDate: String?
+    let rentStatus: String?
+    let bondAud: Double?
 }
 
 struct ProjectMilestone: Codable, Identifiable, Hashable {
@@ -196,6 +215,7 @@ struct ProjectNote: Codable, Identifiable, Hashable {
 
 struct CustomTodoRecord: Codable, Identifiable {
     let id: String
+    let companyId: String?
     let title: String
     let category: String
     let priority: String
@@ -204,6 +224,7 @@ struct CustomTodoRecord: Codable, Identifiable {
 
 struct DailyChecklistItem: Codable, Identifiable {
     let id: String
+    let companyId: String?
     let source: String
     let sourceId: String
     let title: String
@@ -226,6 +247,7 @@ struct CountersPayload: Codable {
     let unreadChats: Int
     let unreadEmails: Int
     let unreadLinkedIn: Int
+    let unreadTenantSms: Int?
     let activeBookings: Int
     let newQuotes: Int
 }
@@ -255,6 +277,11 @@ struct ProjectDraftInput {
     var visitsPlanned: String = "8"
     var equipmentAssigned: String = ""
     var photos: [String] = []
+    var rentAmountAud: String = "580"
+    var rentPeriod: String = "wk"
+    var nextDueDate: Date = Date()
+    var rentStatus: String = "paid"
+    var bondAud: String = "2320"
 }
 
 struct AIMessageItem: Identifiable {
@@ -295,6 +322,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 }
 
 enum InboxChannelTab: String, CaseIterable, Identifiable {
+    case sms = "Messages"
     case chat = "Chat"
     case email = "Email"
     case linkedin = "LinkedIn"

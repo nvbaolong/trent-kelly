@@ -77,7 +77,7 @@ const JOB_PHOTO_PRESETS = [
   { label: "Stadium", url: "/images/stadium-1.png" },
 ];
 
-type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy";
+type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy" | "tk_rentals";
 
 interface CompanyWorkspace {
   id: CompanyWorkspaceId;
@@ -161,6 +161,17 @@ const COMPANY_WORKSPACES: CompanyWorkspace[] = [
       { label: "SA · Adelaide", count: 4 },
     ],
   },
+  {
+    id: "tk_rentals",
+    name: "Kelly Rentals",
+    shortName: "KR",
+    tagline: "Property & Tenants · SA",
+    logoBg: "bg-[#6C3722]",
+    logoAccent: "#F2C94C",
+    analyticsScale: 0,
+    analyticsPages: [],
+    analyticsLocations: [{ label: "SA · Adelaide", count: 3 }],
+  },
 ];
 
 function CompanyLogoMark({
@@ -181,12 +192,16 @@ function CompanyLogoMark({
       ? "/images/logos/logo-tk-machinery.svg"
       : companyId === "tk_academy"
       ? "/images/logos/logo-22-yards.svg"
+      : companyId === "tk_rentals"
+      ? "/images/logo-tk-rentals.png"
       : "/images/logos/logo-tk-turf.svg";
   const alt =
     companyId === "tk_machinery"
       ? "TK Turf Machinery"
       : companyId === "tk_academy"
       ? "22 Yards Consulting"
+      : companyId === "tk_rentals"
+      ? "Kelly Rentals"
       : "TK Turf Services";
 
   return (
@@ -206,7 +221,7 @@ const TRENT_STATUS_PRESETS = [
 ];
 
 type MainTab = "home" | "inbox" | "schedule" | "business" | "settings" | "notifications";
-type InboxChannel = "chat" | "email" | "linkedin";
+type InboxChannel = "chat" | "email" | "linkedin" | "sms";
 type BusinessSubTab = "jobs" | "pitch" | "quotes" | "fleet";
 type SettingsSubTab = "ai" | "user" | "suggest";
 type TodoFilter = "all" | "pending" | "urgent" | "done";
@@ -232,12 +247,24 @@ interface ConversationSession {
 
 interface EmailThread {
   id: string;
+  companyId?: CompanyWorkspaceId;
   fromName: string;
   fromEmail: string;
   organization: string;
   subject: string;
   status: "unread" | "replied";
   createdAt: string;
+  updatedAt: string;
+  messages: Array<{ id: string; sender: "client" | "trent"; body: string; timestamp: string }>;
+}
+
+interface TenantMessageThread {
+  id: string;
+  companyId?: CompanyWorkspaceId;
+  tenantName: string;
+  phone: string;
+  property: string;
+  status: "unread" | "replied";
   updatedAt: string;
   messages: Array<{ id: string; sender: "client" | "trent"; body: string; timestamp: string }>;
 }
@@ -255,6 +282,7 @@ interface LinkedInThread {
 
 interface BookingRecord {
   id: string;
+  companyId?: CompanyWorkspaceId;
   date: string;
   time: string;
   name: string;
@@ -354,6 +382,7 @@ interface AdminData {
     liveGmailCount: number;
   };
   linkedin: LinkedInThread[];
+  tenantMessages?: TenantMessageThread[];
   bookings: BookingRecord[];
   quotes: QuoteRecord[];
   machinery: MachineryItem[];
@@ -374,7 +403,8 @@ interface AdminData {
   projects?: ProjectRecord[];
   dailyChecklist?: Array<{
     id: string;
-    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom";
+    companyId?: CompanyWorkspaceId;
+    source: "chat" | "email" | "linkedin" | "sms" | "booking" | "quote" | "custom";
     sourceId: string;
     title: string;
     subtitle: string;
@@ -394,6 +424,7 @@ interface AdminData {
     unreadChats: number;
     unreadEmails: number;
     unreadLinkedIn: number;
+    unreadTenantSms?: number;
     activeBookings: number;
     newQuotes: number;
   };
@@ -409,7 +440,13 @@ interface ProjectRecord {
   venue: string;
   startDate: string;
   targetEndDate: string;
-  contractType: "Season Retainer" | "Fixed Contract" | "Advisory + Supply" | "Tournament Prep";
+  contractType:
+    | "Season Retainer"
+    | "Fixed Contract"
+    | "Advisory + Supply"
+    | "Tournament Prep"
+    | "Fixed Lease"
+    | "Periodic Lease";
   contractValueAud: number;
   invoicedAud: number;
   status: "proposal" | "active" | "completed";
@@ -421,6 +458,11 @@ interface ProjectRecord {
   visitsCompleted: number;
   visitsPlanned: number;
   equipmentAssigned: string;
+  rentAmountAud?: number;
+  rentPeriod?: "wk" | "fn" | "mo";
+  nextDueDate?: string;
+  rentStatus?: "paid" | "due_soon" | "overdue";
+  bondAud?: number;
   photos?: string[];
   milestones: Array<{ id: string; label: string; done: boolean }>;
   notes: Array<{ id: string; body: string; createdAt: string }>;
@@ -446,6 +488,11 @@ const EMPTY_PROJECT_FORM = {
   visitsCompleted: "0",
   visitsPlanned: "10",
   equipmentAssigned: "MC22 Pro Wicket Mower",
+  rentAmountAud: "620",
+  rentPeriod: "wk" as "wk" | "fn" | "mo",
+  nextDueDate: "",
+  rentStatus: "paid" as "paid" | "due_soon" | "overdue",
+  bondAud: "2480",
   photos: [] as string[],
 };
 
@@ -727,7 +774,9 @@ export default function AdminPwaConsole() {
   const [showAddTaskDrawer, setShowAddTaskDrawer] = useState<boolean>(false);
   const [editingQuote, setEditingQuote] = useState<QuoteRecord | null>(null);
   const [quoteModalStatus, setQuoteModalStatus] = useState<"new" | "quoted" | "won">("quoted");
-  const [projectFilter, setProjectFilter] = useState<"all" | "active" | "proposal" | "completed">("all");
+  const [projectFilter, setProjectFilter] = useState<
+    "all" | "active" | "proposal" | "completed" | "paid" | "due_soon" | "overdue"
+  >("all");
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [projectModalOpen, setProjectModalOpen] = useState<boolean>(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -788,6 +837,7 @@ export default function AdminPwaConsole() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             mode: "extract_project",
+            companyId: activeCompanyId,
             instruction: clean,
             currentForm: detailProj
               ? { ...detailProj, photos: undefined, notes: undefined }
@@ -812,6 +862,7 @@ export default function AdminPwaConsole() {
             "targetEndDate",
             "scopeSummary",
             "equipmentAssigned",
+            "nextDueDate",
           ] as const;
           for (const k of textKeys) {
             if (fields[k] !== undefined && fields[k] !== null && String(fields[k]).trim() !== "") {
@@ -828,6 +879,8 @@ export default function AdminPwaConsole() {
             "cutHeightMm",
             "visitsCompleted",
             "visitsPlanned",
+            "rentAmountAud",
+            "bondAud",
           ] as const;
           for (const k of numKeys) {
             if (fields[k] !== undefined && fields[k] !== null && String(fields[k]).trim() !== "") {
@@ -837,6 +890,18 @@ export default function AdminPwaConsole() {
                 updatedKeys.push(k);
               }
             }
+          }
+          if (fields.rentPeriod === "wk" || fields.rentPeriod === "fn" || fields.rentPeriod === "mo") {
+            patch.rentPeriod = fields.rentPeriod;
+            updatedKeys.push("rentPeriod");
+          }
+          if (
+            fields.rentStatus === "paid" ||
+            fields.rentStatus === "due_soon" ||
+            fields.rentStatus === "overdue"
+          ) {
+            patch.rentStatus = fields.rentStatus;
+            updatedKeys.push("rentStatus");
           }
           if (
             fields.contractType === "Season Retainer" ||
@@ -892,6 +957,9 @@ export default function AdminPwaConsole() {
               "visitsCompleted",
               "visitsPlanned",
               "equipmentAssigned",
+              "rentAmountAud",
+              "nextDueDate",
+              "bondAud",
             ] as const;
             for (const k of strKeys) {
               if (
@@ -919,6 +987,18 @@ export default function AdminPwaConsole() {
             ) {
               next.status = fields.status;
               updatedKeys.push("status");
+            }
+            if (fields.rentPeriod === "wk" || fields.rentPeriod === "fn" || fields.rentPeriod === "mo") {
+              next.rentPeriod = fields.rentPeriod;
+              updatedKeys.push("rentPeriod");
+            }
+            if (
+              fields.rentStatus === "paid" ||
+              fields.rentStatus === "due_soon" ||
+              fields.rentStatus === "overdue"
+            ) {
+              next.rentStatus = fields.rentStatus;
+              updatedKeys.push("rentStatus");
             }
             return next;
           });
@@ -1139,11 +1219,21 @@ export default function AdminPwaConsole() {
   const activeCompany =
     COMPANY_WORKSPACES.find((c) => c.id === activeCompanyId) || COMPANY_WORKSPACES[0];
 
+  const isRentalWorkspace = activeCompanyId === "tk_rentals";
+
   const switchCompany = useCallback((nextId: CompanyWorkspaceId, showToast = false) => {
     setActiveCompanyId(nextId);
     setCompanyMenuOpen(false);
     setOpenProjectId(null);
     setProjectModalOpen(false);
+    setOpenThreadId(null);
+    setProjectFilter("all");
+    setInboxChannel((prev) => {
+      if (nextId === "tk_rentals") {
+        return prev === "email" || prev === "sms" ? prev : "sms";
+      }
+      return prev === "sms" ? "email" : prev;
+    });
     if (showToast) {
       const found = COMPANY_WORKSPACES.find((c) => c.id === nextId);
       if (found) {
@@ -1814,7 +1904,7 @@ export default function AdminPwaConsole() {
   };
 
   const activeChat =
-    inboxChannel === "chat"
+    !isRentalWorkspace && inboxChannel === "chat"
       ? data?.conversations.find((c) => c.id === openThreadId) || null
       : null;
   const activeEmail =
@@ -1822,13 +1912,17 @@ export default function AdminPwaConsole() {
       ? data?.emails.find((e) => e.id === openThreadId) || null
       : null;
   const activeLinkedIn =
-    inboxChannel === "linkedin"
+    !isRentalWorkspace && inboxChannel === "linkedin"
       ? data?.linkedin.find((l) => l.id === openThreadId) || null
+      : null;
+  const activeTenantSms =
+    isRentalWorkspace && inboxChannel === "sms"
+      ? (data?.tenantMessages || []).find((s) => s.id === openThreadId) || null
       : null;
 
   const generateAiDraft = useCallback(
     async (
-      channel: "chat" | "email" | "linkedin",
+      channel: "chat" | "email" | "linkedin" | "sms",
       senderName: string,
       context: string,
       toneHint = "",
@@ -1859,7 +1953,7 @@ export default function AdminPwaConsole() {
     []
   );
 
-  const openInboxThread = (channel: "chat" | "email" | "linkedin", id: string) => {
+  const openInboxThread = (channel: "chat" | "email" | "linkedin" | "sms", id: string) => {
     setAiModalOpen(false);
     setActiveTab("inbox");
     setInboxChannel(channel);
@@ -1933,6 +2027,12 @@ export default function AdminPwaConsole() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "reply_linkedin", threadId: activeLinkedIn.id, body: text }),
+      });
+    } else if (activeTenantSms) {
+      await fetch("/api/admin/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reply_tenant_sms", threadId: activeTenantSms.id, body: text }),
       });
     }
 
@@ -2020,7 +2120,7 @@ export default function AdminPwaConsole() {
   };
 
   const handleToggleChecklistItem = async (
-    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom",
+    source: "chat" | "email" | "linkedin" | "sms" | "booking" | "quote" | "custom",
     sourceId: string,
     done: boolean
   ) => {
@@ -2051,6 +2151,7 @@ export default function AdminPwaConsole() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "create_custom_todo",
+        companyId: activeCompanyId,
         title: newTodoTitle.trim(),
         category: fullCategory,
         priority: newTodoPriority,
@@ -2173,9 +2274,25 @@ export default function AdminPwaConsole() {
     (p) => (p.companyId || "tk_turf") === activeCompanyId
   );
 
+  const workspaceEmails = (data?.emails || []).filter((e) =>
+    isRentalWorkspace
+      ? e.companyId === "tk_rentals" || e.id.startsWith("gmail_")
+      : e.companyId !== "tk_rentals"
+  );
+
+  const workspaceTenantSms = data?.tenantMessages || [];
+
+  const workspaceBookings = (data?.bookings || []).filter((b) =>
+    isRentalWorkspace ? b.companyId === "tk_rentals" : b.companyId !== "tk_rentals"
+  );
+
+  const workspaceChecklist = (data?.dailyChecklist || []).filter((i) =>
+    isRentalWorkspace ? i.companyId === "tk_rentals" : i.companyId !== "tk_rentals"
+  );
+
   const isSubPageWithBack =
     activeTab === "notifications" ||
-    (activeTab === "inbox" && Boolean(activeChat || activeEmail || activeLinkedIn)) ||
+    (activeTab === "inbox" && Boolean(activeChat || activeEmail || activeLinkedIn || activeTenantSms)) ||
     (activeTab === "business" && (Boolean(openProjectId) || projectModalOpen));
 
   const filteredBookings = (data?.bookings || []).filter((b) =>
@@ -2211,6 +2328,69 @@ export default function AdminPwaConsole() {
     onTap: () => void;
   }> = [];
 
+  if (isRentalWorkspace) {
+    const overdueTenant = workspaceProjects.find((p) => p.rentStatus === "overdue");
+    const unreadSms = workspaceTenantSms.find((s) => s.status === "unread");
+    const unreadRentalEm = workspaceEmails.find((e) => e.status === "unread");
+    const upcomingRentalVisit = workspaceBookings.find((b) => b.status === "confirmed");
+
+    if (overdueTenant) {
+      aiSuggestedTodos.push({
+        id: `todo_rent_${overdueTenant.id}`,
+        tag: "Rent Overdue",
+        priority: "urgent",
+        title: `${overdueTenant.clientName} · $${overdueTenant.rentAmountAud || 0}/${overdueTenant.rentPeriod || "wk"}`,
+        subtitle: `${overdueTenant.venue || overdueTenant.name} · Due ${overdueTenant.nextDueDate || "now"}`,
+        cardStyle: "bg-white border border-black/[0.04]",
+        ctaLabel: "Open Tenant",
+        onTap: () => {
+          setAiModalOpen(false);
+          setActiveTab("business");
+          setOpenProjectId(overdueTenant.id);
+        },
+      });
+    }
+    if (unreadSms) {
+      aiSuggestedTodos.push({
+        id: `todo_sms_${unreadSms.id}`,
+        tag: "Tenant SMS",
+        priority: "urgent",
+        title: `Message ${unreadSms.tenantName}`,
+        subtitle: unreadSms.property,
+        cardStyle: "bg-white border border-black/[0.04]",
+        ctaLabel: "Open Message",
+        onTap: () => openInboxThread("sms", unreadSms.id),
+      });
+    }
+    if (unreadRentalEm) {
+      aiSuggestedTodos.push({
+        id: `todo_rem_${unreadRentalEm.id}`,
+        tag: "Email",
+        priority: "urgent",
+        title: `Reply to ${unreadRentalEm.fromName}`,
+        subtitle: unreadRentalEm.subject,
+        cardStyle: "bg-white border border-black/[0.04]",
+        ctaLabel: "Open Email",
+        onTap: () => openInboxThread("email", unreadRentalEm.id),
+      });
+    }
+    if (upcomingRentalVisit) {
+      aiSuggestedTodos.push({
+        id: `todo_rvisit_${upcomingRentalVisit.id}`,
+        tag: "Calendar",
+        priority: "later",
+        title: upcomingRentalVisit.name,
+        subtitle: `${upcomingRentalVisit.date} · ${upcomingRentalVisit.time}`,
+        cardStyle: "bg-white border border-black/[0.04]",
+        ctaLabel: "View Calendar",
+        onTap: () => {
+          setAiModalOpen(false);
+          setActiveTab("schedule");
+          setSelectedCalDate(upcomingRentalVisit.date);
+        },
+      });
+    }
+  } else {
   if (nextUnreadChat) {
     const visitorMsgs = nextUnreadChat.messages.filter((m) => m.role === "user");
     const lastVisitorMsg =
@@ -2289,6 +2469,7 @@ export default function AdminPwaConsole() {
       },
     });
   }
+  }
 
   const aiIdleQuickSuggestions = [
     {
@@ -2319,7 +2500,53 @@ export default function AdminPwaConsole() {
     }> = [];
     const allProjects = data?.projects || [];
     const workspaceNameOf = (cid?: CompanyWorkspaceId) =>
-      cid === "tk_machinery" ? "TK Machinery" : cid === "tk_academy" ? "22 Yards" : "TK Turf";
+      cid === "tk_machinery"
+        ? "TK Machinery"
+        : cid === "tk_academy"
+        ? "22 Yards"
+        : cid === "tk_rentals"
+        ? "Kelly Rentals"
+        : "TK Turf";
+
+    if (isRentalWorkspace) {
+      const overdueTenant = workspaceProjects.find((p) => p.rentStatus === "overdue");
+      if (overdueTenant) {
+        list.push({
+          id: `sug_rent_ov_${overdueTenant.id}`,
+          tag: "Overdue Rent",
+          text: `${overdueTenant.clientName} · $${overdueTenant.rentAmountAud || overdueTenant.contractValueAud}/${overdueTenant.rentPeriod || "wk"} overdue`,
+          prompt: `Draft a polite SMS reminder to ${overdueTenant.clientName} about their $${overdueTenant.rentAmountAud || overdueTenant.contractValueAud} overdue rent.`,
+          onOpen: () => {
+            setOpenProjectId(overdueTenant.id);
+            setActiveTab("business");
+          },
+        });
+      }
+      const unreadSms = workspaceTenantSms.find((s) => s.status === "unread");
+      if (unreadSms) {
+        list.push({
+          id: `sug_rent_sms_${unreadSms.id}`,
+          tag: "Tenant SMS",
+          text: `Reply to ${unreadSms.tenantName} (${unreadSms.property.split(",")[0]})`,
+          prompt: `Draft a quick reply to ${unreadSms.tenantName}'s SMS.`,
+          onOpen: () => openInboxThread("sms", unreadSms.id),
+        });
+      }
+      const nextInsp = workspaceBookings.find((b) => b.status === "confirmed");
+      if (nextInsp) {
+        list.push({
+          id: `sug_rent_bk_${nextInsp.id}`,
+          tag: "Calendar",
+          text: `${nextInsp.name} · ${nextInsp.date} ${nextInsp.time}`,
+          prompt: `Summarize upcoming rental inspection: ${nextInsp.name}.`,
+          onOpen: () => {
+            setActiveTab("schedule");
+            setSelectedCalDate(nextInsp.date);
+          },
+        });
+      }
+      return list;
+    }
 
     // 1. Weather / high-moisture pitch check context across all turf projects
     const wetProject = allProjects.find(
@@ -2445,7 +2672,7 @@ export default function AdminPwaConsole() {
 
   // Warm white cards with restrained red / amber / green accents ONLY on vertical bars & label pills
   const getTaskPastelTheme = (
-    source: "chat" | "email" | "linkedin" | "booking" | "quote" | "custom",
+    source: "chat" | "email" | "linkedin" | "sms" | "booking" | "quote" | "custom",
     priority: "urgent" | "later",
     done: boolean
   ) => {
@@ -2488,19 +2715,24 @@ export default function AdminPwaConsole() {
       id: "inbox",
       label: "Inbox",
       icon: <InboxUnreadBold size={19} />,
-      badge: data?.counters.needsReply || 0,
+      badge: isRentalWorkspace
+        ? workspaceTenantSms.filter((s) => s.status === "unread").length +
+          workspaceEmails.filter((e) => e.status === "unread").length
+        : data?.counters.needsReply || 0,
     },
     {
       id: "schedule",
       label: "Schedule",
       icon: <CalendarMarkBold size={19} />,
-      badge: data?.checklistSummary?.remaining || 0,
+      badge: workspaceChecklist.filter((i) => !i.done).length,
     },
     {
       id: "business",
-      label: "Projects",
+      label: isRentalWorkspace ? "Tenants" : "Projects",
       icon: <CaseRoundMinimalisticBold size={19} />,
-      badge: workspaceProjects.filter((p) => p.status === "active").length,
+      badge: isRentalWorkspace
+        ? workspaceProjects.filter((p) => p.rentStatus === "overdue" || p.rentStatus === "due_soon").length
+        : workspaceProjects.filter((p) => p.status === "active").length,
     },
   ];
 
@@ -2509,6 +2741,8 @@ export default function AdminPwaConsole() {
     id: string;
     category:
       | "Email"
+      | "Tenant SMS"
+      | "Rent"
       | "Live Chat"
       | "LinkedIn"
       | "Schedule"
@@ -2527,8 +2761,79 @@ export default function AdminPwaConsole() {
   }> = [];
 
   if (data) {
+    if (isRentalWorkspace) {
+      // Rentals notifications: Overdue Rent, Unread Tenant SMS, Unread Rental Emails, Upcoming Property Visits
+      for (const proj of workspaceProjects.filter((p) => p.rentStatus === "overdue" || p.rentStatus === "due_soon")) {
+        const isOver = proj.rentStatus === "overdue";
+        notificationItems.push({
+          id: `notif_rent_${proj.id}`,
+          category: "Rent",
+          title: `${proj.clientName} · $${(proj.rentAmountAud || 0).toLocaleString()}/${proj.rentPeriod || "wk"}`,
+          subtitle: `${proj.venue || proj.name} · ${isOver ? "Overdue" : "Due"} ${proj.nextDueDate || ""}`,
+          actionLabel: "Open tenant",
+          time: proj.updatedAt || proj.startDate,
+          accentBg: isOver ? "bg-[#FDECEB]" : "bg-[#FFF7DC]",
+          accentText: isOver ? "text-[#C53929]" : "text-[#8A6412]",
+          dotColor: isOver ? "bg-[#E54D3E]" : "bg-[#E5A00D]",
+          onOpen: () => {
+            setOpenThreadId(null);
+            setProjectModalOpen(false);
+            setActiveTab("business");
+            setOpenProjectId(proj.id);
+          },
+        });
+      }
+      for (const sms of workspaceTenantSms.filter((s) => s.status === "unread")) {
+        const lastMsg = sms.messages[sms.messages.length - 1]?.body || sms.property;
+        notificationItems.push({
+          id: `notif_sms_${sms.id}`,
+          category: "Tenant SMS",
+          title: `${sms.tenantName} · ${sms.property}`,
+          subtitle: lastMsg,
+          actionLabel: "Reply to message",
+          time: sms.updatedAt,
+          accentBg: "bg-[#EAF1FE]",
+          accentText: "text-[#1E4FA8]",
+          dotColor: "bg-[#2F6FDB]",
+          onOpen: () => openInboxThread("sms", sms.id),
+        });
+      }
+      for (const em of workspaceEmails.filter((x) => x.status === "unread")) {
+        notificationItems.push({
+          id: `notif_rem_${em.id}`,
+          category: "Email",
+          title: `${em.fromName} · ${em.subject}`,
+          subtitle: em.organization,
+          actionLabel: "Open email",
+          time: em.updatedAt,
+          accentBg: "bg-[#FDECEB]",
+          accentText: "text-[#C53929]",
+          dotColor: "bg-[#E54D3E]",
+          onOpen: () => openInboxThread("email", em.id),
+        });
+      }
+      for (const b of workspaceBookings.filter((x) => x.status === "confirmed")) {
+        notificationItems.push({
+          id: `notif_rbook_${b.id}`,
+          category: "Schedule",
+          title: b.name,
+          subtitle: `${b.organization} · ${b.date} at ${b.time}`,
+          actionLabel: "View on calendar",
+          time: b.createdAt,
+          accentBg: "bg-[#E8F6EE]",
+          accentText: "text-[#1F7A4D]",
+          dotColor: "bg-[#1F7A4D]",
+          onOpen: () => {
+            setOpenThreadId(null);
+            setOpenProjectId(null);
+            setActiveTab("schedule");
+            setSelectedCalDate(b.date);
+          },
+        });
+      }
+    } else {
     // 1. Unread Primary Emails (Gmail + Demo) -> opens exact Email Thread Detail
-    for (const em of data.emails.filter((x) => x.status === "unread")) {
+    for (const em of workspaceEmails.filter((x) => x.status === "unread")) {
       notificationItems.push({
         id: `notif_email_${em.id}`,
         category: "Email",
@@ -2679,6 +2984,7 @@ export default function AdminPwaConsole() {
           setSettingsSubTab("suggest");
         },
       });
+    }
     }
   }
   const notificationCount = notificationItems.length;
@@ -3180,7 +3486,7 @@ export default function AdminPwaConsole() {
                   </button>
                 </div>
               </header>
-            ) : (activeTab === "inbox" && (activeChat || activeEmail || activeLinkedIn)) ||
+            ) : (activeTab === "inbox" && (activeChat || activeEmail || activeLinkedIn || activeTenantSms)) ||
               (activeTab === "business" && (openProjectId || projectModalOpen)) ? null : (
               <header className="pb-4 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
@@ -3200,7 +3506,9 @@ export default function AdminPwaConsole() {
                       : activeTab === "schedule"
                       ? "Schedule"
                       : activeTab === "business"
-                      ? "Projects"
+                      ? isRentalWorkspace
+                        ? "Tenants"
+                        : "Projects"
                       : activeTab === "settings"
                       ? "Settings"
                       : "Notifications"}
@@ -3233,12 +3541,18 @@ export default function AdminPwaConsole() {
                 <div className="space-y-5">
                   {/* 1. Performance / All-Workspaces AI Summary Card (Covers ALL 3 Businesses + 5s Rotating Next-Action Suggest) */}
                   {(() => {
-                    const summary = data.checklistSummary || {
-                      total: aiSuggestedTodos.length,
-                      done: 0,
-                      remaining: aiSuggestedTodos.length,
-                      urgentRemaining: urgentCount,
-                      pct: aiSuggestedTodos.length === 0 ? 100 : 0,
+                    const summaryTotal = workspaceChecklist.length;
+                    const summaryDone = workspaceChecklist.filter((i) => i.done).length;
+                    const summaryRemaining = summaryTotal - summaryDone;
+                    const summaryUrgent = workspaceChecklist.filter(
+                      (i) => !i.done && i.priority === "urgent"
+                    ).length;
+                    const summary = {
+                      total: summaryTotal,
+                      done: summaryDone,
+                      remaining: summaryRemaining,
+                      urgentRemaining: summaryUrgent,
+                      pct: summaryTotal > 0 ? Math.round((summaryDone / summaryTotal) * 100) : 100,
                     };
                     const clampedPct = Math.max(0, Math.min(100, summary.pct));
                     const activeSuggestion =
@@ -3282,7 +3596,11 @@ export default function AdminPwaConsole() {
                             </p>
                             <p className="text-xs text-[#7A7772] mt-0.5 truncate">
                               {summary.urgentRemaining > 0
-                                ? `${summary.urgentRemaining} urgent across all businesses`
+                                ? isRentalWorkspace
+                                  ? `${summary.urgentRemaining} urgent · rent & messages`
+                                  : `${summary.urgentRemaining} urgent across all businesses`
+                                : isRentalWorkspace
+                                ? "All rents & properties on track"
                                 : "All businesses on track"}
                             </p>
                           </div>
@@ -3404,7 +3722,7 @@ export default function AdminPwaConsole() {
                   {/* 2. Borderless Minimal Calendar Section on Home (Matches Schedule Active/Inactive Strip) */}
                   {(() => {
                     const activeHomeIso = selectedCalDate || baseTodayIso;
-                    const activeDayMeetings = data.bookings.filter(
+                    const activeDayMeetings = workspaceBookings.filter(
                       (b) => b.status === "confirmed" && b.date === activeHomeIso
                     );
                     return (
@@ -3426,7 +3744,7 @@ export default function AdminPwaConsole() {
                         {/* 7-Day Strip (Same White Active Pill / Transparent Inactive Style as Schedule!) */}
                         <div className="grid grid-cols-7 gap-1 text-center">
                           {calendarStrip.map((d) => {
-                            const hasCall = data.bookings.some(
+                            const hasCall = workspaceBookings.some(
                               (b) => b.status === "confirmed" && b.date === d.iso
                             );
                             const isBlackout = data.blackoutDates.includes(d.iso);
@@ -3553,9 +3871,9 @@ export default function AdminPwaConsole() {
 
                     {tasksExpanded && (
                       <>
-                        {data.dailyChecklist && data.dailyChecklist.length > 0 ? (
+                        {workspaceChecklist.length > 0 ? (
                           <div className="space-y-2.5">
-                            {data.dailyChecklist.slice(0, 4).map((item) => {
+                            {workspaceChecklist.slice(0, 4).map((item) => {
                               const theme = getTaskPastelTheme(
                                 item.source,
                                 item.priority,
@@ -3577,7 +3895,8 @@ export default function AdminPwaConsole() {
                                           if (
                                             item.source === "chat" ||
                                             item.source === "email" ||
-                                            item.source === "linkedin"
+                                            item.source === "linkedin" ||
+                                            item.source === "sms"
                                           ) {
                                             setActiveTab("inbox");
                                             setInboxChannel(item.source);
@@ -3661,16 +3980,16 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 3.5. Active Projects Horizontal Scroll Section (Reference: "Projects" Cards + Thin Charcoal Progress Bar) */}
+                  {/* 3.5. Active Projects / Tenants Horizontal Scroll Section */}
                   {(() => {
-                    const activeWorkspaceProjects = workspaceProjects.filter(
-                      (p) => p.status === "active"
-                    );
+                    const activeWorkspaceProjects = isRentalWorkspace
+                      ? workspaceProjects
+                      : workspaceProjects.filter((p) => p.status === "active");
                     return (
                       <div className="space-y-3">
                         <div className="flex items-center justify-between px-1">
                           <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#1C1C1C]">
-                            Projects
+                            {isRentalWorkspace ? "Tenants" : "Projects"}
                           </h2>
                           <button
                             type="button"
@@ -3689,6 +4008,67 @@ export default function AdminPwaConsole() {
                         {activeWorkspaceProjects.length > 0 ? (
                           <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory pb-1 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
                             {activeWorkspaceProjects.map((p) => {
+                              if (isRentalWorkspace) {
+                                const rStatus = p.rentStatus || "paid";
+                                const rPill =
+                                  rStatus === "overdue"
+                                    ? "bg-[#C43E32]/[0.11] text-[#C43E32] border border-[#C43E32]/25"
+                                    : rStatus === "due_soon"
+                                    ? "bg-[#E59F1A]/[0.14] text-[#A36A00] border border-[#E59F1A]/30"
+                                    : "bg-[#1F7A47]/[0.11] text-[#1F7A47] border border-[#1F7A47]/25";
+                                const rLabel =
+                                  rStatus === "overdue"
+                                    ? "Overdue"
+                                    : rStatus === "due_soon"
+                                    ? "Due Soon"
+                                    : "Paid";
+                                const rentVal = p.rentAmountAud || p.contractValueAud;
+                                const perLabel =
+                                  p.rentPeriod === "mo" ? "mo" : p.rentPeriod === "fn" ? "fn" : "wk";
+                                return (
+                                  <div
+                                    key={p.id}
+                                    onClick={() => {
+                                      setProjectModalOpen(false);
+                                      setOpenProjectId(p.id);
+                                      setActiveTab("business");
+                                    }}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        setProjectModalOpen(false);
+                                        setOpenProjectId(p.id);
+                                        setActiveTab("business");
+                                      }
+                                    }}
+                                    className="snap-start shrink-0 w-[236px] bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3 cursor-pointer hover:shadow-[0_6px_20px_rgba(28,26,23,0.06)] transition-shadow"
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <h3 className="text-sm font-bold text-[#1C1C1C] truncate">
+                                          {p.clientName}
+                                        </h3>
+                                        <p className="text-xs text-[#7A7772] truncate mt-0.5">
+                                          {p.name}
+                                        </p>
+                                      </div>
+                                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${rPill}`}>
+                                        {rLabel}
+                                      </span>
+                                    </div>
+                                    <div className="pt-2 border-t border-[#F2F0EC] flex items-center justify-between text-xs">
+                                      <span className="font-mono font-extrabold text-[#1C1C1C]">
+                                        ${rentVal.toLocaleString()}/{perLabel}
+                                      </span>
+                                      <span className="text-[11px] font-mono text-[#7A7772]">
+                                        Due {p.nextDueDate || "—"}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              }
+
                               const pct =
                                 p.milestones && p.milestones.length > 0
                                   ? Math.round(
@@ -3803,7 +4183,8 @@ export default function AdminPwaConsole() {
                     );
                   })()}
 
-                  {/* 4. Analytics Row — Clean Monochrome & Striped Editorial Charts */}
+                  {/* 4. Analytics Row — Clean Monochrome & Striped Editorial Charts (Hidden in Rentals workspace) */}
+                  {!isRentalWorkspace && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                     <div className="bg-white rounded-[24px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-5 space-y-4">
                       <div className="flex items-center justify-between">
@@ -3926,6 +4307,7 @@ export default function AdminPwaConsole() {
                       </div>
                     </div>
                   </div>
+                  )}
                 </div>
               )}
 
@@ -3987,31 +4369,47 @@ export default function AdminPwaConsole() {
                  ============================================================= */}
               {activeTab === "inbox" && (
                 <div className="space-y-3.5">
-                  {!(activeChat || activeEmail || activeLinkedIn) ? (
+                  {!(activeChat || activeEmail || activeLinkedIn || activeTenantSms) ? (
                     /* ---------- GMAIL INBOX LIST VIEW ---------- */
                     <>
-                      {/* Channel Tabs (Chat / Email / LinkedIn) with Unread Counters */}
+                      {/* Channel Tabs: Rentals = Messages (SMS) + Email ONLY; Turf = Chat / Email / LinkedIn */}
                       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                        {[
-                          {
-                            id: "chat" as const,
-                            label: "Chat",
-                            unread: data.conversations.filter((c) => c.unreadByTrent > 0).length,
-                            total: data.conversations.length,
-                          },
-                          {
-                            id: "email" as const,
-                            label: "Email",
-                            unread: data.emails.filter((e) => e.status === "unread").length,
-                            total: data.emails.length,
-                          },
-                          {
-                            id: "linkedin" as const,
-                            label: "LinkedIn",
-                            unread: data.linkedin.filter((l) => l.status === "unread").length,
-                            total: data.linkedin.length,
-                          },
-                        ].map((ch) => {
+                        {(isRentalWorkspace
+                          ? [
+                              {
+                                id: "sms" as const,
+                                label: "Messages",
+                                unread: workspaceTenantSms.filter((s) => s.status === "unread").length,
+                                total: workspaceTenantSms.length,
+                              },
+                              {
+                                id: "email" as const,
+                                label: "Email",
+                                unread: workspaceEmails.filter((e) => e.status === "unread").length,
+                                total: workspaceEmails.length,
+                              },
+                            ]
+                          : [
+                              {
+                                id: "chat" as const,
+                                label: "Chat",
+                                unread: data.conversations.filter((c) => c.unreadByTrent > 0).length,
+                                total: data.conversations.length,
+                              },
+                              {
+                                id: "email" as const,
+                                label: "Email",
+                                unread: workspaceEmails.filter((e) => e.status === "unread").length,
+                                total: workspaceEmails.length,
+                              },
+                              {
+                                id: "linkedin" as const,
+                                label: "LinkedIn",
+                                unread: data.linkedin.filter((l) => l.status === "unread").length,
+                                total: data.linkedin.length,
+                              },
+                            ]
+                        ).map((ch) => {
                           const selected = inboxChannel === ch.id;
                           return (
                             <button
@@ -4139,13 +4537,109 @@ export default function AdminPwaConsole() {
                             })
                           ))}
 
+                        {inboxChannel === "sms" &&
+                          (workspaceTenantSms.length === 0 ? (
+                            <div className="p-10 text-center text-xs text-[#8A857D]">
+                              No tenant messages yet.
+                            </div>
+                          ) : (
+                            workspaceTenantSms.map((sms) => {
+                              const isUnread = sms.status === "unread";
+                              const lastBody =
+                                sms.messages[sms.messages.length - 1]?.body || sms.property;
+                              const initial = sms.tenantName.trim().charAt(0).toUpperCase() || "T";
+                              return (
+                                <div
+                                  key={sms.id}
+                                  onClick={() => openInboxThread("sms", sms.id)}
+                                  role="button"
+                                  tabIndex={0}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                      openInboxThread("sms", sms.id);
+                                    }
+                                  }}
+                                  className={`px-4 py-3.5 flex items-start gap-3 transition-colors cursor-pointer ${
+                                    isUnread
+                                      ? "bg-[#FCFBF9] hover:bg-[#F7F5F0]"
+                                      : "bg-white hover:bg-[#FAF9F6]"
+                                  }`}
+                                >
+                                  <div
+                                    className={`size-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ${
+                                      isUnread
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "bg-[#F3F2EF] text-[#8E8B86]"
+                                    }`}
+                                  >
+                                    {initial}
+                                  </div>
+                                  <div className="flex-1 min-w-0 space-y-0.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {isUnread && (
+                                          <span className="size-2 rounded-full bg-[#E54D3E] shrink-0" />
+                                        )}
+                                        <p
+                                          className={`text-sm truncate ${
+                                            isUnread
+                                              ? "font-bold text-[#1C1C1C]"
+                                              : "font-semibold text-[#7A7772]"
+                                          }`}
+                                        >
+                                          {sms.tenantName}
+                                        </p>
+                                      </div>
+                                      <span
+                                        className={`text-[11px] font-mono shrink-0 ${
+                                          isUnread
+                                            ? "font-bold text-[#1C1C1C]"
+                                            : "text-[#9A9792]"
+                                        }`}
+                                      >
+                                        {timeAgo(sms.updatedAt)}
+                                      </span>
+                                    </div>
+                                    <p
+                                      className={`text-xs truncate ${
+                                        isUnread
+                                          ? "font-semibold text-[#1C1C1C]"
+                                          : "font-medium text-[#7A7772]"
+                                      }`}
+                                    >
+                                      {sms.property}
+                                    </p>
+                                    <p className="text-xs text-[#8E8B86] line-clamp-1">
+                                      {lastBody}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleToggleChecklistItem("sms", sms.id, isUnread);
+                                    }}
+                                    aria-label={isUnread ? "Mark as replied" : "Mark as unread"}
+                                    className={`mt-1 size-7 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                                      !isUnread
+                                        ? "bg-[#F3F2EF] text-[#1C1C1C]"
+                                        : "hover:bg-[#F3F2EF] text-[#CFCBC4]"
+                                    }`}
+                                  >
+                                    <CheckCircleBold size={17} />
+                                  </button>
+                                </div>
+                              );
+                            })
+                          ))}
+
                         {inboxChannel === "email" &&
-                          (data.emails.length === 0 ? (
+                          (workspaceEmails.length === 0 ? (
                             <div className="p-10 text-center text-xs text-[#8A857D]">
                               No emails yet.
                             </div>
                           ) : (
-                            data.emails.map((em) => {
+                            workspaceEmails.map((em) => {
                               const isUnread = em.status === "unread";
                               const lastBody =
                                 em.messages[em.messages.length - 1]?.body || em.subject;
@@ -4337,6 +4831,8 @@ export default function AdminPwaConsole() {
                     (() => {
                       const senderName = activeChat
                         ? activeChat.visitorName || `Visitor · ${activeChat.id.slice(-5)}`
+                        : activeTenantSms
+                        ? activeTenantSms.tenantName
                         : activeEmail
                         ? activeEmail.fromName
                         : activeLinkedIn
@@ -4344,6 +4840,8 @@ export default function AdminPwaConsole() {
                         : "Client";
                       const subjectLine = activeChat
                         ? activeChat.visitorOrg || "Website Live Chat"
+                        : activeTenantSms
+                        ? activeTenantSms.property
                         : activeEmail
                         ? activeEmail.subject
                         : activeLinkedIn
@@ -4351,12 +4849,16 @@ export default function AdminPwaConsole() {
                         : "";
                       const channelLabel = activeChat
                         ? "Live Chat"
+                        : activeTenantSms
+                        ? "SMS"
                         : activeEmail
                         ? "Email"
                         : "LinkedIn";
                       const channelBadge = "bg-[#F3F2EF] text-[#1C1C1C]";
                       const isDone = activeChat
                         ? activeChat.unreadByTrent === 0
+                        : activeTenantSms
+                        ? activeTenantSms.status === "replied"
                         : activeEmail
                         ? activeEmail.status === "replied"
                         : activeLinkedIn
@@ -4364,12 +4866,20 @@ export default function AdminPwaConsole() {
                         : false;
                       const threadSource = activeChat
                         ? "chat"
+                        : activeTenantSms
+                        ? "sms"
                         : activeEmail
                         ? "email"
                         : "linkedin";
-                      const threadId = activeChat?.id || activeEmail?.id || activeLinkedIn?.id || "";
+                      const threadId =
+                        activeChat?.id ||
+                        activeTenantSms?.id ||
+                        activeEmail?.id ||
+                        activeLinkedIn?.id ||
+                        "";
                       const latestClientText =
                         activeChat?.messages[activeChat.messages.length - 1]?.content ||
+                        activeTenantSms?.messages[activeTenantSms.messages.length - 1]?.body ||
                         activeEmail?.messages[activeEmail.messages.length - 1]?.body ||
                         activeLinkedIn?.messages[activeLinkedIn.messages.length - 1]?.body ||
                         subjectLine;
@@ -4488,7 +4998,9 @@ export default function AdminPwaConsole() {
                                   {senderName}
                                 </p>
                                 <p className="text-[11px] text-[#8A857D] truncate">
-                                  {activeEmail
+                                  {activeTenantSms
+                                    ? `${activeTenantSms.property} · ${activeTenantSms.phone}`
+                                    : activeEmail
                                     ? `${activeEmail.organization} · ${activeEmail.fromEmail}`
                                     : activeLinkedIn
                                     ? activeLinkedIn.company
@@ -4528,6 +5040,32 @@ export default function AdminPwaConsole() {
                                   </div>
                                   <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${m.role === "trent" ? "text-white/95" : "text-[#1C1C1C]"}`}>
                                     {m.content}
+                                  </p>
+                                </div>
+                              );
+                            })}
+
+                            {activeTenantSms?.messages.map((m) => {
+                              const isFromTenant = m.sender === "client";
+                              return (
+                                <div
+                                  key={m.id}
+                                  className={`rounded-[20px] p-4 space-y-1.5 border ${
+                                    isFromTenant
+                                      ? "bg-white border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]"
+                                      : "bg-[#1C1C1C] border-[#1C1C1C] text-white"
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className={`text-xs font-bold ${!isFromTenant ? "text-white" : "text-[#1C1C1C]"}`}>
+                                      {isFromTenant ? activeTenantSms.tenantName : "Trent Kelly"}
+                                    </span>
+                                    <span className={`text-[10px] font-mono ${!isFromTenant ? "text-white/60" : "text-[#8E8B86]"}`}>
+                                      {timeAgo(m.timestamp)}
+                                    </span>
+                                  </div>
+                                  <p className={`text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${!isFromTenant ? "text-white/95" : "text-[#1C1C1C]"}`}>
+                                    {m.body}
                                   </p>
                                 </div>
                               );
@@ -4777,7 +5315,7 @@ export default function AdminPwaConsole() {
                       <div className="grid grid-cols-7 gap-1 text-center pb-1 border-b border-black/[0.05]">
                         {calendarStrip.map((d) => {
                           const isSelected = selectedCalDate === d.iso || (!selectedCalDate && d.isToday);
-                          const hasCall = data.bookings.some(
+                          const hasCall = workspaceBookings.some(
                             (b) => b.status === "confirmed" && b.date === d.iso
                           );
                           const isBlocked = data.blackoutDates.includes(d.iso);
@@ -4880,7 +5418,7 @@ export default function AdminPwaConsole() {
                               if (!cell) return <div key={`empty_${idx}`} className="h-9" />;
                               const isSelected = selectedCalDate === cell.iso;
                               const isTodayCell = baseTodayIso === cell.iso;
-                              const hasCall = data.bookings.some(
+                              const hasCall = workspaceBookings.some(
                                 (b) => b.status === "confirmed" && b.date === cell.iso
                               );
                               const isBlocked = data.blackoutDates.includes(cell.iso);
@@ -4964,10 +5502,11 @@ export default function AdminPwaConsole() {
                     </h2>
                     <div className="flex items-center gap-1.5">
                       <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.04] text-[#7A7772] text-[11px] font-semibold">
-                        {data.counters.activeBookings} Calls
+                        {workspaceBookings.filter((b) => b.status === "confirmed").length}{" "}
+                        {isRentalWorkspace ? "Visits" : "Calls"}
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-white border border-black/[0.04] text-[#1C1C1C] text-[11px] font-semibold">
-                        {(data.dailyChecklist || []).filter((i) => !i.done && i.source !== "booking").length}{" "}
+                        {workspaceChecklist.filter((i) => !i.done && i.source !== "booking").length}{" "}
                         Tasks
                       </span>
                     </div>
@@ -5011,8 +5550,8 @@ export default function AdminPwaConsole() {
                         return Math.max(0, Math.min(23, hr));
                       };
 
-                      // 1. Timed Meetings / Consultations
-                      const visibleBookings = data.bookings.filter((b) => {
+                      // 1. Timed Meetings / Consultations / Inspections
+                      const visibleBookings = workspaceBookings.filter((b) => {
                         if (b.status === "cancelled") return false;
                         if (selectedCalDate && b.date !== selectedCalDate) return false;
                         if (todoFilter === "pending" || todoFilter === "urgent") {
@@ -5022,8 +5561,8 @@ export default function AdminPwaConsole() {
                         return true;
                       });
 
-                      // 2. Non-booking To-Do items (Chats, Emails, LinkedIn, Quotes, Custom Tasks)
-                      const visibleTasks = (data.dailyChecklist || []).filter((item) => {
+                      // 2. Non-booking To-Do items (SMS, Emails, Chats, LinkedIn, Quotes, Custom Tasks)
+                      const visibleTasks = workspaceChecklist.filter((item) => {
                         if (item.source === "booking") return false;
                         if (todoFilter === "pending") return !item.done;
                         if (todoFilter === "urgent") return !item.done && item.priority === "urgent";
@@ -5143,7 +5682,7 @@ export default function AdminPwaConsole() {
                                                         : "text-[#1C1C1C]"
                                                     }`}
                                                   >
-                                                    Call: {b.name}
+                                                    {isRentalWorkspace ? b.name : `Call: ${b.name}`}
                                                   </p>
                                                 </div>
 
@@ -5316,7 +5855,8 @@ export default function AdminPwaConsole() {
                                                 if (
                                                   item.source === "chat" ||
                                                   item.source === "email" ||
-                                                  item.source === "linkedin"
+                                                  item.source === "linkedin" ||
+                                                  item.source === "sms"
                                                 ) {
                                                   setActiveTab("inbox");
                                                   setInboxChannel(item.source);
@@ -5394,7 +5934,8 @@ export default function AdminPwaConsole() {
                                                 if (
                                                   item.source === "chat" ||
                                                   item.source === "email" ||
-                                                  item.source === "linkedin"
+                                                  item.source === "linkedin" ||
+                                                  item.source === "sms"
                                                 ) {
                                                   setActiveTab("inbox");
                                                   setInboxChannel(item.source);
@@ -5425,15 +5966,817 @@ export default function AdminPwaConsole() {
               )}
 
               {/* =============================================================
-                  TAB 4: PROJECTS (CLIENT · START DATE · CONTRACT · TURF METRICS)
+                  TAB 4: PROJECTS / TENANTS (RENTALS = ULTRA-SIMPLE MONEY & DUE DATES)
                  ============================================================= */}
               {activeTab === "business" && (() => {
                 const projects = workspaceProjects;
                 const activeProject = openProjectId
                   ? projects.find((p) => p.id === openProjectId) || null
                   : null;
+
+                const openEditProjectModal = (p: ProjectRecord) => {
+                  setEditingProjectId(p.id);
+                  setProjectForm({
+                    name: p.name,
+                    clientName: p.clientName,
+                    contactName: p.contactName,
+                    venue: p.venue,
+                    startDate: p.startDate,
+                    targetEndDate: p.targetEndDate,
+                    contractType: p.contractType,
+                    contractValueAud: String(p.contractValueAud),
+                    invoicedAud: String(p.invoicedAud),
+                    status: p.status,
+                    scopeSummary: p.scopeSummary,
+                    wicketsCount: String(p.wicketsCount),
+                    cleggCiv: String(p.cleggCiv),
+                    moisturePct: String(p.moisturePct),
+                    cutHeightMm: String(p.cutHeightMm),
+                    visitsCompleted: String(p.visitsCompleted),
+                    visitsPlanned: String(p.visitsPlanned),
+                    equipmentAssigned: p.equipmentAssigned,
+                    photos: Array.isArray(p.photos) ? p.photos : [],
+                    rentAmountAud: String(p.rentAmountAud || 580),
+                    rentPeriod: p.rentPeriod || "wk",
+                    nextDueDate: p.nextDueDate || "",
+                    rentStatus: p.rentStatus || "paid",
+                    bondAud: String(p.bondAud || 2320),
+                  });
+                  setProjectModalOpen(true);
+                };
+
+                /* =========================================================
+                   RENTALS WORKSPACE: ULTRA-SIMPLE TENANT MANAGEMENT
+                   ========================================================= */
+                if (isRentalWorkspace) {
+                  const getRentBadge = (rs?: ProjectRecord["rentStatus"]) => {
+                    if (rs === "overdue") {
+                      return {
+                        label: "Overdue",
+                        cls: "bg-[#D93D2E]/[0.11] text-[#D93D2E] border border-[#D93D2E]/25",
+                      };
+                    }
+                    if (rs === "due_soon") {
+                      return {
+                        label: "Due Soon",
+                        cls: "bg-[#E59F1A]/[0.14] text-[#A36A00] border border-[#E59F1A]/30",
+                      };
+                    }
+                    return {
+                      label: "Paid",
+                      cls: "bg-[#1F7A47]/[0.11] text-[#1F7A47] border border-[#1F7A47]/25",
+                    };
+                  };
+
+                  const weeklyEquivalent = projects.reduce((sum, p) => {
+                    const amt = p.rentAmountAud || 0;
+                    if (p.rentPeriod === "fn") return sum + Math.round(amt / 2);
+                    if (p.rentPeriod === "mo") return sum + Math.round((amt * 12) / 52);
+                    return sum + amt;
+                  }, 0);
+                  const overdueCount = projects.filter((p) => p.rentStatus === "overdue").length;
+
+                  const filteredTenants = projects.filter((p) => {
+                    if (
+                      projectFilter === "paid" ||
+                      projectFilter === "due_soon" ||
+                      projectFilter === "overdue"
+                    ) {
+                      return (p.rentStatus || "paid") === projectFilter;
+                    }
+                    return true;
+                  });
+
+                  // 1. TENANT DETAIL SUB-PAGE (MINIMAL TEXT · RENT · DUE DATE · BOND · 1-TAP MARK PAID)
+                  if (activeProject && !projectModalOpen) {
+                    const rb = getRentBadge(activeProject.rentStatus);
+                    const periodFull =
+                      activeProject.rentPeriod === "fn"
+                        ? "fortnight"
+                        : activeProject.rentPeriod === "mo"
+                        ? "month"
+                        : "week";
+
+                    return (
+                      <div className="space-y-3.5 pb-24">
+                        {/* Top Bar: Back (Left) + "..." Menu & Circular AI Avatar (Right) */}
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              cancelProjectVoicePopup();
+                              setProjectDetailMenuOpen(false);
+                              setProjectAiChatOpen(false);
+                              setOpenProjectId(null);
+                              setProjectNoteInput("");
+                            }}
+                            className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors"
+                          >
+                            <AltArrowLeftLinear size={17} />
+                            <span>Back</span>
+                          </button>
+
+                          <div className="relative flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setProjectDetailMenuOpen((v) => !v)}
+                              aria-label="Tenant options"
+                              className="size-10 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.05)] flex items-center justify-center text-[#232220] cursor-pointer transition-colors"
+                            >
+                              <MenuDotsBold size={18} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setProjectDetailMenuOpen(false);
+                                setProjectAiChatOpen(true);
+                              }}
+                              aria-label="Ask AI about this tenant"
+                              className="size-10 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_6px_18px_rgba(32,29,24,0.08)] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            >
+                              <img
+                                src={imgAiAvatar}
+                                alt="Trent AI"
+                                className="size-7 object-contain"
+                              />
+                            </button>
+
+                            <AnimatePresence>
+                              {projectDetailMenuOpen && (
+                                <motion.div
+                                  initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                                  exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                                  transition={{ duration: 0.14 }}
+                                  className="absolute right-0 top-full mt-2 w-44 bg-white rounded-2xl shadow-[0_14px_36px_rgba(32,29,24,0.14)] border border-white p-1.5 z-50 space-y-0.5"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      setProjectDetailMenuOpen(false);
+                                      await fetch("/api/admin/actions", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          action: "mark_rent_paid",
+                                          projectId: activeProject.id,
+                                        }),
+                                      });
+                                      await fetchOverview(true);
+                                    }}
+                                    className="w-full px-3 py-2.5 rounded-xl hover:bg-[#F4F3EF] text-left text-xs font-bold text-[#1F7A47] flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <CheckCircleBold size={15} />
+                                    <span>Mark Rent Paid</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setProjectDetailMenuOpen(false);
+                                      openEditProjectModal(activeProject);
+                                    }}
+                                    className="w-full px-3 py-2.5 rounded-xl hover:bg-[#F4F3EF] text-left text-xs font-bold text-[#232220] flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Pen2Linear size={15} />
+                                    <span>Edit Tenant</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setProjectDetailMenuOpen(false);
+                                      setConfirmDialog({
+                                        title: "Remove Tenant?",
+                                        message: `Remove ${activeProject.clientName} (${activeProject.venue || activeProject.name})?`,
+                                        confirmLabel: "Remove",
+                                        onConfirm: async () => {
+                                          await fetch("/api/admin/actions", {
+                                            method: "POST",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({
+                                              action: "delete_project",
+                                              projectId: activeProject.id,
+                                            }),
+                                          });
+                                          setOpenProjectId(null);
+                                          await fetchOverview(true);
+                                        },
+                                      });
+                                    }}
+                                    className="w-full px-3 py-2.5 rounded-xl hover:bg-[#FFF1EE] text-left text-xs font-bold text-[#D93D2E] flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <TrashBinMinimalisticBold size={15} />
+                                    <span>Remove Tenant</span>
+                                  </button>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </div>
+                        </div>
+
+                        <AnimatePresence>
+                          {projectFillBanner && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -6 }}
+                              className="rounded-2xl px-4 py-2.5 text-xs font-bold bg-[#ECF8F0] border border-[#D4ECDC] text-[#22804A]"
+                            >
+                              {projectFillBanner}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        {/* Clean Tenant Card: Name, Address, Money & Dates */}
+                        <div className="bg-white rounded-[26px] border border-white shadow-[0_6px_24px_rgba(32,29,24,0.04)] p-4 sm:p-5 space-y-4">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <h2 className="text-lg sm:text-xl font-extrabold text-[#232220] leading-snug">
+                                {activeProject.clientName}
+                              </h2>
+                              <p className="text-xs sm:text-sm font-semibold text-[#5A564F]">
+                                {activeProject.venue || activeProject.name}
+                              </p>
+                              {activeProject.contactName && (
+                                <p className="text-xs font-mono text-[#8A857D]">
+                                  {activeProject.contactName}
+                                </p>
+                              )}
+                            </div>
+                            <span
+                              className={`px-3 py-1 rounded-full text-[11px] font-bold shrink-0 ${rb.cls}`}
+                            >
+                              {rb.label}
+                            </span>
+                          </div>
+
+                          {/* 2x2 Glanceable Money & Date Boxes */}
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-0.5">
+                              <p className="text-[10px] font-bold uppercase text-[#7A7772]">Rent</p>
+                              <p className="text-base sm:text-lg font-mono font-extrabold text-[#1C1C1C]">
+                                ${(activeProject.rentAmountAud || 0).toLocaleString()}
+                                <span className="text-xs font-semibold text-[#7A7772]">
+                                  /{periodFull}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-0.5">
+                              <p className="text-[10px] font-bold uppercase text-[#7A7772]">
+                                Next Due
+                              </p>
+                              <p className="text-sm sm:text-base font-mono font-extrabold text-[#1C1C1C]">
+                                {activeProject.nextDueDate || "—"}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-0.5">
+                              <p className="text-[10px] font-bold uppercase text-[#7A7772]">
+                                Bond (CBS)
+                              </p>
+                              <p className="text-sm font-mono font-bold text-[#1C1C1C]">
+                                ${(activeProject.bondAud || 0).toLocaleString()}
+                              </p>
+                            </div>
+                            <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-0.5">
+                              <p className="text-[10px] font-bold uppercase text-[#7A7772]">
+                                Lease Ends
+                              </p>
+                              <p className="text-sm font-mono font-bold text-[#1C1C1C]">
+                                {activeProject.targetEndDate || "Periodic"}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* 1-Tap Mark Rent Paid Button */}
+                          <LoadingButton
+                            onClick={async () => {
+                              await fetch("/api/admin/actions", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "mark_rent_paid",
+                                  projectId: activeProject.id,
+                                }),
+                              });
+                              await fetchOverview(true);
+                            }}
+                            idleLabel="Mark Rent Paid"
+                            loadingLabel="Updating..."
+                            successLabel="Paid · Next due updated"
+                            icon={<CheckCircleBold size={16} />}
+                            variant="primary"
+                            className="w-full !rounded-full !min-h-[46px]"
+                          />
+                        </div>
+
+                        {/* Minimal Lease Checklist */}
+                        {activeProject.milestones.length > 0 && (
+                          <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.03)] p-4 space-y-2.5">
+                            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                              Checklist
+                            </h3>
+                            <div className="space-y-2">
+                              {activeProject.milestones.map((ms) => (
+                                <button
+                                  key={ms.id}
+                                  type="button"
+                                  onClick={async () => {
+                                    await fetch("/api/admin/actions", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        action: "toggle_project_milestone",
+                                        projectId: activeProject.id,
+                                        milestoneId: ms.id,
+                                        done: !ms.done,
+                                      }),
+                                    });
+                                    await fetchOverview(true);
+                                  }}
+                                  className="w-full p-3 rounded-2xl bg-[#F8F7F4] hover:bg-[#F2F0EC] flex items-center gap-3 text-left cursor-pointer transition-colors"
+                                >
+                                  <span
+                                    className={`size-5 rounded-full flex items-center justify-center shrink-0 ${
+                                      ms.done
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "border-2 border-[#CBC8C2] bg-white"
+                                    }`}
+                                  >
+                                    {ms.done && <CheckCircleBold size={13} />}
+                                  </span>
+                                  <span
+                                    className={`text-xs sm:text-sm font-semibold ${
+                                      ms.done ? "line-through text-[#9A958C]" : "text-[#232220]"
+                                    }`}
+                                  >
+                                    {ms.label}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Short Notes */}
+                        <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.03)] p-4 space-y-3">
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                            Notes
+                          </h3>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              value={projectNoteInput}
+                              onChange={(e) => setProjectNoteInput(e.target.value)}
+                              placeholder="Quick note (repair, rent, inspection)..."
+                              className="flex-1 min-w-0 min-h-[42px] bg-[#F4F3EF] focus:bg-white rounded-full px-4 text-xs sm:text-sm outline-none"
+                            />
+                            <LoadingButton
+                              onClick={async () => {
+                                if (!projectNoteInput.trim()) return;
+                                await fetch("/api/admin/actions", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "add_project_note",
+                                    projectId: activeProject.id,
+                                    body: projectNoteInput.trim(),
+                                  }),
+                                });
+                                setProjectNoteInput("");
+                                await fetchOverview(true);
+                              }}
+                              idleLabel="Add"
+                              successLabel="Saved"
+                              variant="primary"
+                              disabled={!projectNoteInput.trim()}
+                              className="!rounded-full !min-h-[42px] !px-4"
+                            />
+                          </div>
+                          {activeProject.notes.length > 0 && (
+                            <div className="space-y-2">
+                              {activeProject.notes.map((note) => (
+                                <div key={note.id} className="rounded-2xl bg-[#F8F7F4] p-3 space-y-0.5">
+                                  <p className="text-xs sm:text-sm text-[#232220]">{note.body}</p>
+                                  <p className="text-[10px] font-mono text-[#8A857D]">
+                                    {timeAgo(note.createdAt)}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // 2. NEW / EDIT TENANT SUB-PAGE (CLEAN, MINIMAL FIELDS + AI AUTO-FILL + CREATE NOW)
+                  if (projectModalOpen) {
+                    return (
+                      <div className="space-y-4 pb-24">
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                cancelProjectVoicePopup();
+                                setProjectModalOpen(false);
+                                setProjectAiChatOpen(false);
+                              }}
+                              className="min-h-[40px] pl-3 pr-4 rounded-full bg-white hover:bg-[#FAF9F6] border border-white shadow-[0_4px_14px_rgba(32,29,24,0.04)] inline-flex items-center gap-1.5 text-xs font-extrabold text-[#232220] cursor-pointer transition-colors shrink-0"
+                            >
+                              <AltArrowLeftLinear size={17} />
+                              <span>Back</span>
+                            </button>
+                            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#232220] truncate">
+                              {editingProjectId ? "Edit Tenant" : "New Tenant"}
+                            </h1>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setProjectAiChatOpen(true)}
+                            disabled={projectVoiceBusy || projectAiBusy}
+                            aria-label="Open AI Assistant to fill tenant"
+                            className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.06] shadow-[0_2px_10px_rgba(28,26,23,0.06)] flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-all overflow-hidden"
+                          >
+                            <img
+                              src={imgAiAvatar}
+                              alt="Trent AI"
+                              className="size-8 object-contain select-none"
+                            />
+                          </button>
+                        </div>
+
+                        <AnimatePresence>
+                          {(projectVoiceRecording || projectVoiceBusy || projectAiBusy || projectFillBanner) && (
+                            <motion.div
+                              initial={{ opacity: 0, y: -6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, y: -6 }}
+                              className="rounded-2xl px-4 py-2.5 text-xs font-bold bg-[#ECF8F0] border border-[#D4ECDC] text-[#22804A]"
+                            >
+                              {projectAiBusy
+                                ? "AI is filling tenant details..."
+                                : projectFillBanner || "Listening..."}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+
+                        {/* Card 1: Tenant & Property */}
+                        <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-3.5">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Tenant Name *</label>
+                            <input
+                              type="text"
+                              value={projectForm.clientName}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, clientName: e.target.value })
+                              }
+                              placeholder="e.g. Emma & Liam Dawson"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm text-[#232220] outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">
+                              Property Address *
+                            </label>
+                            <input
+                              type="text"
+                              value={projectForm.venue || projectForm.name}
+                              onChange={(e) =>
+                                setProjectForm({
+                                  ...projectForm,
+                                  venue: e.target.value,
+                                  name: e.target.value,
+                                })
+                              }
+                              placeholder="e.g. 14 Jetty Rd, Glenelg SA"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm text-[#232220] outline-none"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Mobile Phone</label>
+                            <input
+                              type="tel"
+                              value={projectForm.contactName}
+                              onChange={(e) =>
+                                setProjectForm({ ...projectForm, contactName: e.target.value })
+                              }
+                              placeholder="e.g. 0412 884 310"
+                              className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm text-[#232220] outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Card 2: Rent & Payment Date */}
+                        <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.035)] p-4 sm:p-5 space-y-3.5">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-[#232220]">
+                                Rent ($ AUD) *
+                              </label>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                value={projectForm.rentAmountAud}
+                                onChange={(e) =>
+                                  setProjectForm({ ...projectForm, rentAmountAud: e.target.value })
+                                }
+                                placeholder="680"
+                                className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm font-mono outline-none"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-[#232220]">Next Due Date</label>
+                              <input
+                                type="date"
+                                value={projectForm.nextDueDate || baseTodayIso}
+                                onChange={(e) =>
+                                  setProjectForm({ ...projectForm, nextDueDate: e.target.value })
+                                }
+                                className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-3.5 text-sm outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Payment Cycle</label>
+                            <div className="grid grid-cols-3 gap-2">
+                              {(
+                                [
+                                  { id: "wk", label: "Weekly" },
+                                  { id: "fn", label: "Fortnightly" },
+                                  { id: "mo", label: "Monthly" },
+                                ] as const
+                              ).map((cy) => (
+                                <button
+                                  key={cy.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setProjectForm({ ...projectForm, rentPeriod: cy.id })
+                                  }
+                                  className={`min-h-[40px] rounded-2xl text-xs font-bold cursor-pointer transition-colors ${
+                                    projectForm.rentPeriod === cy.id
+                                      ? "bg-[#1C1C1C] text-white"
+                                      : "bg-[#F4F3EF] text-[#6E6A63]"
+                                  }`}
+                                >
+                                  {cy.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-bold text-[#232220]">Status</label>
+                            <div className="grid grid-cols-3 gap-2">
+                              {(
+                                [
+                                  { id: "paid", label: "Paid" },
+                                  { id: "due_soon", label: "Due Soon" },
+                                  { id: "overdue", label: "Overdue" },
+                                ] as const
+                              ).map((rs) => (
+                                <button
+                                  key={rs.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setProjectForm({ ...projectForm, rentStatus: rs.id })
+                                  }
+                                  className={`min-h-[40px] rounded-2xl text-xs font-bold cursor-pointer transition-colors ${
+                                    projectForm.rentStatus === rs.id
+                                      ? "bg-[#1C1C1C] text-white"
+                                      : "bg-[#F4F3EF] text-[#6E6A63]"
+                                  }`}
+                                >
+                                  {rs.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-[#232220]">Bond ($ AUD)</label>
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                value={projectForm.bondAud}
+                                onChange={(e) =>
+                                  setProjectForm({ ...projectForm, bondAud: e.target.value })
+                                }
+                                placeholder="2720"
+                                className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-4 text-sm font-mono outline-none"
+                              />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-xs font-bold text-[#232220]">Lease Ends</label>
+                              <input
+                                type="date"
+                                value={projectForm.targetEndDate}
+                                onChange={(e) =>
+                                  setProjectForm({ ...projectForm, targetEndDate: e.target.value })
+                                }
+                                className="w-full min-h-[46px] bg-[#F7F6F2] focus:bg-white rounded-2xl px-3.5 text-sm outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <LoadingButton
+                          onClick={async () => {
+                            const address = (projectForm.venue || projectForm.name).trim();
+                            if (!projectForm.clientName.trim() || !address) return;
+                            const rentAmt = Number(projectForm.rentAmountAud) || 580;
+                            const payload = {
+                              name: address,
+                              clientName: projectForm.clientName.trim(),
+                              contactName: projectForm.contactName.trim(),
+                              venue: address,
+                              startDate: projectForm.startDate || baseTodayIso,
+                              targetEndDate: projectForm.targetEndDate,
+                              contractType: "Fixed Contract" as const,
+                              contractValueAud: rentAmt * 52,
+                              invoicedAud: 0,
+                              status: "active" as const,
+                              scopeSummary: "Residential lease",
+                              rentAmountAud: rentAmt,
+                              rentPeriod: projectForm.rentPeriod,
+                              nextDueDate: projectForm.nextDueDate || baseTodayIso,
+                              rentStatus: projectForm.rentStatus,
+                              bondAud: Number(projectForm.bondAud) || rentAmt * 4,
+                            };
+                            if (editingProjectId) {
+                              await fetch("/api/admin/actions", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "update_project",
+                                  projectId: editingProjectId,
+                                  patch: payload,
+                                }),
+                              });
+                            } else {
+                              await fetch("/api/admin/actions", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  action: "create_project",
+                                  companyId: "tk_rentals",
+                                  ...payload,
+                                }),
+                              });
+                            }
+                            await fetchOverview(true);
+                            setProjectModalOpen(false);
+                            setProjectAiChatOpen(false);
+                          }}
+                          idleLabel={editingProjectId ? "Save Changes" : "Create Now"}
+                          loadingLabel={editingProjectId ? "Saving..." : "Creating..."}
+                          successLabel="Saved!"
+                          variant="primary"
+                          disabled={
+                            !projectForm.clientName.trim() ||
+                            !(projectForm.venue || projectForm.name).trim()
+                          }
+                          className="w-full !rounded-full !min-h-[48px]"
+                        />
+                      </div>
+                    );
+                  }
+
+                  // 3. TENANTS LIST VIEW (ULTRA-SIMPLE · RENT · NEXT DUE · GHOST STATUS PILLS)
+                  return (
+                    <div className="space-y-4">
+                      {/* 3 Equal-Height KPI Boxes */}
+                      <div className="flex items-stretch gap-2.5">
+                        <div className="shrink-0 min-w-[84px] rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                          <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">
+                            Tenants
+                          </p>
+                          <p className="text-xl font-extrabold text-[#232220] mt-0.5 whitespace-nowrap">
+                            {projects.length}
+                          </p>
+                          <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">
+                            Active leases
+                          </p>
+                        </div>
+                        <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                          <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">
+                            Weekly Rent
+                          </p>
+                          <p className="text-xl font-extrabold text-[#232220] mt-0.5 whitespace-nowrap">
+                            ${weeklyEquivalent.toLocaleString()}
+                          </p>
+                          <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">
+                            AUD / week
+                          </p>
+                        </div>
+                        <div className="shrink-0 min-w-[92px] rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                          <p className="text-[10px] font-bold uppercase text-[#8A857D] whitespace-nowrap">
+                            Overdue
+                          </p>
+                          <p
+                            className={`text-xl font-extrabold mt-0.5 whitespace-nowrap ${
+                              overdueCount > 0 ? "text-[#D93D2E]" : "text-[#1F7A47]"
+                            }`}
+                          >
+                            {overdueCount}
+                          </p>
+                          <p className="text-[10px] text-[#8A857D] mt-0.5 whitespace-nowrap">
+                            {overdueCount > 0 ? "Needs check" : "All on time"}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Filter Pills */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                        {(
+                          [
+                            { id: "all", label: "All" },
+                            { id: "paid", label: "Paid" },
+                            { id: "due_soon", label: "Due Soon" },
+                            { id: "overdue", label: "Overdue" },
+                          ] as const
+                        ).map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setProjectFilter(f.id)}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold shrink-0 cursor-pointer transition-colors ${
+                              projectFilter === f.id
+                                ? "bg-[#232220] text-white"
+                                : "bg-white text-[#6E6A63] hover:bg-[#FAF9F6]"
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Minimalist Tenant Cards */}
+                      {filteredTenants.length === 0 ? (
+                        <div className="bg-white rounded-[24px] border border-white p-10 text-center space-y-1.5">
+                          <p className="text-sm font-extrabold text-[#232220]">No tenants here</p>
+                          <p className="text-xs text-[#8A857D]">Tap + below to add a tenant.</p>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {filteredTenants.map((p) => {
+                            const rb = getRentBadge(p.rentStatus);
+                            return (
+                              <div
+                                key={p.id}
+                                onClick={() => setOpenProjectId(p.id)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") setOpenProjectId(p.id);
+                                }}
+                                className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3 cursor-pointer hover:shadow-[0_6px_20px_rgba(28,26,23,0.06)] transition-shadow"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <h3 className="text-sm sm:text-[15px] font-bold text-[#1C1C1C] leading-snug truncate">
+                                      {p.clientName}
+                                    </h3>
+                                    <p className="text-xs font-medium text-[#7A7772] truncate mt-0.5">
+                                      {p.venue || p.name}
+                                    </p>
+                                  </div>
+                                  <span
+                                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${rb.cls}`}
+                                  >
+                                    {rb.label}
+                                  </span>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F2F0EC]">
+                                  <span className="text-sm font-mono font-extrabold text-[#1C1C1C]">
+                                    ${(p.rentAmountAud || 0).toLocaleString()}
+                                    <span className="text-xs font-semibold text-[#7A7772]">
+                                      /{p.rentPeriod || "wk"}
+                                    </span>
+                                  </span>
+                                  <span className="text-xs font-mono text-[#6E6A63]">
+                                    Due {p.nextDueDate || "—"}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 const filteredProjects = projects.filter((p) =>
-                  projectFilter === "all" ? true : p.status === projectFilter
+                  projectFilter === "all" ||
+                  projectFilter === "paid" ||
+                  projectFilter === "due_soon" ||
+                  projectFilter === "overdue"
+                    ? true
+                    : p.status === projectFilter
                 );
                 const activeCount = projects.filter((p) => p.status === "active").length;
                 const totalContractAud = projects
@@ -5471,32 +6814,6 @@ export default function AdminPwaConsole() {
                     bar: "bg-[#C8C5BF]",
                     pill: "bg-[#F3F2EF] text-[#7A7772]",
                   };
-                };
-
-                const openEditProjectModal = (p: ProjectRecord) => {
-                  setEditingProjectId(p.id);
-                  setProjectForm({
-                    name: p.name,
-                    clientName: p.clientName,
-                    contactName: p.contactName,
-                    venue: p.venue,
-                    startDate: p.startDate,
-                    targetEndDate: p.targetEndDate,
-                    contractType: p.contractType,
-                    contractValueAud: String(p.contractValueAud),
-                    invoicedAud: String(p.invoicedAud),
-                    status: p.status,
-                    scopeSummary: p.scopeSummary,
-                    wicketsCount: String(p.wicketsCount),
-                    cleggCiv: String(p.cleggCiv),
-                    moisturePct: String(p.moisturePct),
-                    cutHeightMm: String(p.cutHeightMm),
-                    visitsCompleted: String(p.visitsCompleted),
-                    visitsPlanned: String(p.visitsPlanned),
-                    equipmentAssigned: p.equipmentAssigned,
-                    photos: Array.isArray(p.photos) ? p.photos : [],
-                  });
-                  setProjectModalOpen(true);
                 };
 
                 if (activeProject && !projectModalOpen) {
@@ -6634,28 +7951,44 @@ export default function AdminPwaConsole() {
                     </div>
                   </div>
 
-                  {/* 3 Monochrome Tactile Settings Section Switchers */}
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                      {
-                        id: "ai" as const,
-                        label: "AI & Rules",
-                        sub: "Categories & bot",
-                        icon: <Tuning2Bold size={17} />,
-                      },
-                      {
-                        id: "user" as const,
-                        label: "User Profile",
-                        sub: "Status & contact",
-                        icon: <UserCircleBold size={17} />,
-                      },
-                      {
-                        id: "suggest" as const,
-                        label: "Suggest Edit",
-                        sub: "Method & Motion",
-                        icon: <MagicStick3Bold size={17} />,
-                      },
-                    ].map((st) => {
+                  {/* Monochrome Tactile Settings Section Switchers */}
+                  <div className={`grid ${isRentalWorkspace ? "grid-cols-2" : "grid-cols-3"} gap-2.5`}>
+                    {(isRentalWorkspace
+                      ? [
+                          {
+                            id: "ai" as const,
+                            label: "AI & Rules",
+                            sub: "Categories & rules",
+                            icon: <Tuning2Bold size={17} />,
+                          },
+                          {
+                            id: "user" as const,
+                            label: "User Profile",
+                            sub: "Status & contact",
+                            icon: <UserCircleBold size={17} />,
+                          },
+                        ]
+                      : [
+                          {
+                            id: "ai" as const,
+                            label: "AI & Rules",
+                            sub: "Categories & bot",
+                            icon: <Tuning2Bold size={17} />,
+                          },
+                          {
+                            id: "user" as const,
+                            label: "User Profile",
+                            sub: "Status & contact",
+                            icon: <UserCircleBold size={17} />,
+                          },
+                          {
+                            id: "suggest" as const,
+                            label: "Suggest Edit",
+                            sub: "Method & Motion",
+                            icon: <MagicStick3Bold size={17} />,
+                          },
+                        ]
+                    ).map((st) => {
                       const active = settingsSubTab === st.id;
                       return (
                         <button
@@ -7230,8 +8563,12 @@ export default function AdminPwaConsole() {
                     <CaseRoundMinimalisticBold size={17} />
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1C1C1C]">New Project</p>
-                    <p className="text-[10px] text-[#7A7772] truncate">Client, contract &amp; turf KPIs</p>
+                    <p className="text-xs font-bold text-[#1C1C1C]">
+                      {isRentalWorkspace ? "New Tenant" : "New Project"}
+                    </p>
+                    <p className="text-[10px] text-[#7A7772] truncate">
+                      {isRentalWorkspace ? "Rent, due date & bond" : "Client, contract & turf KPIs"}
+                    </p>
                   </div>
                 </button>
                 <button
@@ -8277,7 +9614,11 @@ export default function AdminPwaConsole() {
                   type="text"
                   value={newTodoTitle}
                   onChange={(e) => setNewTodoTitle(e.target.value)}
-                  placeholder="e.g. Check pitch moisture & Clegg CIV"
+                  placeholder={
+                    isRentalWorkspace
+                      ? "e.g. Routine inspection — 14 Jetty Rd"
+                      : "e.g. Check pitch moisture & Clegg CIV"
+                  }
                   className="w-full min-h-[46px] bg-[#F4F3EF] focus:bg-white border border-zinc-200/80 rounded-2xl px-4 text-sm text-[#232220] outline-none transition-colors"
                 />
               </div>
@@ -8362,13 +9703,14 @@ export default function AdminPwaConsole() {
                     Category
                   </label>
                   <div className="flex flex-wrap gap-2">
-                    {(
-                      data?.botControls.aiCategories || [
-                        "Urgent Replies",
-                        "Consultations",
-                        "Equipment Quotes",
-                        "Field Operations",
-                      ]
+                    {(isRentalWorkspace
+                      ? ["Rent & Bills", "Maintenance", "Inspections", "Tenants"]
+                      : data?.botControls.aiCategories || [
+                          "Urgent Replies",
+                          "Consultations",
+                          "Equipment Quotes",
+                          "Field Operations",
+                        ]
                     ).map((cat) => {
                       const selected = newTodoCategory === cat;
                       return (
@@ -8711,7 +10053,14 @@ export default function AdminPwaConsole() {
                             </p>
                             <p className="text-[11px] text-[#6E6A63] truncate">{comp.tagline}</p>
                             <p className="text-[10px] font-mono text-[#8A857D] mt-0.5">
-                              {projCount} {projCount === 1 ? "project" : "projects"}
+                              {projCount}{" "}
+                              {comp.id === "tk_rentals"
+                                ? projCount === 1
+                                  ? "tenant"
+                                  : "tenants"
+                                : projCount === 1
+                                ? "project"
+                                : "projects"}
                             </p>
                           </div>
                           {active && (
@@ -8743,14 +10092,16 @@ export default function AdminPwaConsole() {
                   </span>
                   <ArrowRightLinear size={15} />
                 </button>
-                <Link
-                  href="/"
-                  onClick={() => setCompanyMenuOpen(false)}
-                  className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-[#ECE9E3] text-xs font-bold text-[#232220] flex items-center justify-between transition-colors"
-                >
-                  <span>View Live Website</span>
-                  <ArrowRightLinear size={15} />
-                </Link>
+                {!isRentalWorkspace && (
+                  <Link
+                    href="/"
+                    onClick={() => setCompanyMenuOpen(false)}
+                    className="w-full py-2.5 px-4 rounded-2xl bg-white hover:bg-[#F2F0EC] border border-[#ECE9E3] text-xs font-bold text-[#232220] flex items-center justify-between transition-colors"
+                  >
+                    <span>View Live Website</span>
+                    <ArrowRightLinear size={15} />
+                  </Link>
+                )}
               </div>
             </motion.aside>
           </motion.div>
@@ -8958,14 +10309,16 @@ export default function AdminPwaConsole() {
         )}
       </AnimatePresence>
 
-      {/* SHARED AI PROJECT ASSISTANT CHAT SHEET (WORKS ON BOTH PROJECT DETAIL & NEW/EDIT PROJECT) */}
+              {/* SHARED AI PROJECT / TENANT ASSISTANT CHAT SHEET */}
       <SpringSheet
         open={projectAiChatOpen}
         onClose={() => setProjectAiChatOpen(false)}
-        title="Trent AI · Project Assistant"
+        title={isRentalWorkspace ? "Trent AI · Tenant Assistant" : "Trent AI · Project Assistant"}
         subtitle={
           !projectModalOpen && openProjectId
-            ? "Ask AI to update metrics or log notes on this project"
+            ? isRentalWorkspace
+              ? "Ask AI to update rent, due date, or add a note"
+              : "Ask AI to update metrics or log notes on this project"
             : "Tell AI the details and it will fill the form live"
         }
       >
@@ -8991,7 +10344,19 @@ export default function AdminPwaConsole() {
           </div>
 
           <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
-            {(!projectModalOpen && openProjectId
+            {(isRentalWorkspace
+              ? !projectModalOpen && openProjectId
+                ? [
+                    "Update rent to $700/wk",
+                    "Set next due date to 2026-12-28",
+                    "Log note: Plumber booked for Tuesday",
+                  ]
+                : [
+                    "Olivia Chen, 8 King St Norwood, $590/wk due 24 Dec",
+                    "Bond $2360, fortnightly rent $1180",
+                    "Phone 0421 550 198, status Paid",
+                  ]
+              : !projectModalOpen && openProjectId
               ? [
                   "Update Clegg to 335 GM and moisture 22%",
                   "Log note: Pitch rolled and ready for Saturday",

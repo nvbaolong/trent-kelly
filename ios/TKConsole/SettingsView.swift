@@ -48,7 +48,7 @@ struct SettingsView: View {
     }
 
     private var aiItems: [SettingMenuItem] {
-        [
+        var base: [SettingMenuItem] = [
             SettingMenuItem(
                 id: "categories",
                 title: "AI Task Categories",
@@ -65,15 +65,20 @@ struct SettingsView: View {
                 icon: .star,
                 iconBg: TKTheme.ink
             ),
-            SettingMenuItem(
-                id: "suggest",
-                title: "Suggest Website Edit",
-                subtitle: "Send updates to Method & Motion",
-                keywords: "suggest edit website method motion request homepage machinery",
-                icon: .pencil,
-                iconBg: TKTheme.accentGreen
-            ),
         ]
+        if !store.isRentalWorkspace {
+            base.append(
+                SettingMenuItem(
+                    id: "suggest",
+                    title: "Suggest Website Edit",
+                    subtitle: "Send updates to Method & Motion",
+                    keywords: "suggest edit website method motion request homepage machinery",
+                    icon: .pencil,
+                    iconBg: TKTheme.accentGreen
+                )
+            )
+        }
+        return base
     }
 
     private func matches(_ item: SettingMenuItem) -> Bool {
@@ -679,7 +684,102 @@ struct NotificationsView: View {
         NavigationStack {
             List {
                 if let ov = store.overview {
-                    let unreadEmails = ov.emails.filter { $0.status == "unread" }
+                    if store.isRentalWorkspace {
+                        let dueTenants = store.workspaceProjects.filter { $0.rentStatus == "overdue" || $0.rentStatus == "due_soon" }
+                        let unreadSms = store.workspaceTenantSms.filter { $0.status == "unread" }
+                        let unreadEmails = store.workspaceEmails.filter { $0.status == "unread" }
+                        let visits = store.workspaceBookings.filter { $0.status == "confirmed" }
+
+                        if dueTenants.isEmpty && unreadSms.isEmpty && unreadEmails.isEmpty && visits.isEmpty {
+                            ContentUnavailableView(
+                                "All Caught Up",
+                                systemImage: "bell.slash",
+                                description: Text("All rents and tenant messages are up to date.")
+                            )
+                        } else {
+                            if !dueTenants.isEmpty {
+                                Section("Rent Due & Overdue") {
+                                    ForEach(dueTenants) { tenant in
+                                        let isOver = tenant.rentStatus == "overdue"
+                                        Button {
+                                            store.activeTab = .projects
+                                            dismiss()
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                                store.deepLinkProjectId = tenant.id
+                                            }
+                                        } label: {
+                                            notificationRow(
+                                                color: isOver ? TKTheme.accentRed : TKTheme.accentYellow,
+                                                title: "\(tenant.clientName) · $\(Int(tenant.rentAmountAud ?? 0))/\(tenant.rentPeriod ?? "wk")",
+                                                subtitle: "\(tenant.venue) · \(isOver ? "Overdue" : "Due") \(tenant.nextDueDate ?? "")",
+                                                action: "Open tenant →"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if !unreadSms.isEmpty {
+                                Section("Tenant Messages (SMS)") {
+                                    ForEach(unreadSms) { sms in
+                                        Button {
+                                            store.selectedInboxChannel = .sms
+                                            store.activeTab = .inbox
+                                            dismiss()
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                                store.deepLinkTenantSms = sms
+                                            }
+                                        } label: {
+                                            notificationRow(
+                                                color: TKTheme.accentBlue,
+                                                title: "\(sms.tenantName) · \(sms.property)",
+                                                subtitle: sms.messages.last?.body ?? sms.phone,
+                                                action: "Reply to SMS →"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if !unreadEmails.isEmpty {
+                                Section("Unread Emails") {
+                                    ForEach(unreadEmails) { email in
+                                        Button {
+                                            store.selectedInboxChannel = .email
+                                            store.activeTab = .inbox
+                                            dismiss()
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                                store.deepLinkEmail = email
+                                            }
+                                        } label: {
+                                            notificationRow(
+                                                color: TKTheme.accentRed,
+                                                title: "\(email.fromName) · \(email.subject)",
+                                                subtitle: email.organization,
+                                                action: "Open email →"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if !visits.isEmpty {
+                                Section("Property Calendar") {
+                                    ForEach(visits) { b in
+                                        Button {
+                                            store.activeTab = .schedule
+                                            dismiss()
+                                        } label: {
+                                            notificationRow(
+                                                color: TKTheme.accentGreen,
+                                                title: b.name,
+                                                subtitle: "\(b.organization) · \(b.date) at \(b.time)",
+                                                action: "View calendar →"
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                    let unreadEmails = store.workspaceEmails.filter { $0.status == "unread" }
                     let unreadChats = ov.conversations.filter { $0.unreadByTrent > 0 }
                     let unreadLinkedIn = ov.linkedin.filter { $0.status == "unread" }
                     let upcomingCalls = Array(ov.bookings.filter { $0.status == "confirmed" }.prefix(4))
@@ -864,6 +964,7 @@ struct NotificationsView: View {
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

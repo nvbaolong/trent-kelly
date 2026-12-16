@@ -64,6 +64,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
     case tkTurf = "tk_turf"
     case tkMachinery = "tk_machinery"
     case tkAcademy = "tk_academy"
+    case tkRentals = "tk_rentals"
 
     var id: String { rawValue }
 
@@ -72,6 +73,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return "TK Turf Services"
         case .tkMachinery: return "TK Turf Machinery"
         case .tkAcademy: return "22 Yards Consulting"
+        case .tkRentals: return "Kelly Rentals"
         }
     }
 
@@ -80,6 +82,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return "TK"
         case .tkMachinery: return "TM"
         case .tkAcademy: return "22Y"
+        case .tkRentals: return "KR"
         }
     }
 
@@ -88,6 +91,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return "Turf Agronomy & Pitch Advisory"
         case .tkMachinery: return "Commercial Mowers & Fleet Supply"
         case .tkAcademy: return "Drop-In & Tournament Wickets"
+        case .tkRentals: return "Property & Tenants · SA"
         }
     }
 
@@ -96,6 +100,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return Color(hex: 0x1E1D1B)
         case .tkMachinery: return Color(hex: 0x1F5E3B)
         case .tkAcademy: return Color(hex: 0x1F4A78)
+        case .tkRentals: return Color(hex: 0x6B3520)
         }
     }
 
@@ -104,6 +109,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return Color(hex: 0xF2C94C)
         case .tkMachinery: return Color(hex: 0xA3E6B8)
         case .tkAcademy: return Color(hex: 0xF8DC6C)
+        case .tkRentals: return Color(hex: 0xF5D28A)
         }
     }
 
@@ -112,6 +118,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return 1.0
         case .tkMachinery: return 0.78
         case .tkAcademy: return 0.62
+        case .tkRentals: return 0.0
         }
     }
     var logoFilename: String {
@@ -119,6 +126,7 @@ enum CompanyWorkspaceID: String, CaseIterable, Identifiable, Codable {
         case .tkTurf: return "logo-tk-turf.png"
         case .tkMachinery: return "logo-tk-machinery.png"
         case .tkAcademy: return "logo-22-yards.png"
+        case .tkRentals: return "logo-tk-rentals.png"
         }
     }
 }

@@ -14,6 +14,7 @@ export type TimeSlot = (typeof TIME_SLOTS)[number];
 
 export interface BookingRecord {
   id: string;
+  companyId?: CompanyWorkspaceId;
   date: string; // YYYY-MM-DD
   time: string;
   name: string;
@@ -68,12 +69,29 @@ export interface ConversationSession {
 
 export interface EmailThread {
   id: string;
+  companyId?: CompanyWorkspaceId;
   fromName: string;
   fromEmail: string;
   organization: string;
   subject: string;
   status: "unread" | "replied";
   createdAt: string;
+  updatedAt: string;
+  messages: Array<{
+    id: string;
+    sender: "client" | "trent";
+    body: string;
+    timestamp: string;
+  }>;
+}
+
+export interface TenantMessageThread {
+  id: string;
+  companyId?: CompanyWorkspaceId;
+  tenantName: string;
+  phone: string;
+  property: string;
+  status: "unread" | "replied";
   updatedAt: string;
   messages: Array<{
     id: string;
@@ -150,6 +168,7 @@ export interface BotControls {
 
 export interface CustomTodoRecord {
   id: string;
+  companyId?: CompanyWorkspaceId;
   title: string;
   category: string;
   priority: "urgent" | "later";
@@ -186,7 +205,10 @@ export interface ProjectNote {
   createdAt: string;
 }
 
-export type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy";
+export type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy" | "tk_rentals";
+
+export type RentPeriod = "wk" | "fn" | "mo";
+export type RentPaymentStatus = "paid" | "due_soon" | "overdue";
 
 export interface ProjectRecord {
   id: string;
@@ -198,7 +220,13 @@ export interface ProjectRecord {
   venue: string;
   startDate: string;
   targetEndDate: string;
-  contractType: "Season Retainer" | "Fixed Contract" | "Advisory + Supply" | "Tournament Prep";
+  contractType:
+    | "Season Retainer"
+    | "Fixed Contract"
+    | "Advisory + Supply"
+    | "Tournament Prep"
+    | "Fixed Lease"
+    | "Periodic Lease";
   contractValueAud: number;
   invoicedAud: number;
   status: "proposal" | "active" | "completed";
@@ -210,6 +238,12 @@ export interface ProjectRecord {
   visitsCompleted: number;
   visitsPlanned: number;
   equipmentAssigned: string;
+  // Simple Rental / Tenant fields (used when companyId === "tk_rentals")
+  rentAmountAud?: number;
+  rentPeriod?: RentPeriod;
+  nextDueDate?: string;
+  rentStatus?: RentPaymentStatus;
+  bondAud?: number;
   photos?: string[];
   milestones: ProjectMilestone[];
   notes: ProjectNote[];
@@ -233,6 +267,7 @@ export interface CrmDatabase {
   quotes: QuoteRecord[];
   emails: EmailThread[];
   linkedin: LinkedInThread[];
+  tenantMessages: TenantMessageThread[];
   pageViews: PageViewRecord[];
   machinery: MachineryItem[];
   trentStatus: TrentStatus;
@@ -337,6 +372,104 @@ function createSeedDatabase(): CrmDatabase {
         },
       ],
     },
+    {
+      id: "em_rent_1",
+      companyId: "tk_rentals",
+      fromName: "Adelaide Strata & Community",
+      fromEmail: "notices@adelaidestrata.com.au",
+      organization: "8/42 Jetty Rd, Glenelg",
+      subject: "Q1 Strata levy & gutter clean notice",
+      status: "unread",
+      createdAt: h(4),
+      updatedAt: h(4),
+      messages: [
+        {
+          id: "emsg_r1",
+          sender: "client",
+          body: "Hi Trent, attached is the Q1 strata notice ($410) for Unit 8, 42 Jetty Rd Glenelg. Common gutter cleaning is booked for next Thursday morning.",
+          timestamp: h(4),
+        },
+      ],
+    },
+    {
+      id: "em_rent_2",
+      companyId: "tk_rentals",
+      fromName: "CBS SA Bonds Online",
+      fromEmail: "bonds@sa.gov.au",
+      organization: "14 Osmond Tce, Norwood",
+      subject: "Bond receipt #SA-88412 confirmed ($2,720)",
+      status: "replied",
+      createdAt: d(5),
+      updatedAt: d(5),
+      messages: [
+        {
+          id: "emsg_r2",
+          sender: "client",
+          body: "Residential Tenancies Bond #SA-88412 ($2,720.00) for 14 Osmond Tce, Norwood SA 5067 (Tenants: Emma & Liam Dawson) is lodged and active.",
+          timestamp: d(5),
+        },
+      ],
+    },
+  ];
+
+  const seedTenantMessages: TenantMessageThread[] = [
+    {
+      id: "sms_rent_1",
+      companyId: "tk_rentals",
+      tenantName: "Noah Williams",
+      phone: "+61 423 519 840",
+      property: "27 King William Rd, Unley",
+      status: "unread",
+      updatedAt: h(1),
+      messages: [
+        {
+          id: "smsg_1",
+          sender: "client",
+          body: "Hi Trent, sorry I missed Friday's $620 rent — transferring via PayID tonight as soon as my pay clears.",
+          timestamp: h(1),
+        },
+      ],
+    },
+    {
+      id: "sms_rent_2",
+      companyId: "tk_rentals",
+      tenantName: "Sophia Nguyen",
+      phone: "+61 411 742 308",
+      property: "8/42 Jetty Rd, Glenelg",
+      status: "unread",
+      updatedAt: h(3),
+      messages: [
+        {
+          id: "smsg_2",
+          sender: "client",
+          body: "Morning Trent, the kitchen mixer tap started dripping slowly. No rush at all, just letting you know.",
+          timestamp: h(3),
+        },
+      ],
+    },
+    {
+      id: "sms_rent_3",
+      companyId: "tk_rentals",
+      tenantName: "Emma Dawson",
+      phone: "+61 412 384 920",
+      property: "14 Osmond Tce, Norwood",
+      status: "replied",
+      updatedAt: d(1),
+      messages: [
+        {
+          id: "smsg_3a",
+          sender: "client",
+          body: "Hi Trent, just sent through this week's $680 rent. Thanks!",
+          timestamp: d(1),
+        },
+        {
+          id: "smsg_3b",
+          sender: "trent",
+          body: "Thanks Emma, all received — have a great week!",
+          timestamp: d(1),
+        },
+      ],
+    },
   ];
 
   const seedLinkedIn: LinkedInThread[] = [
@@ -390,6 +523,34 @@ function createSeedDatabase(): CrmDatabase {
       status: "confirmed",
       createdAt: d(1),
     },
+    {
+      id: "bk_rent_1",
+      companyId: "tk_rentals",
+      date: futureWeekday(1),
+      time: "10:30 AM",
+      name: "Routine Inspection · Emma Dawson",
+      email: "emma.dawson@gmail.com",
+      organization: "14 Osmond Tce, Norwood",
+      venueType: "Quarterly Inspection",
+      notes: "14-day SA Form 3 written notice already sent.",
+      source: "pwa",
+      status: "confirmed",
+      createdAt: d(2),
+    },
+    {
+      id: "bk_rent_2",
+      companyId: "tk_rentals",
+      date: futureWeekday(3),
+      time: "01:30 PM",
+      name: "Plumber Tap Check · Sophia Nguyen",
+      email: "sophia.n@outlook.com",
+      organization: "8/42 Jetty Rd, Glenelg",
+      venueType: "Maintenance",
+      notes: "Replace kitchen mixer washer ($140 callout).",
+      source: "pwa",
+      status: "confirmed",
+      createdAt: h(5),
+    },
   ];
 
   const seedQuotes: QuoteRecord[] = [
@@ -412,6 +573,7 @@ function createSeedDatabase(): CrmDatabase {
     quotes: seedQuotes,
     emails: seedEmails,
     linkedin: seedLinkedIn,
+    tenantMessages: seedTenantMessages,
     pageViews: seedViews,
     machinery: MACHINERY_CATALOG.map((m) => ({ ...m })),
     trentStatus: {
@@ -488,6 +650,33 @@ function createSeedDatabase(): CrmDatabase {
         priority: "later",
         done: false,
         createdAt: h(4),
+      },
+      {
+        id: "todo_rent_1",
+        companyId: "tk_rentals",
+        title: "Confirm Noah's $620 overdue rent transfer (Unley)",
+        category: "Rent",
+        priority: "urgent",
+        done: false,
+        createdAt: h(1),
+      },
+      {
+        id: "todo_rent_2",
+        companyId: "tk_rentals",
+        title: "Text Sophia plumber time for Glenelg tap",
+        category: "Maintenance",
+        priority: "urgent",
+        done: false,
+        createdAt: h(2),
+      },
+      {
+        id: "todo_rent_3",
+        companyId: "tk_rentals",
+        title: "Pay Q1 Glenelg strata levy ($410)",
+        category: "Bills",
+        priority: "later",
+        done: false,
+        createdAt: h(5),
       },
     ],
     projects: [
@@ -745,6 +934,128 @@ function createSeedDatabase(): CrmDatabase {
         ],
         updatedAt: h(2),
       },
+      {
+        id: "proj_rent_1",
+        companyId: "tk_rentals",
+        code: "KR-01",
+        name: "14 Osmond Tce, Norwood",
+        clientName: "Emma & Liam Dawson",
+        contactName: "0412 384 920",
+        venue: "3 Bed House · Norwood SA",
+        startDate: "2026-07-01",
+        targetEndDate: "2027-06-30",
+        contractType: "Fixed Lease",
+        contractValueAud: 680,
+        invoicedAud: 2720,
+        status: "active",
+        scopeSummary: "$680 / wk · Paid via PayID",
+        wicketsCount: 3,
+        cleggCiv: 0,
+        moisturePct: 0,
+        cutHeightMm: 0,
+        visitsCompleted: 2,
+        visitsPlanned: 4,
+        equipmentAssigned: "CBS Bond #SA-88412",
+        rentAmountAud: 680,
+        rentPeriod: "wk",
+        nextDueDate: formatDateISO(new Date(now + 6 * 86400_000)),
+        rentStatus: "paid",
+        bondAud: 2720,
+        milestones: [
+          { id: "rm1", label: "Bond lodged ($2,720 · CBS SA)", done: true },
+          { id: "rm2", label: "SA Form 2 lease signed", done: true },
+          { id: "rm3", label: "Dec quarterly inspection", done: false },
+        ],
+        notes: [
+          {
+            id: "rpn1",
+            body: "Always pays on time every Friday via PayID. Looking to renew for another 12 months in June.",
+            createdAt: d(3),
+          },
+        ],
+        updatedAt: h(6),
+      },
+      {
+        id: "proj_rent_2",
+        companyId: "tk_rentals",
+        code: "KR-02",
+        name: "8/42 Jetty Rd, Glenelg",
+        clientName: "Sophia Nguyen",
+        contactName: "0411 742 308",
+        venue: "2 Bed Unit · Glenelg SA",
+        startDate: "2026-04-15",
+        targetEndDate: "2027-04-15",
+        contractType: "Fixed Lease",
+        contractValueAud: 540,
+        invoicedAud: 2160,
+        status: "active",
+        scopeSummary: "$540 / wk · Due in 2 days",
+        wicketsCount: 2,
+        cleggCiv: 0,
+        moisturePct: 0,
+        cutHeightMm: 0,
+        visitsCompleted: 2,
+        visitsPlanned: 4,
+        equipmentAssigned: "CBS Bond #SA-79104",
+        rentAmountAud: 540,
+        rentPeriod: "wk",
+        nextDueDate: formatDateISO(new Date(now + 2 * 86400_000)),
+        rentStatus: "due_soon",
+        bondAud: 2160,
+        milestones: [
+          { id: "rm4", label: "Bond lodged ($2,160 · CBS SA)", done: true },
+          { id: "rm5", label: "Fix dripping kitchen mixer tap", done: false },
+          { id: "rm6", label: "Send April lease renewal offer", done: false },
+        ],
+        notes: [
+          {
+            id: "rpn2",
+            body: "Reported slow drip on kitchen tap — plumber booked this week.",
+            createdAt: h(3),
+          },
+        ],
+        updatedAt: h(3),
+      },
+      {
+        id: "proj_rent_3",
+        companyId: "tk_rentals",
+        code: "KR-03",
+        name: "27 King William Rd, Unley",
+        clientName: "Noah Williams",
+        contactName: "0423 519 840",
+        venue: "2 Bed Townhouse · Unley SA",
+        startDate: "2026-09-01",
+        targetEndDate: "2027-08-31",
+        contractType: "Fixed Lease",
+        contractValueAud: 620,
+        invoicedAud: 2480,
+        status: "proposal",
+        scopeSummary: "$620 / wk · 2 days overdue",
+        wicketsCount: 2,
+        cleggCiv: 0,
+        moisturePct: 0,
+        cutHeightMm: 0,
+        visitsCompleted: 1,
+        visitsPlanned: 4,
+        equipmentAssigned: "CBS Bond #SA-90315",
+        rentAmountAud: 620,
+        rentPeriod: "wk",
+        nextDueDate: formatDateISO(new Date(now - 2 * 86400_000)),
+        rentStatus: "overdue",
+        bondAud: 2480,
+        milestones: [
+          { id: "rm7", label: "Bond lodged ($2,480 · CBS SA)", done: true },
+          { id: "rm8", label: "Follow up overdue $620 weekly rent", done: false },
+        ],
+        notes: [
+          {
+            id: "rpn3",
+            body: "Texted today — transferring $620 tonight via PayID once pay clears.",
+            createdAt: h(1),
+          },
+        ],
+        updatedAt: h(1),
+      },
     ],
   };
 }
@@ -784,12 +1095,35 @@ async function writeToRedis(db: CrmDatabase): Promise<void> {
 function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
   const seed = createSeedDatabase();
   if (!parsed) return seed;
+
+  const mergeRentalSeeds = <T extends { id: string; companyId?: CompanyWorkspaceId }>(
+    existing: T[] | undefined,
+    seedItems: T[]
+  ): T[] => {
+    if (!Array.isArray(existing)) return seedItems;
+    const hasRentals = existing.some((item) => item.companyId === "tk_rentals");
+    if (hasRentals) return existing;
+    const rentalSeeds = seedItems.filter((item) => item.companyId === "tk_rentals");
+    return [...existing, ...rentalSeeds];
+  };
+
+  const hydratedProjects = Array.isArray(parsed.projects)
+    ? parsed.projects.map((p) => ({
+        ...p,
+        companyId: p.companyId || "tk_turf",
+      }))
+    : seed.projects;
+
   return {
     conversations: parsed.conversations || {},
-    bookings: Array.isArray(parsed.bookings) ? parsed.bookings : seed.bookings,
+    bookings: mergeRentalSeeds(parsed.bookings, seed.bookings),
     quotes: Array.isArray(parsed.quotes) ? parsed.quotes : seed.quotes,
-    emails: Array.isArray(parsed.emails) ? parsed.emails : seed.emails,
+    emails: mergeRentalSeeds(parsed.emails, seed.emails),
     linkedin: Array.isArray(parsed.linkedin) ? parsed.linkedin : seed.linkedin,
+    tenantMessages:
+      Array.isArray(parsed.tenantMessages) && parsed.tenantMessages.length > 0
+        ? parsed.tenantMessages
+        : seed.tenantMessages,
     pageViews: Array.isArray(parsed.pageViews) ? parsed.pageViews : seed.pageViews,
     machinery: Array.isArray(parsed.machinery) ? parsed.machinery : seed.machinery,
     trentStatus: parsed.trentStatus || seed.trentStatus,
@@ -801,13 +1135,8 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
     siteEditRequests: Array.isArray(parsed.siteEditRequests)
       ? parsed.siteEditRequests
       : seed.siteEditRequests,
-    customTodos: Array.isArray(parsed.customTodos) ? parsed.customTodos : seed.customTodos,
-    projects: Array.isArray(parsed.projects)
-      ? parsed.projects.map((p) => ({
-          ...p,
-          companyId: p.companyId || "tk_turf",
-        }))
-      : seed.projects,
+    customTodos: mergeRentalSeeds(parsed.customTodos, seed.customTodos),
+    projects: mergeRentalSeeds(hydratedProjects, seed.projects),
     googleAuth: parsed.googleAuth ?? null,
   };
 }
@@ -1232,6 +1561,26 @@ export async function replyEmailThread(
   return thread;
 }
 
+export async function replyTenantMessage(
+  threadId: string,
+  body: string
+): Promise<TenantMessageThread | null> {
+  const db = await readDb();
+  const thread = (db.tenantMessages || []).find((t) => t.id === threadId);
+  if (!thread) return null;
+  const now = new Date().toISOString();
+  thread.messages.push({
+    id: generateId("smsg"),
+    sender: "trent",
+    body: body.trim(),
+    timestamp: now,
+  });
+  thread.status = "replied";
+  thread.updatedAt = now;
+  await writeDb(db);
+  return thread;
+}
+
 export async function replyLinkedInThread(
   threadId: string,
   body: string
@@ -1508,10 +1857,18 @@ export async function createSiteEditRequest(input: {
   return record;
 }
 
-export type ChecklistSource = "chat" | "email" | "linkedin" | "booking" | "quote" | "custom";
+export type ChecklistSource =
+  | "chat"
+  | "email"
+  | "linkedin"
+  | "sms"
+  | "booking"
+  | "quote"
+  | "custom";
 
 export interface DailyChecklistItem {
   id: string;
+  companyId?: CompanyWorkspaceId;
   source: ChecklistSource;
   sourceId: string;
   title: string;
@@ -1524,12 +1881,14 @@ export async function createCustomTodo(input: {
   title: string;
   category?: string;
   priority?: "urgent" | "later";
+  companyId?: CompanyWorkspaceId;
 }): Promise<CustomTodoRecord> {
   const db = await readDb();
   const record: CustomTodoRecord = {
     id: generateId("todo"),
+    companyId: input.companyId,
     title: input.title.trim(),
-    category: (input.category || "Field Operations").trim(),
+    category: (input.category || (input.companyId === "tk_rentals" ? "Rent" : "Field Operations")).trim(),
     priority: input.priority === "urgent" ? "urgent" : "later",
     done: false,
     createdAt: new Date().toISOString(),
@@ -1577,6 +1936,12 @@ export async function toggleChecklistItem(
       li.status = done ? "replied" : "unread";
       changed = true;
     }
+  } else if (source === "sms") {
+    const sms = (db.tenantMessages || []).find((s) => s.id === sourceId);
+    if (sms) {
+      sms.status = done ? "replied" : "unread";
+      changed = true;
+    }
   } else if (source === "booking") {
     const bk = db.bookings.find((b) => b.id === sourceId);
     if (bk) {
@@ -1611,38 +1976,70 @@ export async function createProject(
 ): Promise<ProjectRecord> {
   const db = await readDb();
   const nextNum = String(db.projects.length + 28).padStart(3, "0");
+  const isRental = input.companyId === "tk_rentals";
   const prefix =
     input.companyId === "tk_machinery"
       ? "TM"
       : input.companyId === "tk_academy"
       ? "22Y"
+      : isRental
+      ? "KR"
       : "TK";
+  const rentAmt = isRental
+    ? Number(input.rentAmountAud ?? input.contractValueAud) || 600
+    : undefined;
+  const rentPer: RentPeriod | undefined = isRental
+    ? input.rentPeriod === "fn" || input.rentPeriod === "mo"
+      ? input.rentPeriod
+      : "wk"
+    : undefined;
+  const bondAmt = isRental
+    ? Number(input.bondAud ?? input.invoicedAud) || (rentAmt || 600) * 4
+    : undefined;
   const record: ProjectRecord = {
     id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     companyId: input.companyId || "tk_turf",
-    code: input.code?.trim() || `${prefix}-${new Date().getFullYear()}-${nextNum}`,
+    code:
+      input.code?.trim() ||
+      (isRental ? `KR-${String(db.projects.filter((p) => p.companyId === "tk_rentals").length + 1).padStart(2, "0")}` : `${prefix}-${new Date().getFullYear()}-${nextNum}`),
     name: input.name.trim(),
     clientName: input.clientName.trim(),
     contactName: input.contactName.trim(),
     venue: input.venue.trim(),
     startDate: input.startDate || new Date().toISOString().slice(0, 10),
     targetEndDate: input.targetEndDate || "",
-    contractType: input.contractType || "Season Retainer",
-    contractValueAud: Number(input.contractValueAud) || 0,
-    invoicedAud: Number(input.invoicedAud) || 0,
+    contractType: input.contractType || (isRental ? "Fixed Lease" : "Season Retainer"),
+    contractValueAud: isRental ? rentAmt || 0 : Number(input.contractValueAud) || 0,
+    invoicedAud: isRental ? bondAmt || 0 : Number(input.invoicedAud) || 0,
     status: input.status || "active",
-    scopeSummary: input.scopeSummary.trim() || "Turf Agronomy & Wicket Advisory",
-    wicketsCount: Number(input.wicketsCount) || 4,
-    cleggCiv: Number(input.cleggCiv) || 320,
-    moisturePct: Number(input.moisturePct) || 24,
-    cutHeightMm: Number(input.cutHeightMm) || 7.5,
+    scopeSummary:
+      input.scopeSummary.trim() ||
+      (isRental ? `$${rentAmt}/${rentPer} · Residential Lease` : "Turf Agronomy & Wicket Advisory"),
+    wicketsCount: Number(input.wicketsCount) || (isRental ? 2 : 4),
+    cleggCiv: Number(input.cleggCiv) || (isRental ? 0 : 320),
+    moisturePct: Number(input.moisturePct) || (isRental ? 0 : 24),
+    cutHeightMm: Number(input.cutHeightMm) || (isRental ? 0 : 7.5),
     visitsCompleted: Number(input.visitsCompleted) || 0,
-    visitsPlanned: Number(input.visitsPlanned) || 8,
-    equipmentAssigned: input.equipmentAssigned.trim() || "MC22 Pro Wicket Mower",
+    visitsPlanned: Number(input.visitsPlanned) || (isRental ? 4 : 8),
+    equipmentAssigned:
+      input.equipmentAssigned.trim() || (isRental ? "CBS SA Bond Lodged" : "MC22 Pro Wicket Mower"),
+    rentAmountAud: rentAmt,
+    rentPeriod: rentPer,
+    nextDueDate: isRental
+      ? input.nextDueDate || formatDateISO(new Date(Date.now() + 7 * 86400_000))
+      : undefined,
+    rentStatus: isRental ? input.rentStatus || "paid" : undefined,
+    bondAud: bondAmt,
     photos: Array.isArray(input.photos) ? input.photos : [],
     milestones:
       input.milestones && input.milestones.length > 0
         ? input.milestones
+        : isRental
+        ? [
+            { id: `ms_${Date.now()}_1`, label: "Bond lodged (CBS SA)", done: true },
+            { id: `ms_${Date.now()}_2`, label: "SA Form 2 lease signed", done: true },
+            { id: `ms_${Date.now()}_3`, label: "Next quarterly inspection", done: false },
+          ]
         : [
             { id: `ms_${Date.now()}_1`, label: "Initial site walk & soil core lab test", done: false },
             { id: `ms_${Date.now()}_2`, label: "Contract & scope sign-off", done: false },
@@ -1654,6 +2051,22 @@ export async function createProject(
   db.projects.unshift(record);
   await writeDb(db);
   return record;
+}
+
+export async function markTenantRentPaid(projectId: string): Promise<ProjectRecord | null> {
+  const db = await readDb();
+  const project = db.projects.find((p) => p.id === projectId);
+  if (!project) return null;
+  const cycleDays = project.rentPeriod === "mo" ? 30 : project.rentPeriod === "fn" ? 14 : 7;
+  const baseDate = project.nextDueDate ? new Date(`${project.nextDueDate}T00:00:00`) : new Date();
+  const safeBase = Number.isNaN(baseDate.getTime()) || baseDate.getTime() < Date.now() ? new Date() : baseDate;
+  safeBase.setDate(safeBase.getDate() + cycleDays);
+  project.rentStatus = "paid";
+  project.status = "active";
+  project.nextDueDate = formatDateISO(safeBase);
+  project.updatedAt = new Date().toISOString();
+  await writeDb(db);
+  return project;
 }
 
 export async function updateProject(

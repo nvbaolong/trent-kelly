@@ -9,7 +9,7 @@ struct ScheduleView: View {
     @State private var aiAssistTask: DailyChecklistItem?
 
     private var filteredTasks: [DailyChecklistItem] {
-        (store.overview?.dailyChecklist ?? []).filter { item in
+        store.workspaceChecklist.filter { item in
             if item.source == "booking" { return false }
             switch todoFilter {
             case "pending": return !item.done
@@ -21,7 +21,7 @@ struct ScheduleView: View {
     }
 
     private var visibleBookings: [BookingRecord] {
-        (store.overview?.bookings ?? []).filter { b in
+        store.workspaceBookings.filter { b in
             if b.status == "cancelled" { return false }
             switch todoFilter {
             case "pending", "urgent": return b.status == "confirmed"
@@ -150,7 +150,7 @@ struct ScheduleView: View {
                             .foregroundStyle(TKTheme.ink)
                         Spacer()
                         HStack(spacing: 6) {
-                            Text("\(visibleBookings.count) Calls")
+                            Text("\(visibleBookings.count) \(store.isRentalWorkspace ? "Visits" : "Calls")")
                                 .font(.caption2.weight(.semibold))
                                 .foregroundStyle(TKTheme.secondaryInk)
                                 .padding(.horizontal, 10)
@@ -457,7 +457,11 @@ struct NewTaskFullPageView: View {
     @State private var notes = ""
     @State private var isSaving = false
 
-    private let categories = ["Field Operations", "Urgent Replies", "Consultations", "Equipment Quotes"]
+    private var categories: [String] {
+        store.isRentalWorkspace
+            ? ["Rent & Bills", "Maintenance", "Inspections", "Tenants"]
+            : ["Field Operations", "Urgent Replies", "Consultations", "Equipment Quotes"]
+    }
 
     private var canCreate: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isSaving
@@ -519,6 +523,11 @@ struct NewTaskFullPageView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 12)
                 .background(TKTheme.canvas.opacity(0.95))
+            }
+            .onAppear {
+                if store.isRentalWorkspace && !categories.contains(category) {
+                    category = "Rent & Bills"
+                }
             }
             .navigationTitle("New Task")
             .navigationBarTitleDisplayMode(.inline)
@@ -617,6 +626,7 @@ struct NewTaskFullPageView: View {
 
         let ok = await store.performAction([
             "action": "create_custom_todo",
+            "companyId": store.activeCompany.rawValue,
             "title": title.trimmingCharacters(in: .whitespacesAndNewlines),
             "category": "\(category) · \(scheduleTag)",
             "priority": priority,

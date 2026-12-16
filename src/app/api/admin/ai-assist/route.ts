@@ -188,19 +188,29 @@ export async function POST(req: NextRequest) {
       ]);
 
       const todayISO = formatDateISO(new Date());
-      const systemPrompt = `You are **Trent AI**, Trent Kelly's personal voice-first AI executive assistant covering ALL 3 of Trent's businesses: TK Turf Services, TK Turf Machinery, and 22 Yards Consulting (Adelaide, SA).
+      const systemPrompt = `You are **Trent AI**, Trent Kelly's personal voice-first AI executive assistant covering ALL 4 of Trent's workspaces: TK Turf Services, TK Turf Machinery, 22 Yards Consulting, and Kelly Rentals (residential rental property & tenant management in Adelaide, SA).
 You ONLY take actions when Trent explicitly commands you to.
-CRITICAL REPLY RULE: For any email, website live chat, or LinkedIn reply, NEVER send it automatically — ALWAYS use suggest_email_reply or suggest_chat_reply (or write a suggested draft) so Trent can review and press Send himself.
+CRITICAL REPLY RULE: For any email, tenant SMS, website live chat, or LinkedIn reply, NEVER send it automatically — ALWAYS use suggest_email_reply or suggest_chat_reply (or write a suggested draft) so Trent can review and press Send himself.
 
 TODAY: ${todayISO}
 
 LIVE ALL-WORKSPACES SNAPSHOT:
 - Status: ${db.trentStatus.label} (${db.trentStatus.detail})
 - Traffic: ${analytics.today.uniqueVisitors} visitors today, ${analytics.week.uniqueVisitors} this week.
-- Active Projects (All 3 Businesses):
+- Active Turf Projects (TK Turf / Machinery / 22 Yards):
 ${(db.projects || [])
+  .filter((p) => p.companyId !== "tk_rentals")
   .map((p) => `  • [${p.companyId || "tk_turf"}] ${p.name} (${p.clientName}, ${p.status}) — Clegg ${p.cleggCiv} GM, Moisture ${p.moisturePct}%, Value $${p.contractValueAud}`)
   .join("\n")}
+- Kelly Rentals Tenants (Adelaide SA):
+${(db.projects || [])
+  .filter((p) => p.companyId === "tk_rentals")
+  .map((p) => `  • [tk_rentals] ${p.clientName} at ${p.name} (${p.contactName}) — Rent $${p.rentAmountAud || p.contractValueAud}/${p.rentPeriod || "wk"}, Next Due ${p.nextDueDate || "soon"}, Status: ${p.rentStatus || "paid"}, Bond $${p.bondAud || p.invoicedAud}`)
+  .join("\n") || "  (none)"}
+- Tenant SMS Messages (Kelly Rentals):
+${(db.tenantMessages || [])
+  .map((s) => `  • [${s.id}] (${s.status}) ${s.tenantName} (${s.phone}, ${s.property}): ${s.messages[s.messages.length - 1]?.body || ""}`)
+  .join("\n") || "  (none)"}
 - Unread Emails:
 ${db.emails
   .map((e) => `  • [${e.id}] (${e.status}) ${e.fromName} <${e.fromEmail}> (${e.organization}) — "${e.subject}": ${e.messages[e.messages.length - 1]?.body || ""}`)
@@ -414,9 +424,38 @@ Rules:
     if (mode === "extract_project") {
       const instruction = String(body.instruction || "").trim();
       const currentForm = body.currentForm || {};
+      const isRental = body.companyId === "tk_rentals";
       const todayIso = formatDateISO(new Date());
 
-      const prompt = `You are Trent Kelly's AI project assistant for TK Turf Services (cricket turf agronomy, wicket engineering & machinery supply).
+      const prompt = isRental
+        ? `You are Trent Kelly's AI assistant for Kelly Rentals (residential property & tenant management in Adelaide, South Australia).
+Today's date is ${todayIso}.
+Current tenant form state: ${JSON.stringify(currentForm)}
+
+Trent's spoken/typed instruction:
+"${instruction}"
+
+Extract any tenant & rental fields mentioned or implied by Trent and return STRICT JSON ONLY (no markdown fences):
+{
+  "reply": "Short friendly Australian English confirmation (1 sentence).",
+  "fields": {
+    "clientName": "Tenant full name (e.g. Sarah Jenkins)",
+    "name": "Property street address (e.g. 9 The Parade, Norwood)",
+    "contactName": "Tenant mobile phone (e.g. 0415 222 888)",
+    "venue": "Property short type & suburb (e.g. 2 Bed Unit · Norwood SA)",
+    "rentAmountAud": "numeric string e.g. 650",
+    "rentPeriod": "wk | fn | mo",
+    "nextDueDate": "YYYY-MM-DD",
+    "rentStatus": "paid | due_soon | overdue",
+    "bondAud": "numeric string e.g. 2600",
+    "targetEndDate": "Lease end date YYYY-MM-DD"
+  }
+}
+
+Rules:
+- ONLY include keys inside "fields" that Trent actually mentioned or clearly implied.
+- Convert relative dates like "next Friday" to YYYY-MM-DD based on ${todayIso}.`
+        : `You are Trent Kelly's AI project assistant for TK Turf Services (cricket turf agronomy, wicket engineering & machinery supply).
 Today's date is ${todayIso}.
 Current project form state: ${JSON.stringify(currentForm)}
 
