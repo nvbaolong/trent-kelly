@@ -401,6 +401,34 @@ interface AdminData {
     createdAt: string;
   }>;
   projects?: ProjectRecord[];
+  rentalRepairs?: Array<{
+    id: string;
+    property: string;
+    tenantName: string;
+    title: string;
+    tradie: string;
+    costAud: number;
+    status: "open" | "booked" | "done";
+    createdAt: string;
+  }>;
+  rentalExpenses?: Array<{
+    id: string;
+    property: string;
+    category: "SA Water" | "Council Rates" | "Insurance" | "Repairs" | "Strata / ESL" | "Other";
+    title: string;
+    amountAud: number;
+    date: string;
+  }>;
+  rentalUsers?: Array<{
+    id: string;
+    name: string;
+    role: "owner" | "accountant" | "tradie" | "tenant";
+    roleLabel: string;
+    phone: string;
+    email: string;
+    property?: string;
+    accessActive: boolean;
+  }>;
   dailyChecklist?: Array<{
     id: string;
     companyId?: CompanyWorkspaceId;
@@ -463,6 +491,13 @@ interface ProjectRecord {
   nextDueDate?: string;
   rentStatus?: "paid" | "due_soon" | "overdue";
   bondAud?: number;
+  rentHistory?: Array<{
+    id: string;
+    date: string;
+    amountAud: number;
+    method: string;
+    status: "paid" | "late";
+  }>;
   photos?: string[];
   milestones: Array<{ id: string; label: string; done: boolean }>;
   notes: Array<{ id: string; body: string; createdAt: string }>;
@@ -777,6 +812,25 @@ export default function AdminPwaConsole() {
   const [projectFilter, setProjectFilter] = useState<
     "all" | "active" | "proposal" | "completed" | "paid" | "due_soon" | "overdue"
   >("all");
+  const [rentalSubTab, setRentalSubTab] = useState<"leases" | "repairs" | "finance" | "users">("leases");
+  const [showAddRepair, setShowAddRepair] = useState(false);
+  const [repairForm, setRepairForm] = useState({ property: "", title: "", tradie: "", costAud: "" });
+  const [showAddExpense, setShowAddExpense] = useState(false);
+  const [expenseForm, setExpenseForm] = useState<{
+    property: string;
+    category: "SA Water" | "Council Rates" | "Insurance" | "Repairs" | "Strata / ESL" | "Other";
+    title: string;
+    amountAud: string;
+  }>({ property: "All Properties", category: "SA Water", title: "", amountAud: "" });
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [userForm, setUserForm] = useState<{
+    name: string;
+    role: "owner" | "accountant" | "tradie" | "tenant";
+    roleLabel: string;
+    phone: string;
+    email: string;
+  }>({ name: "", role: "tradie", roleLabel: "", phone: "", email: "" });
+  const [csvCopied, setCsvCopied] = useState(false);
   const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [projectModalOpen, setProjectModalOpen] = useState<boolean>(false);
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null);
@@ -6269,6 +6323,75 @@ export default function AdminPwaConsole() {
                           />
                         </div>
 
+                        {/* Rent Payment History (SA Ledger) */}
+                        <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.03)] p-4 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                              Rent History
+                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rows = [
+                                  "Date,Tenant,Property,Amount AUD,Method,Status",
+                                  ...(activeProject.rentHistory || []).map(
+                                    (r) =>
+                                      `${r.date},"${activeProject.clientName}","${activeProject.venue || activeProject.name}",${r.amountAud},${r.method},${r.status}`
+                                  ),
+                                ].join("\n");
+                                void navigator.clipboard?.writeText(rows);
+                                setCsvCopied(true);
+                                setTimeout(() => setCsvCopied(false), 2000);
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[10px] font-bold text-[#1C1C1C] cursor-pointer"
+                            >
+                              {csvCopied ? "CSV Copied ✓" : "Export CSV"}
+                            </button>
+                          </div>
+                          {(activeProject.rentHistory || []).length === 0 ? (
+                            <p className="text-xs text-[#8A857D]">Tap Mark Rent Paid to log payments.</p>
+                          ) : (
+                            <div className="divide-y divide-[#F2F0EC]">
+                              {(activeProject.rentHistory || []).slice(0, 6).map((rh) => (
+                                <div key={rh.id} className="py-2 flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className="font-mono font-semibold text-[#1C1C1C]">{rh.date}</span>
+                                    <span className="text-[11px] text-[#8A857D] truncate">{rh.method}</span>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className="font-mono font-bold text-[#1C1C1C]">
+                                      ${rh.amountAud.toLocaleString()}
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#1F7A47]/[0.11] text-[#1F7A47]">
+                                      Paid
+                                    </span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Core SA Lease Documents */}
+                        <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.03)] p-4 space-y-2.5">
+                          <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#8A857D]">
+                            Lease Docs · SA
+                          </h3>
+                          <div className="grid grid-cols-2 gap-2">
+                            {[
+                              { label: "SA Form 2 Lease", status: "Signed" },
+                              { label: "CBS Bond Receipt", status: activeProject.equipmentAssigned || "Lodged" },
+                              { label: "Entry Report", status: "On file" },
+                              { label: "Landlord Insurance", status: "Active" },
+                            ].map((doc) => (
+                              <div key={doc.label} className="rounded-2xl bg-[#F8F7F4] p-3 space-y-0.5">
+                                <p className="text-xs font-bold text-[#1C1C1C] truncate">{doc.label}</p>
+                                <p className="text-[10px] font-semibold text-[#1F7A47] truncate">{doc.status}</p>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
                         {/* Minimal Lease Checklist */}
                         {activeProject.milestones.length > 0 && (
                           <div className="bg-white rounded-[24px] border border-white shadow-[0_4px_18px_rgba(32,29,24,0.03)] p-4 space-y-2.5">
@@ -6644,9 +6767,56 @@ export default function AdminPwaConsole() {
                     );
                   }
 
-                  // 3. TENANTS LIST VIEW (ULTRA-SIMPLE · RENT · NEXT DUE · GHOST STATUS PILLS)
+                  // 3. TENANTS HUB VIEW (PA 1: 4 SUB-TABS — LEASES · REPAIRS · FINANCE · USERS)
+                  const repairs = data?.rentalRepairs || [];
+                  const expenses = data?.rentalExpenses || [];
+                  const rentalUsers = data?.rentalUsers || [];
+                  const openRepairsCount = repairs.filter((r) => r.status !== "done").length;
+                  const monthlyRentIn = Math.round((weeklyEquivalent * 52) / 12);
+                  const totalExpensesAud = expenses.reduce((sum, e) => sum + (e.amountAud || 0), 0);
+                  const netCashflowAud = monthlyRentIn - totalExpensesAud;
+
                   return (
                     <div className="space-y-4">
+                      {/* PA 1: 4 Clean Sub-Tabs Inside Tenants */}
+                      <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-white border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.03)]">
+                        {(
+                          [
+                            { id: "leases", label: "Leases", badge: 0 },
+                            { id: "repairs", label: "Repairs", badge: openRepairsCount },
+                            { id: "finance", label: "Finance", badge: 0 },
+                            { id: "users", label: "Users", badge: 0 },
+                          ] as const
+                        ).map((st) => {
+                          const active = rentalSubTab === st.id;
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => setRentalSubTab(st.id)}
+                              className={`min-h-[36px] rounded-full text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                                active
+                                  ? "bg-[#1C1C1C] text-white shadow-xs"
+                                  : "text-[#6E6A63] hover:text-[#1C1C1C]"
+                              }`}
+                            >
+                              <span>{st.label}</span>
+                              {st.badge > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded-full text-[9px] font-mono leading-none ${
+                                    active ? "bg-white/20 text-white" : "bg-[#E54D3E] text-white"
+                                  }`}
+                                >
+                                  {st.badge}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {rentalSubTab === "leases" && (
+                        <>
                       {/* 3 Equal-Height KPI Boxes */}
                       <div className="flex items-stretch gap-2.5">
                         <div className="shrink-0 min-w-[84px] rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
@@ -6760,6 +6930,424 @@ export default function AdminPwaConsole() {
                                   <span className="text-xs font-mono text-[#6E6A63]">
                                     Due {p.nextDueDate || "—"}
                                   </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                        </>
+                      )}
+
+                      {/* SUB-TAB 2: REPAIRS (MAINTENANCE TICKETS) */}
+                      {rentalSubTab === "repairs" && (
+                        <div className="space-y-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-[#7A7772]">
+                              {openRepairsCount} open · {repairs.length} total
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setShowAddRepair((v) => !v)}
+                              className="px-3.5 py-1.5 rounded-full bg-[#1C1C1C] text-white text-xs font-bold cursor-pointer"
+                            >
+                              {showAddRepair ? "Close" : "+ Add Repair"}
+                            </button>
+                          </div>
+
+                          {showAddRepair && (
+                            <div className="bg-white rounded-[22px] border border-black/[0.04] p-4 space-y-2.5">
+                              <input
+                                type="text"
+                                value={repairForm.title}
+                                onChange={(e) => setRepairForm({ ...repairForm, title: e.target.value })}
+                                placeholder="Issue (e.g. Leaking kitchen tap) *"
+                                className="w-full min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-sm outline-none"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="text"
+                                  value={repairForm.property}
+                                  onChange={(e) => setRepairForm({ ...repairForm, property: e.target.value })}
+                                  placeholder="Property address"
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
+                                />
+                                <input
+                                  type="text"
+                                  value={repairForm.tradie}
+                                  onChange={(e) => setRepairForm({ ...repairForm, tradie: e.target.value })}
+                                  placeholder="Tradie (optional)"
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
+                                />
+                              </div>
+                              <div className="flex gap-2">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  value={repairForm.costAud}
+                                  onChange={(e) => setRepairForm({ ...repairForm, costAud: e.target.value })}
+                                  placeholder="Est. Cost ($ AUD)"
+                                  className="flex-1 min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs font-mono outline-none"
+                                />
+                                <LoadingButton
+                                  onClick={async () => {
+                                    if (!repairForm.title.trim()) return;
+                                    await fetch("/api/admin/actions", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        action: "create_rental_repair",
+                                        property: repairForm.property || projects[0]?.name || "All Properties",
+                                        title: repairForm.title.trim(),
+                                        tradie: repairForm.tradie.trim() || "Unassigned",
+                                        costAud: Number(repairForm.costAud) || 0,
+                                      }),
+                                    });
+                                    setRepairForm({ property: "", title: "", tradie: "", costAud: "" });
+                                    setShowAddRepair(false);
+                                    await fetchOverview(true);
+                                  }}
+                                  idleLabel="Save"
+                                  successLabel="Added"
+                                  variant="primary"
+                                  disabled={!repairForm.title.trim()}
+                                  className="!rounded-full !min-h-[42px] !px-5"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="space-y-2.5">
+                            {repairs.map((rep) => {
+                              const nextSt = rep.status === "open" ? "booked" : rep.status === "booked" ? "done" : "open";
+                              const badgeCls =
+                                rep.status === "done"
+                                  ? "bg-[#1F7A47]/[0.11] text-[#1F7A47] border border-[#1F7A47]/25"
+                                  : rep.status === "booked"
+                                  ? "bg-[#E59F1A]/[0.14] text-[#A36A00] border border-[#E59F1A]/30"
+                                  : "bg-[#D93D2E]/[0.11] text-[#D93D2E] border border-[#D93D2E]/25";
+                              return (
+                                <div
+                                  key={rep.id}
+                                  className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-2.5"
+                                >
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <h3 className="text-sm font-bold text-[#1C1C1C] truncate">{rep.title}</h3>
+                                      <p className="text-xs text-[#7A7772] truncate">{rep.property}</p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await fetch("/api/admin/actions", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({
+                                            action: "update_rental_repair_status",
+                                            repairId: rep.id,
+                                            status: nextSt,
+                                          }),
+                                        });
+                                        await fetchOverview(true);
+                                      }}
+                                      title="Tap to advance status"
+                                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 cursor-pointer ${badgeCls}`}
+                                    >
+                                      {rep.status}
+                                    </button>
+                                  </div>
+                                  <div className="pt-2 border-t border-[#F2F0EC] flex items-center justify-between text-xs">
+                                    <span className="text-[#6E6A63] truncate">{rep.tradie}</span>
+                                    <span className="font-mono font-bold text-[#1C1C1C]">
+                                      {rep.costAud > 0 ? `$${rep.costAud.toLocaleString()}` : "Quote TBD"}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* SUB-TAB 3: FINANCE & ATO TAX SUMMARY */}
+                      {rentalSubTab === "finance" && (
+                        <div className="space-y-3.5">
+                          <div className="flex items-stretch gap-2.5">
+                            <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                              <p className="text-[10px] font-bold uppercase text-[#8A857D]">Rent / Mo</p>
+                              <p className="text-lg font-extrabold text-[#1F7A47] font-mono">
+                                ${monthlyRentIn.toLocaleString()}
+                              </p>
+                            </div>
+                            <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                              <p className="text-[10px] font-bold uppercase text-[#8A857D]">Expenses</p>
+                              <p className="text-lg font-extrabold text-[#1C1C1C] font-mono">
+                                ${totalExpensesAud.toLocaleString()}
+                              </p>
+                            </div>
+                            <div className="flex-1 min-w-0 rounded-[20px] bg-white border border-white shadow-[0_4px_14px_rgba(32,29,24,0.03)] p-3.5 flex flex-col justify-between">
+                              <p className="text-[10px] font-bold uppercase text-[#8A857D]">Net</p>
+                              <p className="text-lg font-extrabold text-[#1C1C1C] font-mono">
+                                ${netCashflowAud.toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const csv = [
+                                  "Date,Category,Property,Item,Amount AUD",
+                                  ...expenses.map(
+                                    (e) => `${e.date},"${e.category}","${e.property}","${e.title}",${e.amountAud}`
+                                  ),
+                                ].join("\n");
+                                void navigator.clipboard?.writeText(csv);
+                                setCsvCopied(true);
+                                setTimeout(() => setCsvCopied(false), 2000);
+                              }}
+                              className="px-3.5 py-1.5 rounded-full bg-white border border-black/[0.06] text-xs font-bold text-[#1C1C1C] cursor-pointer"
+                            >
+                              {csvCopied ? "Tax CSV Copied ✓" : "Export ATO CSV"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setShowAddExpense((v) => !v)}
+                              className="px-3.5 py-1.5 rounded-full bg-[#1C1C1C] text-white text-xs font-bold cursor-pointer"
+                            >
+                              {showAddExpense ? "Close" : "+ Add Expense"}
+                            </button>
+                          </div>
+
+                          {showAddExpense && (
+                            <div className="bg-white rounded-[22px] border border-black/[0.04] p-4 space-y-2.5">
+                              <input
+                                type="text"
+                                value={expenseForm.title}
+                                onChange={(e) => setExpenseForm({ ...expenseForm, title: e.target.value })}
+                                placeholder="Expense (e.g. SA Water Q1 bill) *"
+                                className="w-full min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-sm outline-none"
+                              />
+                              <div className="grid grid-cols-2 gap-2">
+                                <select
+                                  value={expenseForm.category}
+                                  onChange={(e) =>
+                                    setExpenseForm({
+                                      ...expenseForm,
+                                      category: e.target.value as typeof expenseForm.category,
+                                    })
+                                  }
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3 text-xs font-semibold outline-none"
+                                >
+                                  {(["SA Water", "Council Rates", "Insurance", "Repairs", "Strata / ESL", "Other"] as const).map(
+                                    (cat) => (
+                                      <option key={cat} value={cat}>{cat}</option>
+                                    )
+                                  )}
+                                </select>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  value={expenseForm.amountAud}
+                                  onChange={(e) => setExpenseForm({ ...expenseForm, amountAud: e.target.value })}
+                                  placeholder="Amount ($ AUD) *"
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs font-mono outline-none"
+                                />
+                              </div>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={expenseForm.property}
+                                  onChange={(e) => setExpenseForm({ ...expenseForm, property: e.target.value })}
+                                  placeholder="Property"
+                                  className="flex-1 min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
+                                />
+                                <LoadingButton
+                                  onClick={async () => {
+                                    if (!expenseForm.title.trim() || !expenseForm.amountAud) return;
+                                    await fetch("/api/admin/actions", {
+                                      method: "POST",
+                                      headers: { "Content-Type": "application/json" },
+                                      body: JSON.stringify({
+                                        action: "create_rental_expense",
+                                        property: expenseForm.property || "All Properties",
+                                        category: expenseForm.category,
+                                        title: expenseForm.title.trim(),
+                                        amountAud: Number(expenseForm.amountAud) || 0,
+                                      }),
+                                    });
+                                    setExpenseForm({ property: "All Properties", category: "SA Water", title: "", amountAud: "" });
+                                    setShowAddExpense(false);
+                                    await fetchOverview(true);
+                                  }}
+                                  idleLabel="Save"
+                                  successLabel="Added"
+                                  variant="primary"
+                                  disabled={!expenseForm.title.trim() || !expenseForm.amountAud}
+                                  className="!rounded-full !min-h-[42px] !px-5"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="bg-white rounded-[22px] border border-black/[0.04] divide-y divide-[#F2F0EC] overflow-hidden">
+                            {expenses.map((exp) => (
+                              <div key={exp.id} className="px-4 py-3 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs sm:text-sm font-bold text-[#1C1C1C] truncate">{exp.title}</p>
+                                  <p className="text-[11px] text-[#7A7772] truncate">
+                                    {exp.category} · {exp.property} · {exp.date}
+                                  </p>
+                                </div>
+                                <span className="font-mono text-sm font-bold text-[#1C1C1C] shrink-0">
+                                  -${exp.amountAud.toLocaleString()}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* SUB-TAB 4: USERS & ROLE ACCESS (OWNERS · ACCOUNTANT · TRADIES · TENANTS) */}
+                      {rentalSubTab === "users" && (
+                        <div className="space-y-3.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-[#7A7772]">
+                              {rentalUsers.filter((u) => u.accessActive).length} active · {rentalUsers.length} users
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setShowAddUser((v) => !v)}
+                              className="px-3.5 py-1.5 rounded-full bg-[#1C1C1C] text-white text-xs font-bold cursor-pointer"
+                            >
+                              {showAddUser ? "Close" : "+ Add User"}
+                            </button>
+                          </div>
+
+                          {showAddUser && (
+                            <div className="bg-white rounded-[22px] border border-black/[0.04] p-4 space-y-2.5">
+                              <input
+                                type="text"
+                                value={userForm.name}
+                                onChange={(e) => setUserForm({ ...userForm, name: e.target.value })}
+                                placeholder="Full name or business *"
+                                className="w-full min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-sm outline-none"
+                              />
+                              <div className="grid grid-cols-4 gap-1.5">
+                                {(["owner", "accountant", "tradie", "tenant"] as const).map((r) => (
+                                  <button
+                                    key={r}
+                                    type="button"
+                                    onClick={() => setUserForm({ ...userForm, role: r })}
+                                    className={`min-h-[36px] rounded-xl text-[11px] font-bold capitalize cursor-pointer ${
+                                      userForm.role === r
+                                        ? "bg-[#1C1C1C] text-white"
+                                        : "bg-[#F4F3EF] text-[#6E6A63]"
+                                    }`}
+                                  >
+                                    {r}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
+                                <input
+                                  type="tel"
+                                  value={userForm.phone}
+                                  onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })}
+                                  placeholder="Phone"
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
+                                />
+                                <input
+                                  type="email"
+                                  value={userForm.email}
+                                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                                  placeholder="Email"
+                                  className="min-h-[42px] bg-[#F7F6F2] rounded-2xl px-3.5 text-xs outline-none"
+                                />
+                              </div>
+                              <LoadingButton
+                                onClick={async () => {
+                                  if (!userForm.name.trim()) return;
+                                  await fetch("/api/admin/actions", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      action: "create_rental_user",
+                                      name: userForm.name.trim(),
+                                      role: userForm.role,
+                                      phone: userForm.phone.trim(),
+                                      email: userForm.email.trim(),
+                                    }),
+                                  });
+                                  setUserForm({ name: "", role: "tradie", roleLabel: "", phone: "", email: "" });
+                                  setShowAddUser(false);
+                                  await fetchOverview(true);
+                                }}
+                                idleLabel="Add User"
+                                successLabel="Added"
+                                variant="primary"
+                                disabled={!userForm.name.trim()}
+                                className="w-full !rounded-full !min-h-[42px]"
+                              />
+                            </div>
+                          )}
+
+                          {(["owner", "accountant", "tradie", "tenant"] as const).map((roleKey) => {
+                            const group = rentalUsers.filter((u) => u.role === roleKey);
+                            if (group.length === 0) return null;
+                            const groupTitle =
+                              roleKey === "owner"
+                                ? "Owners"
+                                : roleKey === "accountant"
+                                ? "Accountant"
+                                : roleKey === "tradie"
+                                ? "Trusted Tradies"
+                                : "Tenants Access";
+                            return (
+                              <div key={roleKey} className="space-y-1.5">
+                                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8A857D] px-1">
+                                  {groupTitle}
+                                </p>
+                                <div className="bg-white rounded-[22px] border border-black/[0.04] divide-y divide-[#F2F0EC] overflow-hidden">
+                                  {group.map((u) => (
+                                    <div key={u.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-bold text-[#1C1C1C] truncate">{u.name}</p>
+                                        <p className="text-[11px] text-[#7A7772] truncate">{u.roleLabel}</p>
+                                        {u.phone && (
+                                          <a
+                                            href={`tel:${u.phone.replace(/\s+/g, "")}`}
+                                            className="text-[11px] font-mono text-[#2F6FDB] hover:underline"
+                                          >
+                                            {u.phone}
+                                          </a>
+                                        )}
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await fetch("/api/admin/actions", {
+                                            method: "POST",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({
+                                              action: "toggle_rental_user_access",
+                                              userId: u.id,
+                                              accessActive: !u.accessActive,
+                                            }),
+                                          });
+                                          await fetchOverview(true);
+                                        }}
+                                        className={`px-3 py-1 rounded-full text-[10px] font-bold shrink-0 cursor-pointer border ${
+                                          u.accessActive
+                                            ? "bg-[#1F7A47]/[0.11] text-[#1F7A47] border-[#1F7A47]/25"
+                                            : "bg-[#F4F3EF] text-[#8A857D] border-black/[0.06]"
+                                        }`}
+                                      >
+                                        {u.accessActive ? "Active" : "Off"}
+                                      </button>
+                                    </div>
+                                  ))}
                                 </div>
                               </div>
                             );

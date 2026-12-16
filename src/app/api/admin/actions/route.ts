@@ -6,9 +6,15 @@ import {
   createPitchReport,
   createProject,
   createQuote,
+  createRentalExpense,
+  createRentalRepair,
+  createRentalUser,
   createSiteEditRequest,
   deleteCustomTodo,
   deleteProject,
+  deleteRentalExpense,
+  deleteRentalRepair,
+  deleteRentalUser,
   markTenantRentPaid,
   publishFieldJob,
   replyEmailThread,
@@ -18,10 +24,12 @@ import {
   toggleBlackoutDate,
   toggleChecklistItem,
   toggleProjectMilestone,
+  toggleRentalUserAccess,
   updateBookingStatus,
   updateBotControls,
   updateProject,
   updateQuote,
+  updateRentalRepairStatus,
   updateSiteContent,
 } from "@/lib/store";
 
@@ -229,6 +237,88 @@ export async function POST(req: NextRequest) {
 
     if (action === "delete_project") {
       const ok = await deleteProject(String(body.projectId || ""));
+      return NextResponse.json({ ok });
+    }
+
+    if (action === "create_rental_repair") {
+      if (!body.title || !String(body.title).trim()) {
+        return NextResponse.json({ error: "Repair title is required." }, { status: 400 });
+      }
+      const repair = await createRentalRepair({
+        property: String(body.property || "All Properties"),
+        tenantName: String(body.tenantName || ""),
+        title: String(body.title),
+        tradie: String(body.tradie || "Unassigned"),
+        costAud: Number(body.costAud) || 0,
+      });
+      return NextResponse.json({ ok: true, repair }, { status: 201 });
+    }
+
+    if (action === "update_rental_repair_status") {
+      const status =
+        body.status === "booked" || body.status === "done" ? body.status : "open";
+      const repair = await updateRentalRepairStatus(String(body.repairId || ""), status);
+      if (!repair) return NextResponse.json({ error: "Repair not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, repair });
+    }
+
+    if (action === "delete_rental_repair") {
+      const ok = await deleteRentalRepair(String(body.repairId || ""));
+      return NextResponse.json({ ok });
+    }
+
+    if (action === "create_rental_expense") {
+      if (!body.title || !String(body.title).trim()) {
+        return NextResponse.json({ error: "Expense title is required." }, { status: 400 });
+      }
+      const expense = await createRentalExpense({
+        property: String(body.property || "All Properties"),
+        category: (["SA Water", "Council Rates", "Insurance", "Repairs", "Strata / ESL", "Other"].includes(
+          String(body.category || "")
+        )
+          ? body.category
+          : "Other") as "SA Water" | "Council Rates" | "Insurance" | "Repairs" | "Strata / ESL" | "Other",
+        title: String(body.title),
+        amountAud: Number(body.amountAud) || 0,
+        date: body.date ? String(body.date) : undefined,
+      });
+      return NextResponse.json({ ok: true, expense }, { status: 201 });
+    }
+
+    if (action === "delete_rental_expense") {
+      const ok = await deleteRentalExpense(String(body.expenseId || ""));
+      return NextResponse.json({ ok });
+    }
+
+    if (action === "create_rental_user") {
+      if (!body.name || !String(body.name).trim()) {
+        return NextResponse.json({ error: "Name is required." }, { status: 400 });
+      }
+      const role = (["owner", "accountant", "tradie", "tenant"].includes(String(body.role || ""))
+        ? body.role
+        : "tradie") as "owner" | "accountant" | "tradie" | "tenant";
+      const user = await createRentalUser({
+        name: String(body.name),
+        role,
+        roleLabel: body.roleLabel ? String(body.roleLabel) : undefined,
+        phone: String(body.phone || ""),
+        email: String(body.email || ""),
+        property: body.property ? String(body.property) : undefined,
+      });
+      return NextResponse.json({ ok: true, user }, { status: 201 });
+    }
+
+    if (action === "toggle_rental_user_access") {
+      const user = await toggleRentalUserAccess(
+        String(body.userId || ""),
+        Boolean(body.accessActive)
+      );
+      if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return NextResponse.json({ ok: true, user });
+    }
+
+    if (action === "delete_rental_user") {
+      const ok = await deleteRentalUser(String(body.userId || ""));
       return NextResponse.json({ ok });
     }
 

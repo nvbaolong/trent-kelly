@@ -210,6 +210,45 @@ export type CompanyWorkspaceId = "tk_turf" | "tk_machinery" | "tk_academy" | "tk
 export type RentPeriod = "wk" | "fn" | "mo";
 export type RentPaymentStatus = "paid" | "due_soon" | "overdue";
 
+export interface RentPaymentRecord {
+  id: string;
+  date: string;
+  amountAud: number;
+  method: string;
+  status: "paid" | "late";
+}
+
+export interface RentalRepairRecord {
+  id: string;
+  property: string;
+  tenantName: string;
+  title: string;
+  tradie: string;
+  costAud: number;
+  status: "open" | "booked" | "done";
+  createdAt: string;
+}
+
+export interface RentalExpenseRecord {
+  id: string;
+  property: string;
+  category: "SA Water" | "Council Rates" | "Insurance" | "Repairs" | "Strata / ESL" | "Other";
+  title: string;
+  amountAud: number;
+  date: string;
+}
+
+export interface RentalUserRecord {
+  id: string;
+  name: string;
+  role: "owner" | "accountant" | "tradie" | "tenant";
+  roleLabel: string;
+  phone: string;
+  email: string;
+  property?: string;
+  accessActive: boolean;
+}
+
 export interface ProjectRecord {
   id: string;
   companyId: CompanyWorkspaceId;
@@ -244,6 +283,7 @@ export interface ProjectRecord {
   nextDueDate?: string;
   rentStatus?: RentPaymentStatus;
   bondAud?: number;
+  rentHistory?: RentPaymentRecord[];
   photos?: string[];
   milestones: ProjectMilestone[];
   notes: ProjectNote[];
@@ -279,6 +319,9 @@ export interface CrmDatabase {
   siteEditRequests: SiteEditRequestRecord[];
   customTodos: CustomTodoRecord[];
   projects: ProjectRecord[];
+  rentalRepairs?: RentalRepairRecord[];
+  rentalExpenses?: RentalExpenseRecord[];
+  rentalUsers?: RentalUserRecord[];
   googleAuth?: GoogleOAuthRecord | null;
 }
 
@@ -961,6 +1004,11 @@ function createSeedDatabase(): CrmDatabase {
         nextDueDate: formatDateISO(new Date(now + 6 * 86400_000)),
         rentStatus: "paid",
         bondAud: 2720,
+        rentHistory: [
+          { id: "rh_1", date: formatDateISO(new Date(now - 1 * 86400_000)), amountAud: 680, method: "PayID", status: "paid" },
+          { id: "rh_2", date: formatDateISO(new Date(now - 8 * 86400_000)), amountAud: 680, method: "PayID", status: "paid" },
+          { id: "rh_3", date: formatDateISO(new Date(now - 15 * 86400_000)), amountAud: 680, method: "PayID", status: "paid" },
+        ],
         milestones: [
           { id: "rm1", label: "Bond lodged ($2,720 · CBS SA)", done: true },
           { id: "rm2", label: "SA Form 2 lease signed", done: true },
@@ -1002,6 +1050,10 @@ function createSeedDatabase(): CrmDatabase {
         nextDueDate: formatDateISO(new Date(now + 2 * 86400_000)),
         rentStatus: "due_soon",
         bondAud: 2160,
+        rentHistory: [
+          { id: "rh_4", date: formatDateISO(new Date(now - 5 * 86400_000)), amountAud: 540, method: "Bank Transfer", status: "paid" },
+          { id: "rh_5", date: formatDateISO(new Date(now - 12 * 86400_000)), amountAud: 540, method: "Bank Transfer", status: "paid" },
+        ],
         milestones: [
           { id: "rm4", label: "Bond lodged ($2,160 · CBS SA)", done: true },
           { id: "rm5", label: "Fix dripping kitchen mixer tap", done: false },
@@ -1055,6 +1107,149 @@ function createSeedDatabase(): CrmDatabase {
           },
         ],
         updatedAt: h(1),
+      },
+    ],
+    rentalRepairs: [
+      {
+        id: "rep_1",
+        property: "8/42 Jetty Rd, Glenelg",
+        tenantName: "Sophia Nguyen",
+        title: "Kitchen mixer tap slow drip",
+        tradie: "Adelaide Plumbing Co",
+        costAud: 185,
+        status: "booked",
+        createdAt: h(3),
+      },
+      {
+        id: "rep_2",
+        property: "14 Osmond Tce, Norwood",
+        tenantName: "Emma & Liam Dawson",
+        title: "Side gate latch alignment",
+        tradie: "Eastside Handyman SA",
+        costAud: 120,
+        status: "open",
+        createdAt: d(2),
+      },
+      {
+        id: "rep_3",
+        property: "27 Parade Ave, Norwood",
+        tenantName: "Noah Williams",
+        title: "Annual smoke alarm compliance check",
+        tradie: "Eastside Electrical SA",
+        costAud: 110,
+        status: "done",
+        createdAt: d(14),
+      },
+    ],
+    rentalExpenses: [
+      {
+        id: "exp_1",
+        property: "14 Osmond Tce, Norwood",
+        category: "SA Water",
+        title: "Q4 SA Water supply & usage",
+        amountAud: 264,
+        date: formatDateISO(new Date(now - 4 * 86400_000)),
+      },
+      {
+        id: "exp_2",
+        property: "8/42 Jetty Rd, Glenelg",
+        category: "Council Rates",
+        title: "City of Holdfast Bay Q2 Rates",
+        amountAud: 412,
+        date: formatDateISO(new Date(now - 11 * 86400_000)),
+      },
+      {
+        id: "exp_3",
+        property: "All Properties",
+        category: "Insurance",
+        title: "Terri Scheer Landlord Insurance (Monthly)",
+        amountAud: 195,
+        date: formatDateISO(new Date(now - 18 * 86400_000)),
+      },
+      {
+        id: "exp_4",
+        property: "27 Parade Ave, Norwood",
+        category: "Repairs",
+        title: "Smoke alarm compliance certificate",
+        amountAud: 110,
+        date: formatDateISO(new Date(now - 14 * 86400_000)),
+      },
+    ],
+    rentalUsers: [
+      {
+        id: "ru_1",
+        name: "Trent Kelly",
+        role: "owner",
+        roleLabel: "Owner · Full Access",
+        phone: "0418 820 100",
+        email: "trent@tkturfservices.com.au",
+        accessActive: true,
+      },
+      {
+        id: "ru_2",
+        name: "Sarah Kelly",
+        role: "owner",
+        roleLabel: "Co-Owner · Full Access",
+        phone: "0418 820 101",
+        email: "sarah@kellyrentals.com.au",
+        accessActive: true,
+      },
+      {
+        id: "ru_3",
+        name: "David Chen CPA",
+        role: "accountant",
+        roleLabel: "Accountant · Tax & Ledger Only",
+        phone: "08 8223 4410",
+        email: "d.chen@adelaidecpa.com.au",
+        accessActive: true,
+      },
+      {
+        id: "ru_4",
+        name: "Adelaide Plumbing Co",
+        role: "tradie",
+        roleLabel: "Plumber · Norwood & Glenelg",
+        phone: "0419 552 800",
+        email: "jobs@adelaideplumbing.com.au",
+        accessActive: true,
+      },
+      {
+        id: "ru_5",
+        name: "Eastside Electrical SA",
+        role: "tradie",
+        roleLabel: "Electrician · Smoke Alarms",
+        phone: "0402 331 940",
+        email: "service@eastsideelectrical.com.au",
+        accessActive: true,
+      },
+      {
+        id: "ru_6",
+        name: "Emma & Liam Dawson",
+        role: "tenant",
+        roleLabel: "Tenant Portal · 14 Osmond Tce",
+        phone: "0412 384 920",
+        email: "emma.dawson@outlook.com.au",
+        property: "14 Osmond Tce, Norwood",
+        accessActive: true,
+      },
+      {
+        id: "ru_7",
+        name: "Sophia Nguyen",
+        role: "tenant",
+        roleLabel: "Tenant Portal · 8/42 Jetty Rd",
+        phone: "0411 742 308",
+        email: "sophia.nguyen@gmail.com",
+        property: "8/42 Jetty Rd, Glenelg",
+        accessActive: true,
+      },
+      {
+        id: "ru_8",
+        name: "Noah Williams",
+        role: "tenant",
+        roleLabel: "Tenant Portal · 27 Parade Ave",
+        phone: "0438 912 405",
+        email: "noah.williams@icloud.com",
+        property: "27 Parade Ave, Norwood",
+        accessActive: false,
       },
     ],
   };
@@ -1136,7 +1331,25 @@ function hydrateDb(parsed: Partial<CrmDatabase> | null): CrmDatabase {
       ? parsed.siteEditRequests
       : seed.siteEditRequests,
     customTodos: mergeRentalSeeds(parsed.customTodos, seed.customTodos),
-    projects: mergeRentalSeeds(hydratedProjects, seed.projects),
+    projects: mergeRentalSeeds(hydratedProjects, seed.projects).map((p) => {
+      if (p.companyId === "tk_rentals" && (!Array.isArray(p.rentHistory) || p.rentHistory.length === 0)) {
+        const seedMatch = seed.projects.find((sp) => sp.id === p.id);
+        return { ...p, rentHistory: seedMatch?.rentHistory || [] };
+      }
+      return p;
+    }),
+    rentalRepairs:
+      Array.isArray(parsed.rentalRepairs) && parsed.rentalRepairs.length > 0
+        ? parsed.rentalRepairs
+        : seed.rentalRepairs,
+    rentalExpenses:
+      Array.isArray(parsed.rentalExpenses) && parsed.rentalExpenses.length > 0
+        ? parsed.rentalExpenses
+        : seed.rentalExpenses,
+    rentalUsers:
+      Array.isArray(parsed.rentalUsers) && parsed.rentalUsers.length > 0
+        ? parsed.rentalUsers
+        : seed.rentalUsers,
     googleAuth: parsed.googleAuth ?? null,
   };
 }
@@ -2064,9 +2277,153 @@ export async function markTenantRentPaid(projectId: string): Promise<ProjectReco
   project.rentStatus = "paid";
   project.status = "active";
   project.nextDueDate = formatDateISO(safeBase);
+  project.rentHistory = [
+    {
+      id: `rh_${Date.now()}`,
+      date: formatDateISO(new Date()),
+      amountAud: project.rentAmountAud || project.contractValueAud || 0,
+      method: "PayID",
+      status: "paid",
+    },
+    ...(project.rentHistory || []),
+  ];
   project.updatedAt = new Date().toISOString();
   await writeDb(db);
   return project;
+}
+
+export async function createRentalRepair(input: {
+  property: string;
+  tenantName?: string;
+  title: string;
+  tradie?: string;
+  costAud?: number;
+}): Promise<RentalRepairRecord> {
+  const db = await readDb();
+  const record: RentalRepairRecord = {
+    id: generateId("rep"),
+    property: input.property.trim(),
+    tenantName: (input.tenantName || "").trim(),
+    title: input.title.trim(),
+    tradie: (input.tradie || "Unassigned").trim(),
+    costAud: Number(input.costAud) || 0,
+    status: "open",
+    createdAt: new Date().toISOString(),
+  };
+  db.rentalRepairs = [record, ...(db.rentalRepairs || [])];
+  await writeDb(db);
+  return record;
+}
+
+export async function updateRentalRepairStatus(
+  repairId: string,
+  status: RentalRepairRecord["status"]
+): Promise<RentalRepairRecord | null> {
+  const db = await readDb();
+  const list = db.rentalRepairs || [];
+  const item = list.find((r) => r.id === repairId);
+  if (!item) return null;
+  item.status = status;
+  await writeDb(db);
+  return item;
+}
+
+export async function deleteRentalRepair(repairId: string): Promise<boolean> {
+  const db = await readDb();
+  const before = (db.rentalRepairs || []).length;
+  db.rentalRepairs = (db.rentalRepairs || []).filter((r) => r.id !== repairId);
+  if (db.rentalRepairs.length !== before) {
+    await writeDb(db);
+    return true;
+  }
+  return false;
+}
+
+export async function createRentalExpense(input: {
+  property: string;
+  category: RentalExpenseRecord["category"];
+  title: string;
+  amountAud: number;
+  date?: string;
+}): Promise<RentalExpenseRecord> {
+  const db = await readDb();
+  const record: RentalExpenseRecord = {
+    id: generateId("exp"),
+    property: input.property.trim() || "All Properties",
+    category: input.category || "Other",
+    title: input.title.trim(),
+    amountAud: Number(input.amountAud) || 0,
+    date: input.date || formatDateISO(new Date()),
+  };
+  db.rentalExpenses = [record, ...(db.rentalExpenses || [])];
+  await writeDb(db);
+  return record;
+}
+
+export async function deleteRentalExpense(expenseId: string): Promise<boolean> {
+  const db = await readDb();
+  const before = (db.rentalExpenses || []).length;
+  db.rentalExpenses = (db.rentalExpenses || []).filter((e) => e.id !== expenseId);
+  if (db.rentalExpenses.length !== before) {
+    await writeDb(db);
+    return true;
+  }
+  return false;
+}
+
+export async function createRentalUser(input: {
+  name: string;
+  role: RentalUserRecord["role"];
+  roleLabel?: string;
+  phone?: string;
+  email?: string;
+  property?: string;
+}): Promise<RentalUserRecord> {
+  const db = await readDb();
+  const defaultLabel =
+    input.role === "owner"
+      ? "Co-Owner · Full Access"
+      : input.role === "accountant"
+      ? "Accountant · Tax & Ledger Only"
+      : input.role === "tradie"
+      ? "Trusted Tradie"
+      : "Tenant Portal";
+  const record: RentalUserRecord = {
+    id: generateId("ru"),
+    name: input.name.trim(),
+    role: input.role,
+    roleLabel: (input.roleLabel || defaultLabel).trim(),
+    phone: (input.phone || "").trim(),
+    email: (input.email || "").trim(),
+    property: input.property?.trim() || undefined,
+    accessActive: true,
+  };
+  db.rentalUsers = [record, ...(db.rentalUsers || [])];
+  await writeDb(db);
+  return record;
+}
+
+export async function toggleRentalUserAccess(
+  userId: string,
+  accessActive: boolean
+): Promise<RentalUserRecord | null> {
+  const db = await readDb();
+  const user = (db.rentalUsers || []).find((u) => u.id === userId);
+  if (!user) return null;
+  user.accessActive = accessActive;
+  await writeDb(db);
+  return user;
+}
+
+export async function deleteRentalUser(userId: string): Promise<boolean> {
+  const db = await readDb();
+  const before = (db.rentalUsers || []).length;
+  db.rentalUsers = (db.rentalUsers || []).filter((u) => u.id !== userId);
+  if (db.rentalUsers.length !== before) {
+    await writeDb(db);
+    return true;
+  }
+  return false;
 }
 
 export async function updateProject(

@@ -148,6 +148,9 @@ export async function GET() {
       siteContent: db.siteContent,
       siteEditRequests: db.siteEditRequests,
       projects: db.projects || [],
+      rentalRepairs: db.rentalRepairs || [],
+      rentalExpenses: db.rentalExpenses || [],
+      rentalUsers: db.rentalUsers || [],
       customTodos: db.customTodos || [],
       dailyChecklist,
       checklistSummary: {

@@ -15,6 +15,9 @@ struct OverviewResponse: Codable {
     let siteContent: SiteContentConfig
     let siteEditRequests: [SiteEditRequest]
     let projects: [ProjectRecord]
+    let rentalRepairs: [RentalRepairRecord]?
+    let rentalExpenses: [RentalExpenseRecord]?
+    let rentalUsers: [RentalUserRecord]?
     let customTodos: [CustomTodoRecord]?
     let dailyChecklist: [DailyChecklistItem]
     let checklistSummary: ChecklistSummary
@@ -192,6 +195,46 @@ struct ProjectRecord: Codable, Identifiable, Hashable {
     let nextDueDate: String?
     let rentStatus: String?
     let bondAud: Double?
+    let rentHistory: [RentPaymentRecord]?
+}
+
+struct RentPaymentRecord: Codable, Identifiable, Hashable {
+    let id: String
+    let date: String
+    let amountAud: Double
+    let method: String
+    let status: String
+}
+
+struct RentalRepairRecord: Codable, Identifiable, Hashable {
+    let id: String
+    let property: String
+    let tenantName: String
+    let title: String
+    let tradie: String
+    let costAud: Double
+    let status: String
+    let createdAt: String
+}
+
+struct RentalExpenseRecord: Codable, Identifiable, Hashable {
+    let id: String
+    let property: String
+    let category: String
+    let title: String
+    let amountAud: Double
+    let date: String
+}
+
+struct RentalUserRecord: Codable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let role: String
+    let roleLabel: String
+    let phone: String
+    let email: String
+    let property: String?
+    let accessActive: Bool
 }
 
 struct ProjectMilestone: Codable, Identifiable, Hashable {

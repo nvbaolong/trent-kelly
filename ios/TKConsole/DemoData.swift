@@ -374,7 +374,8 @@ enum DemoData {
                     rentPeriod: nil,
                     nextDueDate: nil,
                     rentStatus: nil,
-                    bondAud: nil
+                    bondAud: nil,
+                    rentHistory: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_2",
@@ -407,7 +408,8 @@ enum DemoData {
                     rentPeriod: nil,
                     nextDueDate: nil,
                     rentStatus: nil,
-                    bondAud: nil
+                    bondAud: nil,
+                    rentHistory: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_3",
@@ -440,7 +442,8 @@ enum DemoData {
                     rentPeriod: nil,
                     nextDueDate: nil,
                     rentStatus: nil,
-                    bondAud: nil
+                    bondAud: nil,
+                    rentHistory: nil
                 ),
                 ProjectRecord(
                     id: "demo_proj_4",
@@ -473,7 +476,8 @@ enum DemoData {
                     rentPeriod: nil,
                     nextDueDate: nil,
                     rentStatus: nil,
-                    bondAud: nil
+                    bondAud: nil,
+                    rentHistory: nil
                 ),
                 ProjectRecord(
                     id: "demo_rent_1",
@@ -507,7 +511,12 @@ enum DemoData {
                     rentPeriod: "wk",
                     nextDueDate: "2026-12-23",
                     rentStatus: "paid",
-                    bondAud: 2720
+                    bondAud: 2720,
+                    rentHistory: [
+                        RentPaymentRecord(id: "rh1", date: "2026-12-15", amountAud: 680, method: "PayID", status: "paid"),
+                        RentPaymentRecord(id: "rh2", date: "2026-12-08", amountAud: 680, method: "PayID", status: "paid"),
+                        RentPaymentRecord(id: "rh3", date: "2026-12-01", amountAud: 680, method: "PayID", status: "paid"),
+                    ]
                 ),
                 ProjectRecord(
                     id: "demo_rent_2",
@@ -541,7 +550,11 @@ enum DemoData {
                     rentPeriod: "wk",
                     nextDueDate: "2026-12-18",
                     rentStatus: "due_soon",
-                    bondAud: 2160
+                    bondAud: 2160,
+                    rentHistory: [
+                        RentPaymentRecord(id: "rh4", date: "2026-12-11", amountAud: 540, method: "Bank Transfer", status: "paid"),
+                        RentPaymentRecord(id: "rh5", date: "2026-12-04", amountAud: 540, method: "Bank Transfer", status: "paid"),
+                    ]
                 ),
                 ProjectRecord(
                     id: "demo_rent_3",
@@ -574,8 +587,31 @@ enum DemoData {
                     rentPeriod: "wk",
                     nextDueDate: "2026-12-14",
                     rentStatus: "overdue",
-                    bondAud: 2480
+                    bondAud: 2480,
+                    rentHistory: [
+                        RentPaymentRecord(id: "rh6", date: "2026-12-07", amountAud: 620, method: "PayID", status: "paid"),
+                    ]
                 ),
+            ],
+            rentalRepairs: [
+                RentalRepairRecord(id: "rep_1", property: "4/88 King William Rd, Unley SA", tenantName: "Sophia Nguyen", title: "Kitchen mixer tap slow drip", tradie: "Adelaide Plumbing Co", costAud: 185, status: "booked", createdAt: nowIso),
+                RentalRepairRecord(id: "rep_2", property: "14 Jetty Rd, Glenelg SA", tenantName: "Emma & Liam Dawson", title: "Side gate latch alignment", tradie: "Eastside Handyman SA", costAud: 120, status: "open", createdAt: nowIso),
+                RentalRepairRecord(id: "rep_3", property: "27 Parade Ave, Norwood SA", tenantName: "Noah Williams", title: "Annual smoke alarm compliance", tradie: "Eastside Electrical SA", costAud: 110, status: "done", createdAt: nowIso),
+            ],
+            rentalExpenses: [
+                RentalExpenseRecord(id: "exp_1", property: "14 Jetty Rd, Glenelg SA", category: "SA Water", title: "Q4 SA Water supply & usage", amountAud: 264, date: "2026-12-12"),
+                RentalExpenseRecord(id: "exp_2", property: "4/88 King William Rd, Unley SA", category: "Council Rates", title: "City of Unley Q2 Rates", amountAud: 412, date: "2026-12-05"),
+                RentalExpenseRecord(id: "exp_3", property: "All Properties", category: "Insurance", title: "Terri Scheer Landlord Insurance", amountAud: 195, date: "2026-11-28"),
+            ],
+            rentalUsers: [
+                RentalUserRecord(id: "ru_1", name: "Trent Kelly", role: "owner", roleLabel: "Owner · Full Access", phone: "0418 820 100", email: "trent@tkturfservices.com.au", property: nil, accessActive: true),
+                RentalUserRecord(id: "ru_2", name: "Sarah Kelly", role: "owner", roleLabel: "Co-Owner · Full Access", phone: "0418 820 101", email: "sarah@kellyrentals.com.au", property: nil, accessActive: true),
+                RentalUserRecord(id: "ru_3", name: "David Chen CPA", role: "accountant", roleLabel: "Accountant · Tax & Ledger Only", phone: "08 8223 4410", email: "d.chen@adelaidecpa.com.au", property: nil, accessActive: true),
+                RentalUserRecord(id: "ru_4", name: "Adelaide Plumbing Co", role: "tradie", roleLabel: "Plumber · Norwood & Glenelg", phone: "0419 552 800", email: "jobs@adelaideplumbing.com.au", property: nil, accessActive: true),
+                RentalUserRecord(id: "ru_5", name: "Eastside Electrical SA", role: "tradie", roleLabel: "Electrician · Smoke Alarms", phone: "0402 331 940", email: "service@eastsideelectrical.com.au", property: nil, accessActive: true),
+                RentalUserRecord(id: "ru_6", name: "Emma & Liam Dawson", role: "tenant", roleLabel: "Tenant Portal · 14 Jetty Rd", phone: "0412 884 310", email: "emma.dawson@outlook.com.au", property: "14 Jetty Rd, Glenelg SA", accessActive: true),
+                RentalUserRecord(id: "ru_7", name: "Sophia Nguyen", role: "tenant", roleLabel: "Tenant Portal · 4/88 King William Rd", phone: "0421 774 190", email: "sophia.nguyen@gmail.com", property: "4/88 King William Rd, Unley SA", accessActive: true),
+                RentalUserRecord(id: "ru_8", name: "Noah Williams", role: "tenant", roleLabel: "Tenant Portal · 27 Parade Ave", phone: "0438 912 405", email: "noah.williams@icloud.com", property: "27 Parade Ave, Norwood SA", accessActive: false),
             ],
             customTodos: [
                 CustomTodoRecord(id: "todo_1", companyId: nil, title: "Review Clegg 335 CIV log for St Peter's", category: "Field Operations", priority: "urgent", done: false),

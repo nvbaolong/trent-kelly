@@ -2,10 +2,22 @@ import AVFoundation
 import PhotosUI
 import SwiftUI
 
+enum RentalHubSubTab: String, CaseIterable, Identifiable {
+    case leases = "Leases"
+    case repairs = "Repairs"
+    case finance = "Finance"
+    case users = "Users"
+    var id: String { rawValue }
+}
+
 struct ProjectsView: View {
     @Environment(AppStore.self) private var store
     @Binding var hideBottomDock: Bool
     @State private var statusFilter = "all"
+    @State private var rentalSubTab: RentalHubSubTab = .leases
+    @State private var showAddRepair = false
+    @State private var showAddExpense = false
+    @State private var showAddUser = false
 
     private var filteredProjects: [ProjectRecord] {
         if store.isRentalWorkspace {
@@ -59,42 +71,114 @@ struct ProjectsView: View {
 
                     // Calm KPI Strip — Uniform Height, Flexible Width per Card
                     if store.isRentalWorkspace {
-                        let weeklyTotal = store.workspaceProjects.reduce(0.0) { acc, p in
-                            let amt = p.rentAmountAud ?? 0
-                            if p.rentPeriod == "fn" { return acc + amt / 2.0 }
-                            if p.rentPeriod == "mo" { return acc + (amt * 12.0 / 52.0) }
-                            return acc + amt
-                        }
-                        let overdueCount = store.workspaceProjects.filter { $0.rentStatus == "overdue" }.count
-                        HStack(spacing: 10) {
-                            kpiBox(label: "Tenants", value: "\(store.workspaceProjects.count)", expand: false)
-                            kpiBox(label: "Weekly Rent", value: "$\(Int(round(weeklyTotal)).formatted())", expand: true)
-                            kpiBox(
-                                label: "Overdue",
-                                value: "\(overdueCount)",
-                                valueColor: overdueCount > 0 ? TKTheme.accentRed : TKTheme.accentGreen,
-                                expand: false
-                            )
-                        }
+                        let repairs = store.overview?.rentalRepairs ?? []
+                        let openRepairs = repairs.filter { $0.status != "done" }.count
 
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach([("all", "All"), ("paid", "Paid"), ("due_soon", "Due Soon"), ("overdue", "Overdue")], id: \.0) { f, lbl in
-                                    Button {
-                                        statusFilter = f
-                                    } label: {
-                                        Text(lbl)
-                                            .font(.caption.weight(.bold))
-                                            .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 8)
-                                            .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
-                                            .clipShape(Capsule())
-                                            .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                        // PA 1: 4 Clean Sub-Tabs inside Tenants (Leases · Repairs · Finance · Users)
+                        HStack(spacing: 4) {
+                            ForEach(RentalHubSubTab.allCases) { tab in
+                                let active = rentalSubTab == tab
+                                Button {
+                                    withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
+                                        rentalSubTab = tab
                                     }
-                                    .buttonStyle(.plain)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(tab.rawValue)
+                                            .font(.caption.weight(.bold))
+                                            .lineLimit(1)
+                                        if tab == .repairs && openRepairs > 0 {
+                                            Text("\(openRepairs)")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .foregroundStyle(.white)
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 1.5)
+                                                .background(active ? Color.white.opacity(0.25) : TKTheme.accentRed)
+                                                .clipShape(Capsule())
+                                        }
+                                    }
+                                    .foregroundStyle(active ? .white : TKTheme.secondaryInk)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 36)
+                                    .background(active ? TKTheme.ink : Color.clear)
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(4)
+                        .background(TKTheme.surface)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+
+                        switch rentalSubTab {
+                        case .leases:
+                            let weeklyTotal = store.workspaceProjects.reduce(0.0) { acc, p in
+                                let amt = p.rentAmountAud ?? 0
+                                if p.rentPeriod == "fn" { return acc + amt / 2.0 }
+                                if p.rentPeriod == "mo" { return acc + (amt * 12.0 / 52.0) }
+                                return acc + amt
+                            }
+                            let overdueCount = store.workspaceProjects.filter { $0.rentStatus == "overdue" }.count
+                            HStack(spacing: 10) {
+                                kpiBox(label: "Tenants", value: "\(store.workspaceProjects.count)", expand: false)
+                                kpiBox(label: "Weekly Rent", value: "$\(Int(round(weeklyTotal)).formatted())", expand: true)
+                                kpiBox(
+                                    label: "Overdue",
+                                    value: "\(overdueCount)",
+                                    valueColor: overdueCount > 0 ? TKTheme.accentRed : TKTheme.accentGreen,
+                                    expand: false
+                                )
+                            }
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach([("all", "All"), ("paid", "Paid"), ("due_soon", "Due Soon"), ("overdue", "Overdue")], id: \.0) { f, lbl in
+                                        Button {
+                                            statusFilter = f
+                                        } label: {
+                                            Text(lbl)
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(statusFilter == f ? .white : TKTheme.secondaryInk)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 8)
+                                                .background(statusFilter == f ? TKTheme.ink : TKTheme.surface)
+                                                .clipShape(Capsule())
+                                                .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
+
+                            if filteredProjects.isEmpty {
+                                ContentUnavailableView(
+                                    "No Tenants Here",
+                                    systemImage: "house",
+                                    description: Text("Tap + below to add a tenant.")
+                                )
+                                .padding(.vertical, 40)
+                            } else {
+                                LazyVStack(spacing: 12) {
+                                    ForEach(filteredProjects) { project in
+                                        NavigationLink {
+                                            ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
+                                        } label: {
+                                            tenantCard(project)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+
+                        case .repairs:
+                            repairsTabSection(repairs)
+
+                        case .finance:
+                            financeTabSection
+
+                        case .users:
+                            usersTabSection
                         }
                     } else {
                         let totalValue = store.workspaceProjects.reduce(0) { $0 + $1.contractValueAud }
@@ -125,29 +209,24 @@ struct ProjectsView: View {
                                 }
                             }
                         }
-                    }
 
-                    // Simplified Cards
-                    if filteredProjects.isEmpty {
-                        ContentUnavailableView(
-                            store.isRentalWorkspace ? "No Tenants Here" : "No Projects Yet",
-                            systemImage: store.isRentalWorkspace ? "house" : "briefcase",
-                            description: Text(store.isRentalWorkspace ? "Tap + below to add a tenant." : "Tap + below to add one for \(store.activeCompany.name).")
-                        )
-                        .padding(.vertical, 40)
-                    } else {
-                        LazyVStack(spacing: 12) {
-                            ForEach(filteredProjects) { project in
-                                NavigationLink {
-                                    ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
-                                } label: {
-                                    if store.isRentalWorkspace {
-                                        tenantCard(project)
-                                    } else {
+                        if filteredProjects.isEmpty {
+                            ContentUnavailableView(
+                                "No Projects Yet",
+                                systemImage: "briefcase",
+                                description: Text("Tap + below to add one for \(store.activeCompany.name).")
+                            )
+                            .padding(.vertical, 40)
+                        } else {
+                            LazyVStack(spacing: 12) {
+                                ForEach(filteredProjects) { project in
+                                    NavigationLink {
+                                        ProjectDetailView(projectId: project.id, hideBottomDock: $hideBottomDock)
+                                    } label: {
                                         projectCard(project)
                                     }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -164,7 +243,258 @@ struct ProjectsView: View {
             .navigationDestination(item: $bindableStore.deepLinkProjectId) { pid in
                 ProjectDetailView(projectId: pid, hideBottomDock: $hideBottomDock)
             }
+            .sheet(isPresented: $showAddRepair) { AddRentalRepairSheet() }
+            .sheet(isPresented: $showAddExpense) { AddRentalExpenseSheet() }
+            .sheet(isPresented: $showAddUser) { AddRentalUserSheet() }
             .onAppear { hideBottomDock = false }
+        }
+    }
+
+    private func repairsTabSection(_ repairs: [RentalRepairRecord]) -> some View {
+        let openCount = repairs.filter { $0.status != "done" }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("\(openCount) open · \(repairs.count) total")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(TKTheme.secondaryInk)
+                Spacer()
+                Button {
+                    showAddRepair = true
+                } label: {
+                    Text("+ Add Repair")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if repairs.isEmpty {
+                ContentUnavailableView("No Repairs", systemImage: "wrench.and.screwdriver", description: Text("All properties are in good shape."))
+                    .padding(.vertical, 32)
+            } else {
+                LazyVStack(spacing: 10) {
+                    ForEach(repairs) { rep in
+                        let nextStatus = rep.status == "open" ? "booked" : (rep.status == "booked" ? "done" : "open")
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .top) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(rep.title)
+                                        .font(.subheadline.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                    Text(rep.property)
+                                        .font(.caption)
+                                        .foregroundStyle(TKTheme.secondaryInk)
+                                }
+                                Spacer(minLength: 8)
+                                Button {
+                                    Task {
+                                        _ = await store.performAction([
+                                            "action": "update_rental_repair_status",
+                                            "repairId": rep.id,
+                                            "status": nextStatus,
+                                        ])
+                                        store.showToast("Repair marked \(nextStatus.capitalized)")
+                                    }
+                                } label: {
+                                    RepairStatusGhostBadge(status: rep.status)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            Divider()
+                            HStack {
+                                Text(rep.tradie)
+                                    .font(.caption)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                                Spacer()
+                                Text(rep.costAud > 0 ? "$\(Int(rep.costAud).formatted())" : "Quote TBD")
+                                    .font(.caption.monospaced().weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                            }
+                        }
+                        .tkCard(cornerRadius: 20, padding: 14)
+                    }
+                }
+            }
+        }
+    }
+
+    private var financeTabSection: some View {
+        let expenses = store.overview?.rentalExpenses ?? []
+        let weeklyTotal = store.workspaceProjects.reduce(0.0) { acc, p in
+            let amt = p.rentAmountAud ?? 0
+            if p.rentPeriod == "fn" { return acc + amt / 2.0 }
+            if p.rentPeriod == "mo" { return acc + (amt * 12.0 / 52.0) }
+            return acc + amt
+        }
+        let rentMonth = Int(round(weeklyTotal * 52.0 / 12.0))
+        let expTotal = Int(round(expenses.reduce(0.0) { $0 + $1.amountAud }))
+        let net = rentMonth - expTotal
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                kpiBox(label: "Rent / Mo", value: "$\(rentMonth.formatted())", valueColor: TKTheme.accentGreen, expand: true)
+                kpiBox(label: "Expenses", value: "$\(expTotal.formatted())", expand: true)
+                kpiBox(label: "Net", value: "$\(net.formatted())", expand: true)
+            }
+
+            HStack {
+                Button {
+                    let csv = (["Date,Category,Property,Item,Amount AUD"] + expenses.map {
+                        "\($0.date),\"\($0.category)\",\"\($0.property)\",\"\($0.title)\",\($0.amountAud)"
+                    }).joined(separator: "\n")
+                    UIPasteboard.general.string = csv
+                    store.showToast("ATO Tax CSV copied ✓")
+                } label: {
+                    Text("Export ATO CSV")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.surface)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Button {
+                    showAddExpense = true
+                } label: {
+                    Text("+ Add Expense")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(Array(expenses.enumerated()), id: \.element.id) { idx, exp in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exp.title)
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                                .lineLimit(1)
+                            Text("\(exp.category) · \(exp.date)")
+                                .font(.caption2)
+                                .foregroundStyle(TKTheme.secondaryInk)
+                        }
+                        Spacer()
+                        Text("-$\(Int(exp.amountAud).formatted())")
+                            .font(.subheadline.monospaced().weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                    }
+                    .padding(.vertical, 10)
+                    if idx < expenses.count - 1 {
+                        Divider()
+                    }
+                }
+            }
+            .tkCard(cornerRadius: 20, padding: 14)
+        }
+    }
+
+    private var usersTabSection: some View {
+        let users = store.overview?.rentalUsers ?? []
+        let activeCount = users.filter(\.accessActive).count
+        let groups: [(role: String, title: String)] = [
+            ("owner", "OWNERS"),
+            ("accountant", "ACCOUNTANT"),
+            ("tradie", "TRUSTED TRADIES"),
+            ("tenant", "TENANTS ACCESS"),
+        ]
+
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("\(activeCount) active · \(users.count) users")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(TKTheme.secondaryInk)
+                Spacer()
+                Button {
+                    showAddUser = true
+                } label: {
+                    Text("+ Add User")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(TKTheme.ink)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+
+            ForEach(groups, id: \.role) { grp in
+                let matched = users.filter { $0.role == grp.role }
+                if !matched.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(grp.title)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(TKTheme.mutedInk)
+                            .padding(.leading, 4)
+
+                        VStack(spacing: 0) {
+                            ForEach(Array(matched.enumerated()), id: \.element.id) { idx, user in
+                                HStack(spacing: 10) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(user.name)
+                                            .font(.subheadline.weight(.bold))
+                                            .foregroundStyle(TKTheme.ink)
+                                        Text(user.roleLabel)
+                                            .font(.caption2)
+                                            .foregroundStyle(TKTheme.secondaryInk)
+                                        if !user.phone.isEmpty {
+                                            Text(user.phone)
+                                                .font(.caption2.monospaced())
+                                                .foregroundStyle(TKTheme.accentBlue)
+                                        }
+                                    }
+                                    Spacer()
+                                    Button {
+                                        Task {
+                                            _ = await store.performAction([
+                                                "action": "toggle_rental_user_access",
+                                                "userId": user.id,
+                                                "accessActive": !user.accessActive,
+                                            ])
+                                            store.showToast("\(user.name): \(user.accessActive ? "Access off" : "Access active")")
+                                        }
+                                    } label: {
+                                        Text(user.accessActive ? "Active" : "Off")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(user.accessActive ? Color(hex: 0x1F7A47) : TKTheme.mutedInk)
+                                            .padding(.horizontal, 10)
+                                            .padding(.vertical, 5)
+                                            .background(user.accessActive ? Color(hex: 0x1F7A47).opacity(0.11) : TKTheme.surfaceSoft)
+                                            .clipShape(Capsule())
+                                            .overlay(
+                                                Capsule().stroke(
+                                                    user.accessActive ? Color(hex: 0x1F7A47).opacity(0.28) : TKTheme.border,
+                                                    lineWidth: 1
+                                                )
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.vertical, 10)
+                                if idx < matched.count - 1 {
+                                    Divider()
+                                }
+                            }
+                        }
+                        .tkCard(cornerRadius: 20, padding: 14)
+                    }
+                }
+            }
         }
     }
 
@@ -262,6 +592,37 @@ struct ProjectsView: View {
             }
         }
         .tkCard(cornerRadius: 22, padding: 16)
+    }
+}
+
+struct RepairStatusGhostBadge: View {
+    let status: String
+
+    private var style: (label: String, fg: Color, bg: Color, border: Color) {
+        switch status.lowercased() {
+        case "done":
+            let c = Color(hex: 0x1F7A47)
+            return ("Done", c, c.opacity(0.11), c.opacity(0.28))
+        case "booked":
+            let c = Color(hex: 0xA36A00)
+            let fill = Color(hex: 0xE59F1A)
+            return ("Booked", c, fill.opacity(0.14), fill.opacity(0.32))
+        default:
+            let c = Color(hex: 0xD93D2E)
+            return ("Open", c, c.opacity(0.11), c.opacity(0.28))
+        }
+    }
+
+    var body: some View {
+        let s = style
+        Text(s.label)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(s.fg)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(s.bg)
+            .clipShape(Capsule())
+            .overlay(Capsule().stroke(s.border, lineWidth: 1))
     }
 }
 
@@ -410,6 +771,68 @@ struct ProjectDetailView: View {
                                 metricCard(title: "Bond (CBS)", value: "$\(Int(p.bondAud ?? 0).formatted())")
                                 metricCard(title: "Lease Ends", value: p.targetEndDate.isEmpty ? "Periodic" : p.targetEndDate)
                             }
+
+                            // Rent History (SA Ledger)
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("Rent History")
+                                        .font(.headline.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                    Spacer()
+                                    Button("Export CSV") {
+                                        let rows = (["Date,Tenant,Property,Amount AUD,Method,Status"] + (p.rentHistory ?? []).map {
+                                            "\($0.date),\"\(p.clientName)\",\"\(p.venue)\",\($0.amountAud),\($0.method),\($0.status)"
+                                        }).joined(separator: "\n")
+                                        UIPasteboard.general.string = rows
+                                        store.showToast("Rent ledger CSV copied ✓")
+                                    }
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(TKTheme.surfaceSoft)
+                                    .clipShape(Capsule())
+                                }
+
+                                let history = p.rentHistory ?? []
+                                if history.isEmpty {
+                                    Text("Tap Mark Rent Paid to log payments.")
+                                        .font(.caption)
+                                        .foregroundStyle(TKTheme.secondaryInk)
+                                } else {
+                                    ForEach(history.prefix(6)) { rh in
+                                        HStack {
+                                            Text(rh.date)
+                                                .font(.caption.monospaced().weight(.semibold))
+                                                .foregroundStyle(TKTheme.ink)
+                                            Text(rh.method)
+                                                .font(.caption2)
+                                                .foregroundStyle(TKTheme.secondaryInk)
+                                            Spacer()
+                                            Text("$\(Int(rh.amountAud).formatted())")
+                                                .font(.caption.monospaced().weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                            RentStatusGhostBadge(rentStatus: "paid")
+                                        }
+                                        .padding(.vertical, 2)
+                                    }
+                                }
+                            }
+                            .tkCard()
+
+                            // Core SA Lease Docs
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text("Lease Docs · SA")
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                                    docTile(title: "SA Form 2 Lease", status: "Signed")
+                                    docTile(title: "CBS Bond Receipt", status: p.equipmentAssigned.isEmpty ? "Lodged" : p.equipmentAssigned)
+                                    docTile(title: "Entry Report", status: "On file")
+                                    docTile(title: "Landlord Insurance", status: "Active")
+                                }
+                            }
+                            .tkCard()
                         } else {
                             // Header Info + Bundled PWA Site Photos
                             VStack(alignment: .leading, spacing: 8) {
@@ -639,6 +1062,23 @@ struct ProjectDetailView: View {
             }
         }
         .onAppear { hideBottomDock = true }
+    }
+
+    private func docTile(title: String, status: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(TKTheme.ink)
+                .lineLimit(1)
+            Text(status)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(TKTheme.accentGreen)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(TKTheme.surfaceSoft)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func metricCard(title: String, value: String) -> some View {
@@ -1252,5 +1692,169 @@ struct VoiceListeningSheet: View {
         } else {
             store.showToast("No speech detected — tap keyboard to type.")
         }
+    }
+}
+
+struct AddRentalRepairSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var property = ""
+    @State private var tradie = ""
+    @State private var cost = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Repair Issue") {
+                    TextField("Issue (e.g. Leaking kitchen tap) *", text: $title)
+                    TextField("Property Address", text: $property)
+                    TextField("Tradie (optional)", text: $tradie)
+                    TextField("Estimated Cost ($ AUD)", text: $cost)
+                        .keyboardType(.decimalPad)
+                }
+            }
+            .navigationTitle("New Repair")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "Saving..." : "Save") {
+                        Task {
+                            isSaving = true
+                            defer { isSaving = false }
+                            let ok = await store.performAction([
+                                "action": "create_rental_repair",
+                                "title": title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "property": property.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                    ? (store.workspaceProjects.first?.venue ?? "All Properties")
+                                    : property.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "tradie": tradie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Unassigned" : tradie.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "costAud": Double(cost) ?? 0,
+                            ])
+                            if ok {
+                                store.showToast("Repair added ✓")
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct AddRentalExpenseSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var category = "SA Water"
+    @State private var property = "All Properties"
+    @State private var amount = ""
+    @State private var isSaving = false
+
+    private let categories = ["SA Water", "Council Rates", "Insurance", "Repairs", "Strata / ESL", "Other"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("ATO Rental Expense") {
+                    TextField("Description (e.g. Q1 SA Water) *", text: $title)
+                    Picker("Category", selection: $category) {
+                        ForEach(categories, id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Amount ($ AUD) *", text: $amount)
+                        .keyboardType(.decimalPad)
+                    TextField("Property", text: $property)
+                }
+            }
+            .navigationTitle("New Expense")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "Saving..." : "Save") {
+                        Task {
+                            isSaving = true
+                            defer { isSaving = false }
+                            let ok = await store.performAction([
+                                "action": "create_rental_expense",
+                                "title": title.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "category": category,
+                                "property": property.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "All Properties" : property.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "amountAud": Double(amount) ?? 0,
+                            ])
+                            if ok {
+                                store.showToast("Expense logged ✓")
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (Double(amount) ?? 0) <= 0 || isSaving)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct AddRentalUserSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var role = "tradie"
+    @State private var phone = ""
+    @State private var email = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("User & Role") {
+                    TextField("Full Name or Business *", text: $name)
+                    Picker("Role", selection: $role) {
+                        Text("Owner").tag("owner")
+                        Text("Accountant").tag("accountant")
+                        Text("Tradie").tag("tradie")
+                        Text("Tenant").tag("tenant")
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Phone", text: $phone)
+                        .keyboardType(.phonePad)
+                    TextField("Email", text: $email)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                }
+            }
+            .navigationTitle("Add User")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "Saving..." : "Add") {
+                        Task {
+                            isSaving = true
+                            defer { isSaving = false }
+                            let ok = await store.performAction([
+                                "action": "create_rental_user",
+                                "name": name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "role": role,
+                                "phone": phone.trimmingCharacters(in: .whitespacesAndNewlines),
+                                "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+                            ])
+                            if ok {
+                                store.showToast("User added ✓")
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 }
