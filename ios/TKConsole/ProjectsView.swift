@@ -50,8 +50,18 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Header with Top-Right Context-Aware AI Avatar
-                    HStack {
+                    // Header with Workspace Logo + Title + Top-Right Context-Aware AI Avatar
+                    HStack(spacing: 10) {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                                store.showWorkspaceDrawer = true
+                            }
+                        } label: {
+                            CompanyLogoBadge(company: store.activeCompany, size: 34)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Switch Workspace")
+
                         Text(store.isRentalWorkspace ? "Rentals" : "Projects")
                             .font(.title2.weight(.bold))
                             .foregroundStyle(TKTheme.ink)

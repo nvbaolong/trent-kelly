@@ -3553,7 +3553,7 @@ export default function AdminPwaConsole() {
               (activeTab === "business" && (openProjectId || projectModalOpen)) ? null : (
               <header className="pb-4 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
-                  {(activeTab === "notifications" || activeTab === "settings") && (
+                  {activeTab === "notifications" || activeTab === "settings" ? (
                     <button
                       type="button"
                       onClick={() => setActiveTab("home")}
@@ -3561,6 +3561,15 @@ export default function AdminPwaConsole() {
                       className="size-10 rounded-full bg-white hover:bg-[#FAF9F7] border border-black/[0.04] shadow-[0_2px_10px_rgba(28,26,23,0.04)] flex items-center justify-center text-[#1C1C1C] cursor-pointer shrink-0 transition-colors"
                     >
                       <AltArrowLeftLinear size={18} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCompanyMenuOpen(true)}
+                      aria-label={`Switch workspace (${activeCompany.name})`}
+                      className="shrink-0 cursor-pointer transition-transform active:scale-95"
+                    >
+                      <CompanyLogoMark companyId={activeCompany.id} size="md" />
                     </button>
                   )}
                   <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#1C1C1C] truncate">

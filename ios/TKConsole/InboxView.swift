@@ -10,7 +10,17 @@ struct InboxView: View {
 
         NavigationStack {
             VStack(spacing: 12) {
-                HStack {
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            store.showWorkspaceDrawer = true
+                        }
+                    } label: {
+                        CompanyLogoBadge(company: store.activeCompany, size: 34)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Switch Workspace")
+
                     Text("Inbox")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(TKTheme.ink)
