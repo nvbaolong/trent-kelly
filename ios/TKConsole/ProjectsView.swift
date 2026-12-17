@@ -363,7 +363,7 @@ struct ProjectsView: View {
                 kpiBox(label: "Net", value: "$\(net.formatted())", expand: true)
             }
 
-            // SA & ATO Item 21 Tax Calculator + Native CSV & PDF Declaration Export
+            // Ultra-Simple 1-Row Tax Summary Card -> Tap to open dedicated Tax Sub-Page
             let annualGross = Int(round(weeklyTotal * 52.0))
             let loanInt = max(0, Int(Double(loanInterestStr) ?? 0))
             let dep = max(0, Int(Double(depreciationStr) ?? 0))
@@ -374,51 +374,27 @@ struct ProjectsView: View {
                 if siteVal <= 1_550_000 { return Int(round(2055.0 + Double(siteVal - 1_198_000) * 0.0165)) }
                 return Int(round(7863.0 + Double(siteVal - 1_550_000) * 0.024))
             }()
-            let totalDeductions = expTotal + loanInt + dep + saLandTax
-            let netTaxable = annualGross - totalDeductions
+            let netTaxable = annualGross - (expTotal + loanInt + dep + saLandTax)
             let isNegGeared = netTaxable < 0
             let estAnnualImpact = Int(round(Double(abs(netTaxable)) * (marginalTaxRate + 0.02)))
             let estMonthlySetAside = Int(round(Double(estAnnualImpact) / 12.0))
-            let csvURL = buildAtoCsvFile(
-                fy: rentalFy,
-                annualGross: annualGross,
-                loanInt: loanInt,
-                dep: dep,
-                siteVal: siteVal,
-                saLandTax: saLandTax,
-                netTaxable: netTaxable,
-                expenses: expenses
-            )
-            let pdfURL = buildAtoPdfFile(
-                fy: rentalFy,
-                annualGross: annualGross,
-                totalDeductions: totalDeductions,
-                netTaxable: netTaxable,
-                isNegGeared: isNegGeared,
-                estAnnualImpact: estAnnualImpact,
-                siteVal: siteVal,
-                saLandTax: saLandTax,
-                expenses: expenses
-            )
 
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(alignment: .top) {
+            NavigationLink {
+                RentalTaxSubPageView(
+                    hideBottomDock: $hideBottomDock,
+                    rentalFy: $rentalFy,
+                    marginalTaxRate: $marginalTaxRate,
+                    loanInterestStr: $loanInterestStr,
+                    depreciationStr: $depreciationStr,
+                    saSiteValueStr: $saSiteValueStr
+                )
+            } label: {
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text("SA · ATO Tax (\(rentalFy))")
-                                .font(.subheadline.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                            if isNegGeared {
-                                Text("Neg. Geared")
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(TKTheme.accentGreen)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(TKTheme.accentGreen.opacity(0.12))
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        Text("Net \(netTaxable < 0 ? "-" : "")$\(abs(netTaxable).formatted())/yr · SA Land Tax $\(saLandTax.formatted())")
+                        Text("ATO & SA Tax")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(TKTheme.ink)
+                        Text("\(rentalFy) · Calculator & export")
                             .font(.caption2)
                             .foregroundStyle(TKTheme.secondaryInk)
                     }
@@ -427,93 +403,15 @@ struct ProjectsView: View {
                         Text(isNegGeared ? "+$\(estAnnualImpact.formatted())" : "$\(estMonthlySetAside.formatted())/mo")
                             .font(.subheadline.monospaced().weight(.bold))
                             .foregroundStyle(isNegGeared ? TKTheme.accentGreen : TKTheme.ink)
-                        Text(isNegGeared ? "Est. ATO refund" : "~$\(estAnnualImpact.formatted())/yr")
-                            .font(.caption2.monospaced())
+                        Text(isNegGeared ? "Est. refund" : "Est. tax")
+                            .font(.caption2)
                             .foregroundStyle(TKTheme.secondaryInk)
                     }
+                    WonderIcon(name: .chevronRight, size: 14, color: TKTheme.mutedInk)
                 }
-
-                HStack {
-                    HStack(spacing: 4) {
-                        ForEach(["FY2025-26", "FY2026-27"], id: \.self) { fy in
-                            Button {
-                                rentalFy = fy
-                            } label: {
-                                Text(fy.replacingOccurrences(of: "FY", with: ""))
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(rentalFy == fy ? .white : TKTheme.ink)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(rentalFy == fy ? TKTheme.ink : TKTheme.surfaceSoft)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    Spacer()
-                    HStack(spacing: 4) {
-                        ForEach([(0.30, "30%"), (0.37, "37%"), (0.45, "45%")], id: \.0) { rate, label in
-                            Button {
-                                marginalTaxRate = rate
-                            } label: {
-                                Text(label)
-                                    .font(.caption2.weight(.bold))
-                                    .foregroundStyle(marginalTaxRate == rate ? .white : TKTheme.ink)
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 5)
-                                    .background(marginalTaxRate == rate ? TKTheme.ink : TKTheme.surfaceSoft)
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-
-                Button {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                        showTaxInputs.toggle()
-                    }
-                } label: {
-                    Text(showTaxInputs ? "Hide loan, depreciation & SA land value ↑" : "+ Add loan interest, depreciation & SA site value")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(TKTheme.accentBlue)
-                }
-                .buttonStyle(.plain)
-
-                if showTaxInputs {
-                    HStack(spacing: 8) {
-                        taxMiniField(label: "Loan Int./yr", text: $loanInterestStr)
-                        taxMiniField(label: "Deprec./yr", text: $depreciationStr)
-                        taxMiniField(label: "SA Site Val", text: $saSiteValueStr)
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    if let csvURL {
-                        ShareLink(item: csvURL) {
-                            Label("ATO CSV", systemImage: "tablecells")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(TKTheme.ink)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(TKTheme.surfaceSoft)
-                                .clipShape(Capsule())
-                        }
-                    }
-                    if let pdfURL {
-                        ShareLink(item: pdfURL) {
-                            Label("Tax PDF", systemImage: "doc.richtext")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 38)
-                                .background(TKTheme.ink)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
+                .tkCard(cornerRadius: 20, padding: 14)
             }
-            .tkCard(cornerRadius: 20, padding: 14)
+            .buttonStyle(.plain)
 
             HStack {
                 Text("Deductions (\(expenses.count))")
@@ -2308,6 +2206,314 @@ struct AddRentalUserSheet: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+struct RentalTaxSubPageView: View {
+    @Environment(AppStore.self) private var store
+    @Binding var hideBottomDock: Bool
+    @Binding var rentalFy: String
+    @Binding var marginalTaxRate: Double
+    @Binding var loanInterestStr: String
+    @Binding var depreciationStr: String
+    @Binding var saSiteValueStr: String
+
+    var body: some View {
+        let expenses = store.overview?.rentalExpenses ?? []
+        let weeklyTotal = store.workspaceProjects.reduce(0.0) { acc, p in
+            let amt = p.rentAmountAud ?? 0
+            if p.rentPeriod == "fn" { return acc + amt / 2.0 }
+            if p.rentPeriod == "mo" { return acc + (amt * 12.0 / 52.0) }
+            return acc + amt
+        }
+        let annualGross = Int(round(weeklyTotal * 52.0))
+        let expTotal = Int(round(expenses.reduce(0.0) { $0 + $1.amountAud }))
+        let loanInt = max(0, Int(Double(loanInterestStr) ?? 0))
+        let dep = max(0, Int(Double(depreciationStr) ?? 0))
+        let siteVal = max(0, Int(Double(saSiteValueStr) ?? 0))
+        let saLandTax: Int = {
+            if siteVal <= 787_000 { return 0 }
+            if siteVal <= 1_198_000 { return Int(round(Double(siteVal - 787_000) * 0.005)) }
+            if siteVal <= 1_550_000 { return Int(round(2055.0 + Double(siteVal - 1_198_000) * 0.0165)) }
+            return Int(round(7863.0 + Double(siteVal - 1_550_000) * 0.024))
+        }()
+        let totalDeductions = expTotal + loanInt + dep + saLandTax
+        let netTaxable = annualGross - totalDeductions
+        let isNegGeared = netTaxable < 0
+        let estAnnualImpact = Int(round(Double(abs(netTaxable)) * (marginalTaxRate + 0.02)))
+        let estMonthlySetAside = Int(round(Double(estAnnualImpact) / 12.0))
+        let csvURL = buildCsv(annualGross: annualGross, loanInt: loanInt, dep: dep, siteVal: siteVal, saLandTax: saLandTax, netTaxable: netTaxable, expenses: expenses)
+        let pdfURL = buildPdf(annualGross: annualGross, totalDeductions: totalDeductions, netTaxable: netTaxable, isNegGeared: isNegGeared, estAnnualImpact: estAnnualImpact, siteVal: siteVal, saLandTax: saLandTax, expenses: expenses)
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                // Tax Result Card
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(isNegGeared ? "Est. ATO Refund" : "Est. Tax Set-Aside")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            Text(isNegGeared ? "+$\(estAnnualImpact.formatted())/yr" : "$\(estMonthlySetAside.formatted())/mo")
+                                .font(.title2.monospaced().weight(.bold))
+                                .foregroundStyle(isNegGeared ? TKTheme.accentGreen : TKTheme.ink)
+                        }
+                        Spacer()
+                        Text(isNegGeared ? "Neg. Geared" : "~$\(estAnnualImpact.formatted())/yr")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(isNegGeared ? TKTheme.accentGreen : TKTheme.secondaryInk)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(isNegGeared ? TKTheme.accentGreen.opacity(0.12) : TKTheme.surfaceSoft)
+                            .clipShape(Capsule())
+                    }
+
+                    Divider()
+
+                    HStack {
+                        taxStat(label: "Gross Rent", value: "$\(annualGross.formatted())")
+                        taxStat(label: "Deductions", value: "-$\(totalDeductions.formatted())")
+                        taxStat(label: "SA Land Tax", value: "$\(saLandTax.formatted())")
+                    }
+                }
+                .tkCard(cornerRadius: 22, padding: 16)
+
+                // Financial Year & Marginal Rate
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Tax Settings (ATO · SA)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+
+                    HStack {
+                        Text("Financial Year")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TKTheme.secondaryInk)
+                        Spacer()
+                        HStack(spacing: 6) {
+                            ForEach(["FY2025-26", "FY2026-27"], id: \.self) { fy in
+                                Button {
+                                    rentalFy = fy
+                                } label: {
+                                    Text(fy.replacingOccurrences(of: "FY", with: ""))
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(rentalFy == fy ? .white : TKTheme.ink)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(rentalFy == fy ? TKTheme.ink : TKTheme.surfaceSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    HStack {
+                        Text("Marginal Rate")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TKTheme.secondaryInk)
+                        Spacer()
+                        HStack(spacing: 6) {
+                            ForEach([(0.30, "30%"), (0.37, "37%"), (0.45, "45%")], id: \.0) { rate, label in
+                                Button {
+                                    marginalTaxRate = rate
+                                } label: {
+                                    Text(label)
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(marginalTaxRate == rate ? .white : TKTheme.ink)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(marginalTaxRate == rate ? TKTheme.ink : TKTheme.surfaceSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Text("Includes 2% Medicare Levy. Residential rent is GST-free in Australia.")
+                        .font(.caption2)
+                        .foregroundStyle(TKTheme.mutedInk)
+                }
+                .tkCard(cornerRadius: 22, padding: 16)
+
+                // Optional Loan Interest, Depreciation & SA Site Value
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Loan, Depreciation & SA Land")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+
+                    taxInputRow(label: "Loan Interest / yr ($)", text: $loanInterestStr)
+                    taxInputRow(label: "Depreciation / yr ($)", text: $depreciationStr)
+                    taxInputRow(label: "Combined SA Site Value ($)", text: $saSiteValueStr)
+
+                    Text("RevenueSA Land Tax threshold: $787,000 (exempt below threshold).")
+                        .font(.caption2)
+                        .foregroundStyle(TKTheme.mutedInk)
+                }
+                .tkCard(cornerRadius: 22, padding: 16)
+
+                // Per-Property Breakdown
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Properties Included (\(store.workspaceProjects.count))")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(TKTheme.ink)
+                    ForEach(store.workspaceProjects) { p in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.venue.isEmpty ? p.name : p.venue)
+                                    .font(.caption.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text(p.clientName)
+                                    .font(.caption2)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                            Text("$\(Int(p.rentAmountAud ?? 0).formatted())/\(p.rentPeriod ?? "wk")")
+                                .font(.caption.monospaced().weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                        }
+                    }
+                }
+                .tkCard(cornerRadius: 22, padding: 16)
+
+                // Export Declaration Files
+                VStack(spacing: 10) {
+                    if let pdfURL {
+                        ShareLink(item: pdfURL) {
+                            Label("Export Tax Declaration PDF", systemImage: "doc.richtext")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(TKTheme.ink)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    if let csvURL {
+                        ShareLink(item: csvURL) {
+                            Label("Export ATO Item 21 CSV", systemImage: "tablecells")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(TKTheme.ink)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(TKTheme.surface)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                        }
+                    }
+                }
+            }
+            .padding(16)
+            .padding(.bottom, 32)
+        }
+        .background(TKTheme.canvas)
+        .navigationTitle("ATO & SA Tax")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { hideBottomDock = true }
+    }
+
+    private func taxStat(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(TKTheme.secondaryInk)
+            Text(value)
+                .font(.caption.monospaced().weight(.bold))
+                .foregroundStyle(TKTheme.ink)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func taxInputRow(label: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TKTheme.secondaryInk)
+            Spacer()
+            TextField("0", text: text)
+                .keyboardType(.numberPad)
+                .font(.subheadline.monospaced().weight(.bold))
+                .multilineTextAlignment(.trailing)
+                .frame(width: 112)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(TKTheme.surfaceSoft)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    private func buildCsv(annualGross: Int, loanInt: Int, dep: Int, siteVal: Int, saLandTax: Int, netTaxable: Int, expenses: [RentalExpenseRecord]) -> URL? {
+        let props = store.workspaceProjects
+        let propCount = max(1, props.count)
+        var lines: [String] = [
+            "ATO ITEM 21 RENTAL PROPERTY SCHEDULE (\(rentalFy) - SOUTH AUSTRALIA)",
+            "Prepared For,Trent Kelly (Kelly Rentals),GST Status,GST-Free Residential Rent",
+            "Marginal Rate,\(Int(round(marginalTaxRate * 100)))% + 2% Medicare,RevenueSA Site Value,$\(siteVal),RevenueSA Land Tax,$\(saLandTax)",
+            "",
+            "Property Address,Tenant,Gross Rent,Loan Interest,Council Rates,SA Water,Insurance,Repairs,RevenueSA Land Tax,Depreciation,Net Rent",
+        ]
+        for p in props {
+            let addr = p.venue.isEmpty ? p.name : p.venue
+            let wk: Double = {
+                let amt = p.rentAmountAud ?? 0
+                if p.rentPeriod == "fn" { return amt / 2.0 }
+                if p.rentPeriod == "mo" { return amt * 12.0 / 52.0 }
+                return amt
+            }()
+            let gross = Int(round(wk * 52.0))
+            let prefix = addr.components(separatedBy: ",").first?.lowercased() ?? ""
+            let matched = expenses.filter { $0.property.lowercased().contains(prefix) || $0.property == "All Properties" }
+            func sumCat(_ cat: String) -> Int {
+                Int(round(matched.filter { $0.category == cat }.reduce(0.0) { $0 + ($1.property == "All Properties" ? $1.amountAud / Double(propCount) : $1.amountAud) }))
+            }
+            let council = sumCat("Council Rates")
+            let water = sumCat("SA Water")
+            let ins = sumCat("Insurance")
+            let rep = sumCat("Repairs")
+            let pInt = loanInt / propCount
+            let pDep = dep / propCount
+            let pLand = saLandTax / propCount
+            let pNet = gross - (council + water + ins + rep + pInt + pDep + pLand)
+            lines.append("\"\(addr)\",\"\(p.clientName)\",\(gross),\(pInt),\(council),\(water),\(ins),\(rep),\(pLand),\(pDep),\(pNet)")
+        }
+        lines.append("\"TOTAL PORTFOLIO\",\"\",\(annualGross),\(loanInt),,,,,\(saLandTax),\(dep),\(netTaxable)")
+        lines.append("")
+        lines.append("Date,Category,Property,Description,Amount AUD")
+        for e in expenses {
+            lines.append("\(e.date),\"\(e.category)\",\"\(e.property)\",\"\(e.title)\",\(Int(e.amountAud))")
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ATO_Item21_Rental_Schedule_\(rentalFy).csv")
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private func buildPdf(annualGross: Int, totalDeductions: Int, netTaxable: Int, isNegGeared: Bool, estAnnualImpact: Int, siteVal: Int, saLandTax: Int, expenses: [RentalExpenseRecord]) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ATO_Tax_Declaration_\(rentalFy).pdf")
+        let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let data = renderer.pdfData { ctx in
+            ctx.beginPage()
+            let titleAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 18), .foregroundColor: UIColor.black]
+            let subAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor.darkGray]
+            let headAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 12), .foregroundColor: UIColor.black]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 10.5, weight: .regular), .foregroundColor: UIColor.black]
+
+            var y: CGFloat = 44
+            "ATO Item 21 · Rental Tax Declaration (\(rentalFy))".draw(at: CGPoint(x: 40, y: y), withAttributes: titleAttrs); y += 26
+            "Kelly Rentals · South Australia · GST-Free Residential Rent · Rate \(Int(round(marginalTaxRate * 100)))% + 2% Medicare".draw(at: CGPoint(x: 40, y: y), withAttributes: subAttrs); y += 28
+            "PORTFOLIO SUMMARY (AUD)".draw(at: CGPoint(x: 40, y: y), withAttributes: headAttrs); y += 20
+            "Gross Annual Rent:     $\(annualGross.formatted())".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 17
+            "Total Deductions:     -$\(totalDeductions.formatted())".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 17
+            "Net Taxable Rent:      \(netTaxable < 0 ? "-" : "")$\(abs(netTaxable).formatted())".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 17
+            "\(isNegGeared ? "Est. ATO Refund:" : "Est. Tax Payable:")      \(isNegGeared ? "+" : "")$\(estAnnualImpact.formatted()) / yr".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 17
+            "RevenueSA Land Tax:    $\(saLandTax.formatted()) (Site Value $\(siteVal.formatted()))".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 28
+            "ITEMISED DEDUCTIONS (\(expenses.count))".draw(at: CGPoint(x: 40, y: y), withAttributes: headAttrs); y += 20
+            for e in expenses.prefix(20) {
+                "• \(e.date)  [\(e.category)]  \(e.title)  —  $\(Int(e.amountAud).formatted())".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttrs); y += 16
+            }
+        }
+        try? data.write(to: url)
+        return url
     }
 }
 
