@@ -814,6 +814,11 @@ export default function AdminPwaConsole() {
   >("all");
   const [rentalSubTab, setRentalSubTab] = useState<"leases" | "repairs" | "finance" | "users">("leases");
   const [rentalTaxRate, setRentalTaxRate] = useState<number>(0.37);
+  const [rentalFy, setRentalFy] = useState<"FY2025-26" | "FY2026-27">("FY2026-27");
+  const [showTaxInputs, setShowTaxInputs] = useState(false);
+  const [rentalLoanInterest, setRentalLoanInterest] = useState<string>("0");
+  const [rentalDepreciation, setRentalDepreciation] = useState<string>("0");
+  const [rentalSiteValueSa, setRentalSiteValueSa] = useState<string>("720000");
   const [showAddRepair, setShowAddRepair] = useState(false);
   const [repairForm, setRepairForm] = useState({ property: "", title: "", tradie: "", costAud: "" });
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -7172,72 +7177,263 @@ export default function AdminPwaConsole() {
                             </div>
                           </div>
 
-                          {/* Compact ATO Tax Estimate Card (AU Stage 3 Rate + 2% Medicare, GST-free) */}
+                          {/* SA & ATO Item 21 Tax Calculator + Declaration File Export (CSV & PDF) */}
                           {(() => {
                             const annualGross = weeklyEquivalent * 52;
-                            const annualTaxable = Math.max(0, annualGross - totalExpensesAud);
-                            const estAnnualTax = Math.round(annualTaxable * (rentalTaxRate + 0.02));
-                            const estMonthlyTax = Math.round(estAnnualTax / 12);
+                            const loanInt = Math.max(0, Number(rentalLoanInterest) || 0);
+                            const dep = Math.max(0, Number(rentalDepreciation) || 0);
+                            const siteVal = Math.max(0, Number(rentalSiteValueSa) || 0);
+
+                            // RevenueSA Land Tax (FY 2025-26/26-27 General Ownership Threshold $787,000)
+                            const saLandTax =
+                              siteVal <= 787000
+                                ? 0
+                                : siteVal <= 1198000
+                                ? Math.round((siteVal - 787000) * 0.005)
+                                : siteVal <= 1550000
+                                ? Math.round(2055 + (siteVal - 1198000) * 0.0165)
+                                : Math.round(7863 + (siteVal - 1550000) * 0.024);
+
+                            const totalDeductions = totalExpensesAud + loanInt + dep + saLandTax;
+                            const netTaxable = annualGross - totalDeductions;
+                            const isNegGeared = netTaxable < 0;
+                            const effRate = rentalTaxRate + 0.02;
+                            const estAnnualTaxImpact = Math.round(Math.abs(netTaxable) * effRate);
+                            const estMonthlySetAside = Math.round(estAnnualTaxImpact / 12);
+
+                            const buildPerPropertyRows = () => {
+                              const propCount = Math.max(1, projects.length);
+                              return projects.map((p) => {
+                                const addr = p.venue || p.name;
+                                const wk =
+                                  p.rentPeriod === "fn"
+                                    ? (p.rentAmountAud || 0) / 2
+                                    : p.rentPeriod === "mo"
+                                    ? ((p.rentAmountAud || 0) * 12) / 52
+                                    : p.rentAmountAud || 0;
+                                const gross = Math.round(wk * 52);
+                                const propExps = expenses.filter(
+                                  (e) =>
+                                    e.property.toLowerCase().includes(addr.toLowerCase().split(",")[0]) ||
+                                    e.property === "All Properties"
+                                );
+                                const sumCat = (cat: string) =>
+                                  Math.round(
+                                    propExps
+                                      .filter((e) => e.category === cat)
+                                      .reduce(
+                                        (s, e) => s + (e.property === "All Properties" ? e.amountAud / propCount : e.amountAud),
+                                        0
+                                      )
+                                  );
+                                const council = sumCat("Council Rates");
+                                const water = sumCat("SA Water");
+                                const ins = sumCat("Insurance");
+                                const rep = sumCat("Repairs");
+                                const other = sumCat("Strata / ESL") + sumCat("Other");
+                                const pInt = Math.round(loanInt / propCount);
+                                const pDep = Math.round(dep / propCount);
+                                const pLand = Math.round(saLandTax / propCount);
+                                const pNet = gross - (council + water + ins + rep + other + pInt + pDep + pLand);
+                                return { addr, tenant: p.clientName, gross, pInt, council, water, ins, rep, pLand, pDep, other, pNet };
+                              });
+                            };
+
+                            const downloadAtoCsv = () => {
+                              const propRows = buildPerPropertyRows();
+                              const lines = [
+                                `ATO ITEM 21 RENTAL PROPERTY SCHEDULE (${rentalFy} · SOUTH AUSTRALIA)`,
+                                `Prepared for,Trent Kelly (Kelly Rentals),Tax Year,1 Jul - 30 Jun (${rentalFy}),GST Status,Input-taxed (GST-Free Residential Rent)`,
+                                `Marginal Tax Rate,${Math.round(rentalTaxRate * 100)}% + 2% Medicare,RevenueSA Site Value,$${siteVal},RevenueSA Land Tax,$${saLandTax}`,
+                                "",
+                                "SECTION 1: PER-PROPERTY ATO ITEM 21 SUMMARY (AUD)",
+                                "Property Address,Tenant,Gross Rent,Loan Interest,Council Rates,SA Water,Landlord Insurance,Repairs & Maintenance,RevenueSA Land Tax,Depreciation,Other / ESL,Net Rent",
+                                ...propRows.map(
+                                  (r) =>
+                                    `"${r.addr}","${r.tenant}",${r.gross},${r.pInt},${r.council},${r.water},${r.ins},${r.rep},${r.pLand},${r.pDep},${r.other},${r.pNet}`
+                                ),
+                                `"TOTAL PORTFOLIO","",${annualGross},${loanInt},${propRows.reduce((s, r) => s + r.council, 0)},${propRows.reduce((s, r) => s + r.water, 0)},${propRows.reduce((s, r) => s + r.ins, 0)},${propRows.reduce((s, r) => s + r.rep, 0)},${saLandTax},${dep},${propRows.reduce((s, r) => s + r.other, 0)},${netTaxable}`,
+                                "",
+                                "SECTION 2: ITEMISED DEDUCTIONS LEDGER (ATO 5-YEAR RECORD)",
+                                "Date,Category,Property,Description,Amount AUD",
+                                ...expenses.map(
+                                  (e) => `${e.date},"${e.category}","${e.property}","${e.title}",${e.amountAud}`
+                                ),
+                              ].join("\n");
+
+                              const blob = new Blob([lines], { type: "text/csv;charset=utf-8;" });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement("a");
+                              a.href = url;
+                              a.download = `ATO_Item21_Rental_Schedule_${rentalFy}.csv`;
+                              document.body.appendChild(a);
+                              a.click();
+                              a.remove();
+                              URL.revokeObjectURL(url);
+                              setCsvCopied(true);
+                              setTimeout(() => setCsvCopied(false), 2200);
+                            };
+
+                            const exportAtoPdf = () => {
+                              const propRows = buildPerPropertyRows();
+                              const w = window.open("", "_blank");
+                              if (!w) return;
+                              w.document.write(`<!doctype html><html><head><title>ATO Rental Tax Declaration ${rentalFy}</title>
+                                <style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;padding:32px;color:#1C1C1C;max-width:820px;margin:auto}
+                                h1{font-size:20px;margin:0 0 4px}p.sub{color:#6E6A63;font-size:12px;margin:0 0 20px}
+                                .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
+                                .box{border:1px solid #E6E3DC;border-radius:12px;padding:12px}
+                                .box small{display:block;font-size:10px;text-transform:uppercase;color:#7A7772;font-weight:700}
+                                .box strong{font-size:16px;font-family:ui-monospace,monospace}
+                                table{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:20px}
+                                th,td{border-bottom:1px solid #ECE9E2;padding:7px 6px;text-align:right}
+                                th:first-child,td:first-child{text-align:left}
+                                th{background:#F7F6F2;font-size:10px;text-transform:uppercase;color:#6E6A63}
+                                .note{font-size:10px;color:#7A7772;border-top:1px solid #E6E3DC;padding-top:10px}</style></head><body>
+                                <h1>ATO Item 21 · Rental Property Tax Declaration (${rentalFy})</h1>
+                                <p class="sub">Kelly Rentals · South Australia · Residential Rent (GST-Free) · Marginal Rate ${Math.round(rentalTaxRate * 100)}% + 2% Medicare</p>
+                                <div class="grid">
+                                  <div class="box"><small>Gross Rent</small><strong>$${annualGross.toLocaleString()}</strong></div>
+                                  <div class="box"><small>Total Deductions</small><strong>$${totalDeductions.toLocaleString()}</strong></div>
+                                  <div class="box"><small>Net Taxable Rent</small><strong>${netTaxable < 0 ? "-" : ""}$${Math.abs(netTaxable).toLocaleString()}</strong></div>
+                                  <div class="box"><small>${isNegGeared ? "Est. ATO Refund" : "Est. Tax Payable"}</small><strong>${isNegGeared ? "+" : ""}$${estAnnualTaxImpact.toLocaleString()}</strong></div>
+                                </div>
+                                <table><thead><tr><th>Property</th><th>Gross</th><th>Interest</th><th>Rates</th><th>SA Water</th><th>Ins.</th><th>Repairs</th><th>Land Tax</th><th>Dep.</th><th>Net</th></tr></thead><tbody>
+                                ${propRows.map((r) => `<tr><td><strong>${r.addr}</strong></td><td>$${r.gross.toLocaleString()}</td><td>$${r.pInt.toLocaleString()}</td><td>$${r.council.toLocaleString()}</td><td>$${r.water.toLocaleString()}</td><td>$${r.ins.toLocaleString()}</td><td>$${r.rep.toLocaleString()}</td><td>$${r.pLand.toLocaleString()}</td><td>$${r.pDep.toLocaleString()}</td><td><strong>$${r.pNet.toLocaleString()}</strong></td></tr>`).join("")}
+                                </tbody></table>
+                                <p class="note">RevenueSA Land Tax Check: Combined SA Site Value $${siteVal.toLocaleString()} → Land Tax $${saLandTax.toLocaleString()} (SA threshold $787,000). Provide this schedule with bank interest statements and depreciation reports to your registered Australian tax agent or enter into ATO myTax Item 21.</p>
+                                <script>window.print();</script></body></html>`);
+                              w.document.close();
+                            };
+
                             return (
-                              <div className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-2.5">
+                              <div className="bg-white rounded-[22px] border border-black/[0.04] shadow-[0_2px_12px_rgba(28,26,23,0.03)] p-4 space-y-3">
                                 <div className="flex items-start justify-between gap-2">
                                   <div>
-                                    <p className="text-sm font-bold text-[#1C1C1C]">ATO Tax Estimate</p>
+                                    <div className="flex items-center gap-1.5">
+                                      <p className="text-sm font-bold text-[#1C1C1C]">SA · ATO Tax ({rentalFy})</p>
+                                      {isNegGeared && (
+                                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-[#1F7A47]/[0.11] text-[#1F7A47]">
+                                          Neg. Geared
+                                        </span>
+                                      )}
+                                    </div>
                                     <p className="text-[11px] text-[#7A7772]">
-                                      Taxable ${annualTaxable.toLocaleString()}/yr · incl. 2% Medicare
+                                      Net {netTaxable < 0 ? "-" : ""}${Math.abs(netTaxable).toLocaleString()}/yr · SA Land Tax ${saLandTax.toLocaleString()}
                                     </p>
                                   </div>
                                   <div className="text-right shrink-0">
-                                    <p className="text-sm font-mono font-extrabold text-[#1C1C1C]">
-                                      ${estMonthlyTax.toLocaleString()}/mo
+                                    <p className={`text-sm font-mono font-extrabold ${isNegGeared ? "text-[#1F7A47]" : "text-[#1C1C1C]"}`}>
+                                      {isNegGeared ? `+$${estAnnualTaxImpact.toLocaleString()}` : `$${estMonthlySetAside.toLocaleString()}/mo`}
                                     </p>
                                     <p className="text-[10px] font-mono text-[#7A7772]">
-                                      ~${estAnnualTax.toLocaleString()}/yr
+                                      {isNegGeared ? "Est. ATO refund" : `~$${estAnnualTaxImpact.toLocaleString()}/yr`}
                                     </p>
                                   </div>
                                 </div>
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] font-bold text-[#8A857D] mr-1">Rate</span>
-                                  {([0.3, 0.37, 0.45] as const).map((r) => (
-                                    <button
-                                      key={r}
-                                      type="button"
-                                      onClick={() => setRentalTaxRate(r)}
-                                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
-                                        rentalTaxRate === r
-                                          ? "bg-[#1C1C1C] text-white"
-                                          : "bg-[#F4F3F0] text-[#5A564F]"
-                                      }`}
-                                    >
-                                      {Math.round(r * 100)}%
-                                    </button>
-                                  ))}
+
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1">
+                                    {(["FY2025-26", "FY2026-27"] as const).map((fy) => (
+                                      <button
+                                        key={fy}
+                                        type="button"
+                                        onClick={() => setRentalFy(fy)}
+                                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                                          rentalFy === fy
+                                            ? "bg-[#1C1C1C] text-white"
+                                            : "bg-[#F4F3F0] text-[#5A564F]"
+                                        }`}
+                                      >
+                                        {fy.replace("FY", "")}
+                                      </button>
+                                    ))}
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {([0.3, 0.37, 0.45] as const).map((r) => (
+                                      <button
+                                        key={r}
+                                        type="button"
+                                        onClick={() => setRentalTaxRate(r)}
+                                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold cursor-pointer ${
+                                          rentalTaxRate === r
+                                            ? "bg-[#1C1C1C] text-white"
+                                            : "bg-[#F4F3F0] text-[#5A564F]"
+                                        }`}
+                                      >
+                                        {Math.round(r * 100)}%
+                                      </button>
+                                    ))}
+                                  </div>
                                 </div>
-                                <p className="text-[10px] text-[#8A857D]">
-                                  Residential rent is GST-free in AU. Estimate excludes loan interest &amp; depreciation.
-                                </p>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setShowTaxInputs((v) => !v)}
+                                  className="text-[11px] font-bold text-[#2F6FDB] cursor-pointer"
+                                >
+                                  {showTaxInputs ? "Hide loan, depreciation & SA land value ↑" : "+ Add loan interest, depreciation & SA site value"}
+                                </button>
+
+                                {showTaxInputs && (
+                                  <div className="grid grid-cols-3 gap-2 pt-1">
+                                    <div className="space-y-1">
+                                      <label className="text-[10px] font-bold text-[#7A7772]">Loan Int./yr</label>
+                                      <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        value={rentalLoanInterest}
+                                        onChange={(e) => setRentalLoanInterest(e.target.value)}
+                                        className="w-full min-h-[38px] bg-[#F7F6F2] rounded-xl px-2.5 text-xs font-mono outline-none"
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <label className="text-[10px] font-bold text-[#7A7772]">Deprec./yr</label>
+                                      <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        value={rentalDepreciation}
+                                        onChange={(e) => setRentalDepreciation(e.target.value)}
+                                        className="w-full min-h-[38px] bg-[#F7F6F2] rounded-xl px-2.5 text-xs font-mono outline-none"
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <label className="text-[10px] font-bold text-[#7A7772]">SA Site Val</label>
+                                      <input
+                                        type="number"
+                                        inputMode="numeric"
+                                        value={rentalSiteValueSa}
+                                        onChange={(e) => setRentalSiteValueSa(e.target.value)}
+                                        className="w-full min-h-[38px] bg-[#F7F6F2] rounded-xl px-2.5 text-xs font-mono outline-none"
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+
+                                <div className="grid grid-cols-2 gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={downloadAtoCsv}
+                                    className="min-h-[38px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
+                                  >
+                                    {csvCopied ? "ATO CSV Saved ✓" : "Download ATO CSV"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={exportAtoPdf}
+                                    className="min-h-[38px] rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold cursor-pointer transition-colors"
+                                  >
+                                    Export Tax PDF
+                                  </button>
+                                </div>
                               </div>
                             );
                           })()}
 
                           <div className="flex items-center justify-between gap-2">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const csv = [
-                                  "Date,Category,Property,Item,Amount AUD",
-                                  ...expenses.map(
-                                    (e) => `${e.date},"${e.category}","${e.property}","${e.title}",${e.amountAud}`
-                                  ),
-                                ].join("\n");
-                                void navigator.clipboard?.writeText(csv);
-                                setCsvCopied(true);
-                                setTimeout(() => setCsvCopied(false), 2000);
-                              }}
-                              className="px-3.5 py-1.5 rounded-full bg-white border border-black/[0.06] text-xs font-bold text-[#1C1C1C] cursor-pointer"
-                            >
-                              {csvCopied ? "Tax CSV Copied ✓" : "Export ATO CSV"}
-                            </button>
+                            <p className="text-xs font-bold text-[#7A7772]">
+                              Deductions ({expenses.length})
+                            </p>
                             <button
                               type="button"
                               onClick={() => setShowAddExpense((v) => !v)}
