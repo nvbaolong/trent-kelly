@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage.CIFilterBuiltins
 import PhotosUI
 import SwiftUI
 
@@ -25,6 +26,7 @@ struct ProjectsView: View {
     @State private var showAddRepair = false
     @State private var showAddExpense = false
     @State private var showAddUser = false
+    @State private var invoiceTenant: ProjectRecord?
 
     private var filteredProjects: [ProjectRecord] {
         if store.isRentalWorkspace {
@@ -253,6 +255,9 @@ struct ProjectsView: View {
             .sheet(isPresented: $showAddRepair) { AddRentalRepairSheet() }
             .sheet(isPresented: $showAddExpense) { AddRentalExpenseSheet() }
             .sheet(isPresented: $showAddUser) { AddRentalUserSheet() }
+            .sheet(item: $invoiceTenant) { tenant in
+                RentInvoiceQRSheet(tenant: tenant)
+            }
             .onAppear { hideBottomDock = false }
         }
     }
@@ -756,7 +761,7 @@ struct ProjectsView: View {
 
                             Divider()
 
-                            HStack(spacing: 10) {
+                            HStack(spacing: 8) {
                                 Button {
                                     if !phoneClean.isEmpty, let url = URL(string: "tel://\(phoneClean)") {
                                         openURL(url)
@@ -768,7 +773,20 @@ struct ProjectsView: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(TKTheme.ink)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
+                                        .frame(height: 36)
+                                        .background(TKTheme.surfaceSoft)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button {
+                                    invoiceTenant = tenant
+                                } label: {
+                                    Label("Invoice", systemImage: "qrcode")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(TKTheme.ink)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 36)
                                         .background(TKTheme.surfaceSoft)
                                         .clipShape(Capsule())
                                 }
@@ -790,7 +808,7 @@ struct ProjectsView: View {
                                         .font(.caption.weight(.bold))
                                         .foregroundStyle(.white)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
+                                        .frame(height: 36)
                                         .background(TKTheme.ink)
                                         .clipShape(Capsule())
                                 }
@@ -1056,6 +1074,7 @@ struct ProjectDetailView: View {
 
     @State private var showDeleteConfirm = false
     @State private var showVoiceSheet = false
+    @State private var showInvoiceSheet = false
     @State private var newNoteText = ""
 
     private var project: ProjectRecord? {
@@ -1113,32 +1132,12 @@ struct ProjectDetailView: View {
                                 .buttonStyle(.plain)
                                 .disabled(rentLoading)
 
-                                // Quick SA Actions: Send Overdue Reminder & 60-Day Renewal Notice
+                                // Quick SA Actions: Send Invoice & QR, Overdue Reminder & 60-Day Renewal Notice
                                 HStack(spacing: 8) {
-                                    if p.rentStatus == "overdue" {
-                                        Button {
-                                            let amt = Int(p.rentAmountAud ?? 0)
-                                            let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
-                                            let msg = "Hi \(firstName), quick reminder that rent of $\(amt) for \(p.venue) was due on \(p.nextDueDate ?? "this week"). Please transfer via PayID when you can. Thanks! — Trent"
-                                            openTenantSms(for: p, prefill: msg)
-                                        } label: {
-                                            Label("Send Reminder", systemImage: "bell.badge.fill")
-                                                .font(.caption.weight(.bold))
-                                                .foregroundStyle(Color(hex: 0xD93D2E))
-                                                .frame(maxWidth: .infinity)
-                                                .frame(height: 38)
-                                                .background(Color(hex: 0xD93D2E).opacity(0.10))
-                                                .clipShape(Capsule())
-                                        }
-                                        .buttonStyle(.plain)
-                                    }
-
                                     Button {
-                                        let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
-                                        let msg = "Hi \(firstName), your lease at \(p.venue) ends on \(p.targetEndDate.isEmpty ? "the upcoming term" : p.targetEndDate). Reaching out with 60+ days notice under SA tenancy rules — would you like to renew for another 12 months? — Trent"
-                                        openTenantSms(for: p, prefill: msg)
+                                        showInvoiceSheet = true
                                     } label: {
-                                        Label("60d Renewal", systemImage: "doc.text.fill")
+                                        Label("Invoice & QR", systemImage: "qrcode")
                                             .font(.caption.weight(.bold))
                                             .foregroundStyle(TKTheme.ink)
                                             .frame(maxWidth: .infinity)
@@ -1147,6 +1146,39 @@ struct ProjectDetailView: View {
                                             .clipShape(Capsule())
                                     }
                                     .buttonStyle(.plain)
+
+                                    if p.rentStatus == "overdue" {
+                                        Button {
+                                            let amt = Int(p.rentAmountAud ?? 0)
+                                            let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
+                                            let msg = "Hi \(firstName), quick reminder that rent of $\(amt) for \(p.venue) was due on \(p.nextDueDate ?? "this week"). Please transfer via PayID when you can. Thanks! — Trent"
+                                            openTenantSms(for: p, prefill: msg)
+                                        } label: {
+                                            Label("Reminder", systemImage: "bell.badge.fill")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(Color(hex: 0xD93D2E))
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 38)
+                                                .background(Color(hex: 0xD93D2E).opacity(0.10))
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    } else {
+                                        Button {
+                                            let firstName = p.clientName.components(separatedBy: " ").first ?? p.clientName
+                                            let msg = "Hi \(firstName), your lease at \(p.venue) ends on \(p.targetEndDate.isEmpty ? "the upcoming term" : p.targetEndDate). Reaching out with 60+ days notice under SA tenancy rules — would you like to renew for another 12 months? — Trent"
+                                            openTenantSms(for: p, prefill: msg)
+                                        } label: {
+                                            Label("60d Renewal", systemImage: "doc.text.fill")
+                                                .font(.caption.weight(.bold))
+                                                .foregroundStyle(TKTheme.ink)
+                                                .frame(maxWidth: .infinity)
+                                                .frame(height: 38)
+                                                .background(TKTheme.surfaceSoft)
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
                             .tkCard()
@@ -1447,6 +1479,11 @@ struct ProjectDetailView: View {
                     ])
                     store.showToast("Voice note saved to project!")
                 }
+            }
+        }
+        .sheet(isPresented: $showInvoiceSheet) {
+            if let p = project {
+                RentInvoiceQRSheet(tenant: p)
             }
         }
         .onAppear { hideBottomDock = true }
@@ -2261,5 +2298,255 @@ struct AddRentalUserSheet: View {
             }
         }
         .presentationDetents([.medium])
+    }
+}
+
+struct RentInvoiceQRSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let tenant: ProjectRecord
+
+    @State private var invoiceKind = "rent" // "rent" | "water"
+    @State private var amountText = ""
+    @State private var isSending = false
+
+    private var invoiceCode: String {
+        "INV-\(tenant.code.replacingOccurrences(of: "-", with: ""))-\(invoiceKind == "water" ? "WTR" : "RNT")"
+    }
+
+    private var activeAmount: Int {
+        if let v = Int(amountText), v > 0 { return v }
+        return invoiceKind == "water" ? 185 : Int(tenant.rentAmountAud ?? 580)
+    }
+
+    private var paymentPayload: String {
+        let addr = tenant.venue.isEmpty ? tenant.name : tenant.venue
+        return "PAYID:rent@kellyrentals.com.au|BSB:065-000|ACC:10489210|AMT:\(activeAmount)AUD|REF:\(invoiceCode)|PROP:\(addr)"
+    }
+
+    private func makeQRCodeImage(from string: String) -> UIImage? {
+        let context = CIContext()
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(string.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage else { return nil }
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
+        guard let cgImg = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return UIImage(cgImage: cgImg)
+    }
+
+    private func buildInvoicePdf(qrImage: UIImage?) -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(invoiceCode).pdf")
+        let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let addr = tenant.venue.isEmpty ? tenant.name : tenant.venue
+        let itemLabel = invoiceKind == "water" ? "SA Water Usage Recharge" : "Residential Rent (\(tenant.rentPeriod ?? "wk"))"
+        let data = renderer.pdfData { ctx in
+            ctx.beginPage()
+            let titleAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 20), .foregroundColor: UIColor.black]
+            let subAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 12), .foregroundColor: UIColor.darkGray]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: UIColor.black]
+
+            "Kelly Rentals · Tax-Free Rent Invoice".draw(at: CGPoint(x: 44, y: 48), withAttributes: titleAttrs)
+            "Invoice #\(invoiceCode)  ·  Due \(tenant.nextDueDate ?? "On receipt")".draw(at: CGPoint(x: 44, y: 76), withAttributes: subAttrs)
+            "Tenant:   \(tenant.clientName)".draw(at: CGPoint(x: 44, y: 118), withAttributes: bodyAttrs)
+            "Property: \(addr)".draw(at: CGPoint(x: 44, y: 138), withAttributes: bodyAttrs)
+            "Item:     \(itemLabel)".draw(at: CGPoint(x: 44, y: 158), withAttributes: bodyAttrs)
+            "Amount:   $\(activeAmount.formatted()).00 AUD (GST-Free)".draw(at: CGPoint(x: 44, y: 184), withAttributes: titleAttrs)
+
+            "PAY VIA PAYID / NPP BANK TRANSFER".draw(at: CGPoint(x: 44, y: 240), withAttributes: subAttrs)
+            "PayID: rent@kellyrentals.com.au".draw(at: CGPoint(x: 44, y: 262), withAttributes: bodyAttrs)
+            "BSB: 065-000   Acc: 1048 9210   Ref: \(invoiceCode)".draw(at: CGPoint(x: 44, y: 282), withAttributes: bodyAttrs)
+
+            if let qrImage {
+                qrImage.draw(in: CGRect(x: 44, y: 320, width: 170, height: 170))
+                "Scan QR to pay via PayID (Demo)".draw(at: CGPoint(x: 44, y: 500), withAttributes: subAttrs)
+            }
+        }
+        try? data.write(to: url)
+        return url
+    }
+
+    var body: some View {
+        let qrImg = makeQRCodeImage(from: paymentPayload)
+        let pdfURL = buildInvoicePdf(qrImage: qrImg)
+        let addr = tenant.venue.isEmpty ? tenant.name : tenant.venue
+
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    // Invoice Type Toggle (Rent vs SA Water)
+                    Picker("Invoice Type", selection: $invoiceKind) {
+                        Text("Rent").tag("rent")
+                        Text("SA Water").tag("water")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: invoiceKind) { _, newKind in
+                        amountText = newKind == "water" ? "185" : "\(Int(tenant.rentAmountAud ?? 580))"
+                    }
+
+                    // Clean Invoice + Scannable QR Card
+                    VStack(spacing: 14) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tenant.clientName)
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                Text(addr)
+                                    .font(.caption)
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                            Spacer()
+                            Text(invoiceCode)
+                                .font(.caption2.monospaced().weight(.bold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(TKTheme.surfaceSoft)
+                                .clipShape(Capsule())
+                        }
+
+                        HStack {
+                            Text("Amount ($ AUD)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(TKTheme.secondaryInk)
+                            Spacer()
+                            TextField("\(activeAmount)", text: $amountText)
+                                .keyboardType(.numberPad)
+                                .font(.title3.monospaced().weight(.bold))
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 110)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(TKTheme.surfaceSoft)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+
+                        Divider()
+
+                        // Native CoreImage QR Code (Simulated PayID / NPP)
+                        if let qrImg {
+                            VStack(spacing: 8) {
+                                Image(uiImage: qrImg)
+                                    .interpolation(.none)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 172, height: 172)
+                                    .padding(12)
+                                    .background(Color.white)
+                                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                            .stroke(TKTheme.border, lineWidth: 1)
+                                    )
+
+                                Text("Scan to pay $\(activeAmount.formatted()) via PayID (Demo)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(TKTheme.secondaryInk)
+                            }
+                        }
+
+                        // PayID & Bank Details
+                        VStack(spacing: 6) {
+                            HStack {
+                                Text("PayID")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(TKTheme.mutedInk)
+                                Spacer()
+                                Button {
+                                    UIPasteboard.general.string = "rent@kellyrentals.com.au"
+                                    store.showToast("PayID copied ✓")
+                                } label: {
+                                    Text("rent@kellyrentals.com.au  Copy")
+                                        .font(.caption.monospaced().weight(.semibold))
+                                        .foregroundStyle(TKTheme.ink)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            HStack {
+                                Text("BSB / Acc")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(TKTheme.mutedInk)
+                                Spacer()
+                                Text("065-000 · 1048 9210")
+                                    .font(.caption.monospaced().weight(.semibold))
+                                    .foregroundStyle(TKTheme.ink)
+                            }
+                            HStack {
+                                Text("Reference")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(TKTheme.mutedInk)
+                                Spacer()
+                                Text(invoiceCode)
+                                    .font(.caption.monospaced().weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                            }
+                        }
+                        .padding(12)
+                        .background(TKTheme.surfaceSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .tkCard(cornerRadius: 24, padding: 16)
+
+                    // Action Buttons: Send via SMS + Share Invoice PDF
+                    VStack(spacing: 10) {
+                        Button {
+                            let firstName = tenant.clientName.components(separatedBy: " ").first ?? tenant.clientName
+                            let label = invoiceKind == "water" ? "SA Water usage" : "rent"
+                            let msg = "Hi \(firstName), here is your \(label) invoice (\(invoiceCode)) for \(addr): $\(activeAmount) AUD due \(tenant.nextDueDate ?? "this week"). Pay via PayID: rent@kellyrentals.com.au (Ref: \(invoiceCode)) or BSB 065-000 Acc 1048 9210. Thanks! — Trent"
+                            let phoneClean = tenant.contactName.replacingOccurrences(of: " ", with: "")
+                            let matched = store.workspaceTenantSms.first(where: {
+                                $0.tenantName.lowercased() == tenant.clientName.lowercased() ||
+                                $0.phone.replacingOccurrences(of: " ", with: "") == phoneClean
+                            })
+                            store.pendingSmsDraft = msg
+                            store.selectedInboxChannel = .sms
+                            store.activeTab = .inbox
+                            dismiss()
+                            if let sms = matched {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                                    store.deepLinkTenantSms = sms
+                                }
+                            }
+                        } label: {
+                            Label("Send Invoice via SMS", systemImage: "paperplane.fill")
+                                .font(.subheadline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(TKTheme.ink)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        if let pdfURL {
+                            ShareLink(item: pdfURL) {
+                                Label("Share Invoice & QR PDF", systemImage: "square.and.arrow.up")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(TKTheme.ink)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(height: 46)
+                                    .background(TKTheme.surface)
+                                    .clipShape(Capsule())
+                                    .overlay(Capsule().stroke(TKTheme.border, lineWidth: 1))
+                            }
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(TKTheme.canvas)
+            .navigationTitle("Invoice & Payment QR")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+            }
+            .onAppear {
+                amountText = "\(Int(tenant.rentAmountAud ?? 580))"
+            }
+        }
+        .presentationDetents([.large])
     }
 }

@@ -819,6 +819,9 @@ export default function AdminPwaConsole() {
   const [rentalLoanInterest, setRentalLoanInterest] = useState<string>("0");
   const [rentalDepreciation, setRentalDepreciation] = useState<string>("0");
   const [rentalSiteValueSa, setRentalSiteValueSa] = useState<string>("720000");
+  const [invoiceTenant, setInvoiceTenant] = useState<ProjectRecord | null>(null);
+  const [invoiceKind, setInvoiceKind] = useState<"rent" | "water">("rent");
+  const [invoiceAmount, setInvoiceAmount] = useState<string>("");
   const [showAddRepair, setShowAddRepair] = useState(false);
   const [repairForm, setRepairForm] = useState({ property: "", title: "", tradie: "", costAud: "" });
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -6328,8 +6331,19 @@ export default function AdminPwaConsole() {
                             className="w-full !rounded-full !min-h-[46px]"
                           />
 
-                          {/* Quick SA Actions: Overdue Reminder & 60-Day Renewal Notice */}
+                          {/* Quick SA Actions: Invoice & QR + Overdue Reminder / 60-Day Renewal Notice */}
                           <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setInvoiceKind("rent");
+                                setInvoiceAmount(String(activeProject.rentAmountAud || 580));
+                                setInvoiceTenant(activeProject);
+                              }}
+                              className="flex-1 min-h-[38px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold cursor-pointer transition-colors"
+                            >
+                              Invoice &amp; QR
+                            </button>
                             {activeProject.rentStatus === "overdue" && (
                               <button
                                 type="button"
@@ -7597,14 +7611,26 @@ export default function AdminPwaConsole() {
                                     </span>
                                   </div>
 
-                                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#F2F0EC]">
+                                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#F2F0EC]">
                                     <a
                                       href={phoneClean ? `tel:${phoneClean}` : undefined}
                                       onClick={(e) => e.stopPropagation()}
-                                      className="min-h-[38px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                                      className="min-h-[36px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold inline-flex items-center justify-center gap-1 transition-colors"
                                     >
                                       <span>Call</span>
                                     </a>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setInvoiceKind("rent");
+                                        setInvoiceAmount(String(p.rentAmountAud || 580));
+                                        setInvoiceTenant(p);
+                                      }}
+                                      className="min-h-[36px] rounded-full bg-[#F4F3F0] hover:bg-[#EAE7E1] text-[#1C1C1C] text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                                    >
+                                      <span>Invoice</span>
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={(e) => {
@@ -7616,7 +7642,7 @@ export default function AdminPwaConsole() {
                                           setInboxChannel("sms");
                                         }
                                       }}
-                                      className="min-h-[38px] rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                                      className="min-h-[36px] rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
                                     >
                                       <span>Message</span>
                                     </button>
@@ -10622,6 +10648,132 @@ export default function AdminPwaConsole() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* RENT INVOICE & PAYID QR CODE SHEET (SIMULATED SA PAYMENT QR) */}
+      <SpringSheet
+        open={Boolean(invoiceTenant)}
+        onClose={() => setInvoiceTenant(null)}
+        title="Invoice & Payment QR"
+        subtitle={invoiceTenant ? `${invoiceTenant.clientName} · ${invoiceTenant.venue || invoiceTenant.name}` : ""}
+      >
+        {invoiceTenant && (() => {
+          const invCode = `INV-${invoiceTenant.code.replace(/-/g, "")}-${invoiceKind === "water" ? "WTR" : "RNT"}`;
+          const amtNum = Number(invoiceAmount) || (invoiceKind === "water" ? 185 : invoiceTenant.rentAmountAud || 580);
+          const seedStr = `${invCode}:${amtNum}:${invoiceTenant.clientName}`;
+          const cells: boolean[][] = Array.from({ length: 21 }, (_, r) =>
+            Array.from({ length: 21 }, (_, c) => {
+              const inFinder = (rr: number, cc: number) =>
+                (rr < 7 && cc < 7) || (rr < 7 && cc >= 14) || (rr >= 14 && cc < 7);
+              if (inFinder(r, c)) {
+                const lr = r >= 14 ? r - 14 : r;
+                const lc = c >= 14 ? c - 14 : c;
+                return lr === 0 || lr === 6 || lc === 0 || lc === 6 || (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4);
+              }
+              let h = 2166136261;
+              const key = `${seedStr}_${r}_${c}`;
+              for (let i = 0; i < key.length; i++) {
+                h ^= key.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+              }
+              return (h & 1) === 1;
+            })
+          );
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-full bg-[#F4F3F0]">
+                {(
+                  [
+                    { id: "rent", label: "Rent Invoice" },
+                    { id: "water", label: "SA Water" },
+                  ] as const
+                ).map((k) => (
+                  <button
+                    key={k.id}
+                    type="button"
+                    onClick={() => {
+                      setInvoiceKind(k.id);
+                      setInvoiceAmount(k.id === "water" ? "185" : String(invoiceTenant.rentAmountAud || 580));
+                    }}
+                    className={`min-h-[34px] rounded-full text-xs font-bold cursor-pointer ${
+                      invoiceKind === k.id ? "bg-[#1C1C1C] text-white" : "text-[#6E6A63]"
+                    }`}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#6E6A63]">Amount ($ AUD)</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={invoiceAmount}
+                  onChange={(e) => setInvoiceAmount(e.target.value)}
+                  className="w-28 min-h-[38px] bg-[#F4F3F0] rounded-xl px-3 text-right font-mono font-bold text-sm outline-none"
+                />
+              </div>
+
+              {/* Simulated PayID / NPP Payment QR Code */}
+              <div className="flex flex-col items-center gap-2 py-2">
+                <div className="p-3 bg-white rounded-2xl border border-black/[0.08] shadow-xs">
+                  <svg viewBox="0 0 21 21" className="size-40" shapeRendering="crispEdges">
+                    <rect width="21" height="21" fill="#FFFFFF" />
+                    {cells.map((row, r) =>
+                      row.map((on, c) =>
+                        on ? <rect key={`${r}_${c}`} x={c} y={r} width={1} height={1} fill="#1C1C1C" /> : null
+                      )
+                    )}
+                  </svg>
+                </div>
+                <p className="text-[11px] font-semibold text-[#7A7772]">
+                  Scan to pay ${amtNum.toLocaleString()} via PayID (Demo)
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-[#F4F3F0] p-3.5 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[#7A7772] font-semibold">PayID</span>
+                  <span className="font-mono font-bold text-[#1C1C1C]">rent@kellyrentals.com.au</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7A7772] font-semibold">BSB / Acc</span>
+                  <span className="font-mono font-bold text-[#1C1C1C]">065-000 · 1048 9210</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#7A7772] font-semibold">Reference</span>
+                  <span className="font-mono font-bold text-[#1C1C1C]">{invCode}</span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const firstName = invoiceTenant.clientName.split(" ")[0] || invoiceTenant.clientName;
+                  const label = invoiceKind === "water" ? "SA Water usage" : "rent";
+                  const msg = `Hi ${firstName}, here is your ${label} invoice (${invCode}) for ${invoiceTenant.venue || invoiceTenant.name}: $${amtNum} AUD due ${invoiceTenant.nextDueDate || "this week"}. Pay via PayID: rent@kellyrentals.com.au (Ref: ${invCode}) or BSB 065-000 Acc 1048 9210. Thanks! — Trent`;
+                  const phoneClean = (invoiceTenant.contactName || "").replace(/\s+/g, "");
+                  const sms = workspaceTenantSms.find(
+                    (s) =>
+                      s.tenantName.toLowerCase() === invoiceTenant.clientName.toLowerCase() ||
+                      s.phone.replace(/\s+/g, "") === phoneClean
+                  );
+                  setDraftReply(msg);
+                  setInvoiceTenant(null);
+                  if (sms) openInboxThread("sms", sms.id);
+                  else {
+                    setActiveTab("inbox");
+                    setInboxChannel("sms");
+                  }
+                }}
+                className="w-full min-h-[46px] rounded-full bg-[#1C1C1C] hover:bg-black text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                Send Invoice via SMS
+              </button>
+            </div>
+          );
+        })()}
+      </SpringSheet>
 
       {/* UPDATE POA QUOTE POPUP */}
       <SpringSheet
